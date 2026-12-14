@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.setup-tools/
+.setup-logs/
+
+# Env & secrets
+# Frontend environment-specific defaults are tracked; local credentials stay untracked.
+.env.local
+*.env.local
+web/.env
+server/.env
+*.local
+
+# Mobile signing credentials
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.mobileprovision
+
+# Build output
+dist/
+dist-ssr/
+desktop/dist/
+desktop/generated/
+visitor-app/unpackage/
+visitor-app/.hbuilderx/
+!visitor-app/docs/
+
+# Runtime data
+server/data/uploads/
+server/data/*.sqlite
+server/data/*.sqlite-*
+server/backups/
+*.log
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Auto-generated (scenic-ai-guide)
+web/.auto-import.json
+
+# 模拟数据输出（可由种子复现，约 855 MB）
+simulation/out/
+__pycache__/
+*.pyc
+

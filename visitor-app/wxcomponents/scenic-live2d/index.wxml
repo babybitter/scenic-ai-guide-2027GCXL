@@ -1,0 +1,14 @@
+<view class="scenic-live2d">
+  <canvas
+    id="scenic-live2d-canvas"
+    class="scenic-live2d__canvas"
+    type="webgl"
+    hidden="{{!visible}}"
+    bindtouchstart="handleTouchStart"
+    bindtouchend="handleTouchEnd"
+    bindtouchcancel="handleTouchCancel"
+  ></canvas>
+  <view wx:if="{{visible && (loading || errorMessage)}}" class="scenic-live2d__status {{errorMessage ? 'scenic-live2d__status--error' : ''}}">
+    <text class="scenic-live2d__status-text">{{errorMessage || statusText}}</text>
+  </view>
+</view>

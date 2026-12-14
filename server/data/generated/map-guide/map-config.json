@@ -1,0 +1,61 @@
+{
+  "center": {
+    "latitude": 31.426019,
+    "longitude": 120.099528,
+    "coordinateSystem": "GCJ02"
+  },
+  "visitorCenter": {
+    "latitude": 31.42189,
+    "longitude": 120.10072,
+    "coordinateSystem": "GCJ02"
+  },
+  "artworkBackgroundColor": "#b0d8b8",
+  "rotationDegrees": 30,
+  "minZoom": 15,
+  "maxZoom": 19,
+  "initialZoom": 15,
+  "tileLayer": {
+    "enabled": true,
+    "rows": 1,
+    "columns": 1,
+    "concurrency": 1,
+    "retries": 2,
+    "bounds": {
+      "southwest": {
+        "latitude": 31.418236,
+        "longitude": 120.089882,
+        "coordinateSystem": "GCJ02"
+      },
+      "northeast": {
+        "latitude": 31.433837,
+        "longitude": 120.109759,
+        "coordinateSystem": "GCJ02"
+      }
+    },
+    "tiles": [
+      {
+        "id": "artwork",
+        "index": 0,
+        "row": 0,
+        "column": 0,
+        "url": "/map-guide/areas/lingshan/artwork.webp",
+        "width": 6144,
+        "height": 5671,
+        "sizeBytes": 3019862,
+        "sha256": "0d0cb0030e8c59df014fb32fdbd317004a6116d57be6795aa81156546d5bdb28",
+        "bounds": {
+          "southwest": {
+            "latitude": 31.418236,
+            "longitude": 120.089882,
+            "coordinateSystem": "GCJ02"
+          },
+          "northeast": {
+            "latitude": 31.433837,
+            "longitude": 120.109759,
+            "coordinateSystem": "GCJ02"
+          }
+        }
+      }
+    ]
+  }
+}

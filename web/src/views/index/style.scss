@@ -1,0 +1,168 @@
+.app-layout {
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+
+  // 全局背景：左下角 → 右上角的淡青色对角渐变，过渡区间拉长、柔和不突兀，
+  // 叠加在原有底色之上，让所有页面共享同一层淡淡的禅意青色氛围。
+  background:
+    linear-gradient(
+      to top right,
+      rgb(19 81 88 / 10%) 0%,
+      rgb(19 81 88 / 6%) 30%,
+      rgb(19 81 88 / 2%) 58%,
+      rgb(19 81 88 / 0%) 82%
+    ),
+    var(--default-bg-color);
+
+  // 暗色模式下用更亮的青色做微光，避免在深色底上偏灰发脏
+  :global(.dark) & {
+    background:
+      linear-gradient(
+        to top right,
+        rgb(60 180 175 / 8%) 0%,
+        rgb(60 180 175 / 5%) 30%,
+        rgb(60 180 175 / 2%) 58%,
+        rgb(60 180 175 / 0%) 82%
+      ),
+      var(--default-bg-color);
+  }
+
+  #app-sidebar {
+    flex-shrink: 0;
+  }
+
+  #app-main {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--default-bg-color);
+    isolation: isolate;
+
+    &::before,
+    &::after {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      content: '';
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: cover;
+      transition: opacity 0.6s ease-in-out;
+    }
+
+    &::before {
+      background-image: url('/images/page-bg-optimized.webp');
+      opacity: 1;
+    }
+
+    &::after {
+      background-image: url('/images/page-bg-dark-optimized.webp');
+      opacity: 0;
+    }
+
+    #app-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      flex-shrink: 0;
+      width: 100%;
+    }
+
+    #app-content {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+
+      :deep(.layout-content) {
+        box-sizing: border-box;
+        width: calc(100% - 40px);
+        margin: auto;
+
+        // 子页面默认 style
+        .page-content {
+          position: relative;
+          box-sizing: border-box;
+          padding: 20px;
+          overflow: hidden;
+          background: var(--default-box-color);
+          border-radius: calc(var(--custom-radius) / 2 + 2px) !important;
+        }
+      }
+    }
+  }
+
+  &.is-dark #app-main {
+    &::before {
+      opacity: 0;
+    }
+
+    &::after {
+      opacity: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-layout #app-main {
+    &::before,
+    &::after {
+      transition: none;
+    }
+  }
+}
+
+@media only screen and (width <= 1180px) {
+  .app-layout {
+    #app-main {
+      height: 100dvh;
+    }
+  }
+}
+
+@media only screen and (width <= 800px) {
+  .app-layout {
+    position: relative;
+
+    #app-sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 300;
+      height: 100vh;
+    }
+
+    #app-main {
+      width: 100%;
+      height: auto;
+      overflow: visible;
+
+      #app-content {
+        overflow: visible;
+
+        :deep(.layout-content) {
+          width: calc(100% - 40px);
+        }
+      }
+    }
+  }
+}
+
+@media only screen and (width <= 640px) {
+  .app-layout {
+    #app-main {
+      #app-content {
+        :deep(.layout-content) {
+          width: calc(100% - 30px);
+        }
+      }
+    }
+  }
+}

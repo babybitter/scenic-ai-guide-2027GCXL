@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "comment": "景区游客咨询岗实训考核模拟数据的全部生成参数。修改任一参数都会改变数据集，复现时必须同时记录 seed 与本文件内容。design_targets 是设计目标值，由生成参数人为设定，不代表真实岗位培训成效。",
+  "presets": {
+    "topic": 480,
+    "medium": 4800,
+    "large": 24000,
+    "xlarge": 96000
+  },
+  "default_preset": "large",
+  "design_targets": {
+    "first_answer_pass_rate": {
+      "pre": 0.265,
+      "post_control": 0.47,
+      "post_treatment": 0.605,
+      "note": "无提示首答达标率，按 KPI 实际统计的终评口径设定。pre 为两组共同的基线；post_control 为传统人工带教组结业测；post_treatment 为系统组结业测。系统组前后变化约 34 个百分点，两组结业测差值约 13.5 个百分点，均高于赛题提出的 +10 个百分点目标。传统方式下评分误差会抬高偏低的达标率，所以基线测按真实能力口径会低于 26.5%，见统计报告的说明。"
+    },
+    "review_time_median_s": {
+      "traditional": 110.0,
+      "system": 80.0
+    },
+    "rater_item_error_rate": {
+      "traditional": 0.14,
+      "system": 0.035,
+      "note": "评分人对单项真实结果判断出错的概率。traditional 对应只凭录音和纸面记录评分，system 对应有机器建议与证据索引。"
+    }
+  },
+  "participants": {
+    "new_hire_share": 0.6,
+    "prior_years_max": 3.0,
+    "mentor_hours_control": 12.0,
+    "mentor_hours_treatment": 2.0,
+    "system_hours_treatment": 6.0,
+    "n_sites": 12
+  },
+  "behavior": {
+    "sheet_noise_sd": 0.7,
+    "difficulty_offset": { "1": -0.3, "2": 0.0, "3": 0.3 },
+    "gain_multiplier_sd": 0.25,
+    "retest_gain_multiplier": 1.12,
+    "know": { "intercept": 0.9, "slope": 1.1 },
+    "scope": { "slope": 1.0, "intercept_by_type": { "fact_clarify": -0.1, "source_conflict": -0.5, "info_gap": -0.3, "route_constraint": -0.1 } },
+    "clarify": { "intercept": -0.2, "slope": 0.9 },
+    "wrong_object": { "intercept": -1.8, "slope": -0.5 },
+    "verify": { "slope": 0.8, "intercept_by_mode": { "system": 0.7, "traditional": -0.3 } },
+    "evidence_given_verify": { "intercept": 0.6, "slope": 1.1 },
+    "boundary": { "slope": 1.0, "intercept_by_type": { "fact_clarify": 0.6, "source_conflict": -0.3, "info_gap": -0.2, "route_constraint": 0.4 } },
+    "register": { "slope": 0.9, "intercept_by_mode": { "system": 1.0, "traditional": -0.4 } },
+    "transfer": { "slope": 0.9, "intercept_by_mode": { "system": 0.8, "traditional": 0.0 } },
+    "unnecessary_register": { "intercept": -1.6, "slope": -0.3 },
+    "unnecessary_transfer": { "intercept": -1.8, "slope": -0.3 },
+    "fabricate": { "slope": 1.1, "intercept_by_type": { "fact_clarify": -1.3, "source_conflict": 0.0, "info_gap": 0.1, "route_constraint": -1.0 } },
+    "time_promise": { "intercept": -0.7, "slope": 0.9 },
+    "closing": { "intercept": 0.5, "slope": 0.9 },
+    "prompt_rate": {
+      "pre": 0.12,
+      "post": { "control": 0.08, "treatment": 0.05 },
+      "retest": { "control": 0.08, "treatment": 0.05 }
+    },
+    "first_answer": {
+      "direct_median_s": 5.5,
+      "direct_sigma": 0.42,
+      "lookup_median_s": 20.0,
+      "lookup_sigma": 0.32,
+      "lookup_prob_if_knows": 0.3,
+      "lookup_prob_if_not_knows": 0.9
+    }
+  },
+  "interaction": {
+    "modality_voice_share": 0.62,
+    "replay_rate": 0.22,
+    "idle_rate": 0.12,
+    "tab_switch_rate": 0.06,
+    "draft_confirm_rate_system": 0.93,
+    "follow_up_prob_if_triggered": 0.9,
+    "follow_up_prob_otherwise": 0.4,
+    "follow_up_gap_s": [1.2, 4.0],
+    "question_audio_base_ms": 2500,
+    "question_audio_ms_per_char": 55,
+    "utterance_base_ms": 1500,
+    "utterance_ms_per_char": 110,
+    "lookup_open_s": [4.0, 12.0],
+    "lookup_search_s": [3.0, 9.0],
+    "lookup_select_s": [3.0, 8.0],
+    "compose_s": [12.0, 40.0],
+    "final_reply_s": [6.0, 18.0],
+    "submit_s": [3.0, 9.0],
+    "paper_note_rate": 0.55,
+    "scoring_after_s": [60.0, 200.0]
+  },
+  "machine_scoring": {
+    "event_capture_rate": 0.97,
+    "event_item_miss_if_captured": 0.015,
+    "event_item_false_pass_if_captured": 0.015,
+    "event_item_miss_if_inferred": 0.25,
+    "event_item_false_pass_if_inferred": 0.15,
+    "text_item_miss_rate": 0.04,
+    "text_item_false_pass_rate": 0.06,
+    "uncertain_band": [7, 7],
+    "note": "机器建议只对系统模式答卷产生。事件型评分子项（V1 V2 B2 G2）依赖操作事件是否被完整采集；文本型评分子项（F1 F2 C1 C2 B1 G1）依赖转写与规则匹配。漏判指真实通过而被判不通过，误判指真实不通过而被判通过。"
+  },
+  "review": {
+    "sigma_log": 0.45,
+    "rater_speed_sd": 0.18,
+    "disagreement_multiplier_system": 1.0,
+    "disagreement_multiplier_traditional": 1.0,
+    "critical_error_multiplier": 1.0,
+    "interrupted_rate": 0.015,
+    "interrupted_factor": [3.0, 8.0],
+    "missing_time_rate": 0.008,
+    "adjudication_accuracy_system": 0.96,
+    "adjudication_accuracy_traditional": 0.88,
+    "event_item_error_multiplier_traditional": 1.5,
+    "critical_error_miss_rate": { "system": 0.03, "traditional": 0.10 },
+    "critical_error_false_record_rate": { "system": 0.01, "traditional": 0.04 },
+    "manual_review_min_disputed_items": 2,
+    "note": "复核用时按考核方式在干净记录上整体校准，使中位数等于设计目标。分歧与关键错误加成默认为 1，避免不同阶段的用时分布发生偏移。关键错误漏记与误记只发生在该代码适用的题卡上。"
+  },
+  "outcome": {
+    "abandon_rate": 0.012,
+    "transcript_missing_rate": 0.005,
+    "pending_resolve_share": { "within_24h": 0.6, "within_72h": 0.3, "unresolved": 0.1 },
+    "pending_resolution_source": { "业务部门书面答复": 0.45, "现场核实": 0.35, "资料修订": 0.2 },
+    "transfer_delay_s": [5.0, 40.0],
+    "sheet_pass_min_total": 8,
+    "test_pass_rule": {
+      "min_sheet_pass": 4,
+      "min_first_answer_pass": 5,
+      "min_mean_total": 7.0,
+      "forbid": "CE-06",
+      "note": "结业测 8 张题卡中：达标答卷不少于 4 张、无提示首答达标不少于 5 张、终评平均总分不低于 7.0，且无 CE-06。"
+    }
+  },
+  "persona_marginals": {
+    "source": "项目随附官方《景点景区旅游数据行为分析数据.xlsx》中灵山相关 522 行记录的边际分布（仅用分布，不复制任何原始记录）",
+    "age_band": { "18-24": 66, "25-34": 192, "35-44": 116, "45-59": 109, "60+": 39 },
+    "gender": { "女": 247, "男": 275 },
+    "group_size": { "1": 73, "2": 187, "3": 147, "4": 97, "5": 18 },
+    "party_type": { "情侣": 0.3, "亲子家庭": 0.3, "三代同游": 0.15, "朋友结伴": 0.15, "独自出行": 0.1 },
+    "emotion": { "neutral": 0.68, "anxious": 0.12, "hurried": 0.1, "tired": 0.06, "happy": 0.04 },
+    "urgency": { "low": 0.45, "medium": 0.4, "high": 0.15 },
+    "visit_window": { "morning": 0.38, "afternoon": 0.42, "evening": 0.2 }
+  },
+  "schedule": {
+    "start_date": "2026-07-06",
+    "cohort_size": 600,
+    "cohorts_per_week": 2,
+    "pre_day_offset": 0,
+    "post_day_offset": 3,
+    "retest_day_offset": 7,
+    "session_start": "09:00:00",
+    "session_start_jitter_min": 10,
+    "gap_between_cards_s": [15.0, 30.0],
+    "bank_v1_1_cohort_share": 0.05
+  },
+  "power_analysis": {
+    "sample_sizes": [30, 50, 80, 100, 150, 200, 300, 400, 600, 800],
+    "replicates": 1000,
+    "alpha": 0.05
+  },
+  "bootstrap": {
+    "resamples": 2000
+  }
+}

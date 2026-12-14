@@ -1,0 +1,402 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Lingshan AI Guide API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Health check"
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "summary": "Login for an administrator, operator or registered visitor",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["username", "password", "role"],
+                "properties": {
+                  "username": { "type": "string" },
+                  "password": { "type": "string" },
+                  "role": { "type": "string", "enum": ["admin", "operator", "visitor"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "summary": "Register a visitor account with a selected default avatar"
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Return the authenticated account profile"
+      }
+    },
+    "/api/auth/avatar": {
+      "post": {
+        "summary": "Upload an authenticated visitor avatar as multipart JPEG, PNG or WebP (5 MB maximum)"
+      }
+    },
+    "/api/auth/avatar/{fileName}": {
+      "get": {
+        "summary": "Return an immutable uploaded visitor avatar image"
+      }
+    },
+    "/api/visitor/session": {
+      "post": {
+        "summary": "Create anonymous visitor session"
+      }
+    },
+    "/api/uploads": {
+      "get": {
+        "summary": "List uploaded knowledge files"
+      },
+      "post": {
+        "summary": "Upload a knowledge file using base64 content; DOCX, Markdown and text files are indexed immediately"
+      }
+    },
+    "/api/uploads/{id}": {
+      "put": {
+        "summary": "Enable or disable one uploaded knowledge document in the active RAG index"
+      }
+    },
+    "/api/uploads/{id}/reprocess": {
+      "post": {
+        "summary": "Reprocess one failed or OCR-pending visitor QA document"
+      }
+    },
+    "/api/uploads/{id}/citations": {
+      "get": {
+        "summary": "List active-index citation locations for one uploaded knowledge document"
+      }
+    },
+    "/api/uploads/{id}/preview": {
+      "get": {
+        "summary": "Preview uploaded Markdown, text or DOCX content as plain text"
+      }
+    },
+    "/api/uploads/{id}/content": {
+      "get": {
+        "summary": "Stream an uploaded document to an authenticated administrator for local preview"
+      }
+    },
+    "/api/schema": {
+      "get": {
+        "summary": "Return database schema draft"
+      }
+    },
+    "/api/web-vitals": {
+      "post": {
+        "summary": "Record an opt-in anonymous Web Vital without URL or identity fields"
+      }
+    },
+    "/api/admin/analytics/web-vitals": {
+      "get": {
+        "summary": "Return version, device and metric Web Vital P75 aggregates"
+      }
+    },
+    "/api/knowledge/summary": {
+      "get": {
+        "summary": "Return generated knowledge base summary"
+      }
+    },
+    "/api/knowledge/rebuild": {
+      "post": {
+        "summary": "Rebuild local Lingshan knowledge assets from official DOCX and supplemental Markdown files"
+      }
+    },
+    "/api/admin/knowledge/index-versions": {
+      "get": {
+        "summary": "List validated knowledge index snapshots and the active version"
+      }
+    },
+    "/api/admin/knowledge/index-versions/{version}/activate": {
+      "post": {
+        "summary": "Atomically activate a validated historical knowledge snapshot and audit the operation"
+      }
+    },
+    "/api/scenic-spots": {
+      "get": {
+        "summary": "List structured Lingshan scenic spots"
+      }
+    },
+    "/api/knowledge/chunks": {
+      "get": {
+        "summary": "List generated RAG chunks"
+      }
+    },
+    "/api/knowledge/search": {
+      "post": {
+        "summary": "Search generated knowledge chunks by keyword or hybrid scoring"
+      }
+    },
+    "/api/admin/knowledge-gaps": {
+      "get": {
+        "summary": "List aggregated unanswered, low-relevance and low-satisfaction questions for human review"
+      }
+    },
+    "/api/admin/knowledge-gaps/export": {
+      "get": {
+        "summary": "Export the knowledge-gap queue as a formula-safe UTF-8 CSV"
+      }
+    },
+    "/api/admin/knowledge-gaps/{id}": {
+      "put": {
+        "summary": "Mark a knowledge gap pending, confirmed or dismissed without writing it into the knowledge index"
+      }
+    },
+    "/api/admin/rag-experiment": {
+      "get": {
+        "summary": "Return anonymous control/treatment quality metrics and automatic rollback state"
+      }
+    },
+    "/api/admin/rag-experiment/reset": {
+      "post": {
+        "summary": "Clear the current experiment metrics and reactivate traffic allocation"
+      }
+    },
+    "/api/admin/audit-logs": {
+      "get": {
+        "summary": "List sanitized audit records for privileged knowledge operations"
+      }
+    },
+    "/api/rag/citation-click": {
+      "post": {
+        "summary": "Record an anonymous citation click for the current answer"
+      }
+    },
+    "/api/chat/ask": {
+      "post": {
+        "summary": "RAG guide answer: grounded reply, citations, quality/emotion label and latency breakdown",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["question"],
+                "properties": {
+                  "question": { "type": "string" },
+                  "sessionId": { "type": "string" },
+                  "mode": { "type": "string", "enum": ["qa", "explain", "route"] },
+                  "locale": { "type": "string", "enum": ["zh", "en", "ko", "zh-TW", "ja"] },
+                  "history": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": { "type": "string", "enum": ["user", "assistant"] },
+                        "content": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/stream": {
+      "post": {
+        "summary": "Streaming guide answer over Server-Sent Events (delta/done/error)"
+      }
+    },
+    "/api/chat/narrate": {
+      "post": {
+        "summary": "Generate a ~1 minute spoken narration for a scenic spot"
+      }
+    },
+    "/api/chat/accompany": {
+      "post": {
+        "summary": "Generate real-time accompanying narration on arrival at a spot"
+      }
+    },
+    "/api/chat/history": {
+      "get": {
+        "summary": "Return recorded messages for a visitor session"
+      },
+      "delete": {
+        "summary": "Clear recorded messages for a visitor session"
+      }
+    },
+    "/api/chat/faq-cache": {
+      "get": {
+        "summary": "Inspect FAQ answer cache stats (admin token required)"
+      }
+    },
+    "/api/voice/asr": {
+      "post": {
+        "summary": "Transcribe visitor audio or provided transcript through the configured ASR provider"
+      }
+    },
+    "/api/voice/tts": {
+      "post": {
+        "summary": "Synthesize guide answer text into segmented audio URLs"
+      }
+    },
+    "/api/voice/ask": {
+      "post": {
+        "summary": "Voice pipeline: ASR, RAG answer, segmented TTS and latency breakdown"
+      }
+    },
+    "/api/voice/ask-upload": {
+      "post": {
+        "summary": "Voice pipeline accepting a multipart audio file from mobile and mini-program clients"
+      }
+    },
+    "/api/voice/tts/audio/{id}": {
+      "get": {
+        "summary": "Return a generated TTS audio segment"
+      }
+    },
+    "/api/routes/graph": {
+      "get": {
+        "summary": "Return local scenic route graph and route templates"
+      }
+    },
+    "/api/routes/recommend": {
+      "post": {
+        "summary": "Recommend a personalized route from visitor duration and interests"
+      }
+    },
+    "/api/routes/save": {
+      "post": {
+        "summary": "Save a visitor's selected route"
+      }
+    },
+    "/api/routes/saved": {
+      "get": {
+        "summary": "List saved route selections"
+      }
+    },
+    "/api/routes/node/narrate": {
+      "post": {
+        "summary": "Generate narration for a selected route node"
+      }
+    },
+    "/api/feedback": {
+      "get": {
+        "summary": "List feedback, optionally filtered by visitor session"
+      },
+      "post": {
+        "summary": "Submit visitor satisfaction feedback"
+      }
+    },
+    "/api/digital-human/config": {
+      "get": {
+        "summary": "Return the active digital-human configuration"
+      },
+      "post": {
+        "summary": "Update the active digital-human configuration (admin token required)"
+      }
+    },
+    "/api/digital-human/configs": {
+      "get": {
+        "summary": "List digital-human configurations"
+      }
+    },
+    "/api/digital-human/configs/{id}": {
+      "delete": {
+        "summary": "Delete an inactive digital-human configuration (admin token required)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/digital-human/preload": {
+      "post": {
+        "summary": "Preload or warm digital-human fallback assets"
+      }
+    },
+    "/api/admin/scenic-spots": {
+      "get": {
+        "summary": "List all managed scenic spots including disabled items"
+      },
+      "post": {
+        "summary": "Create a managed scenic spot"
+      }
+    },
+    "/api/admin/scenic-spots/{id}": {
+      "put": {
+        "summary": "Update a managed scenic spot"
+      },
+      "delete": {
+        "summary": "Disable a managed scenic spot"
+      }
+    },
+    "/api/admin/faqs": {
+      "get": {
+        "summary": "List fixed admin FAQ answers"
+      },
+      "post": {
+        "summary": "Create a fixed admin FAQ answer"
+      }
+    },
+    "/api/admin/faqs/{id}": {
+      "put": {
+        "summary": "Update a fixed admin FAQ answer"
+      }
+    },
+    "/api/admin/analytics/import": {
+      "post": {
+        "summary": "Import and normalize official behavior-analysis Excel data"
+      }
+    },
+    "/api/admin/analytics/dashboard": {
+      "get": {
+        "summary": "Return operation dashboard metrics, rankings, persona and suggestions"
+      }
+    },
+    "/api/admin/demo-data/generate": {
+      "post": {
+        "summary": "Replace the previous demo batch with randomized full-coverage dashboard and service-quality data"
+      }
+    },
+    "/api/admin/conversations": {
+      "get": {
+        "summary": "List conversation summaries with optional low-satisfaction filter"
+      }
+    },
+    "/api/admin/conversations/{sessionId}": {
+      "get": {
+        "summary": "Return conversation messages, feedback and annotations"
+      }
+    },
+    "/api/admin/messages/{messageId}/annotation": {
+      "post": {
+        "summary": "Create an admin quality annotation for a message"
+      }
+    },
+    "/api/admin/messages/{messageId}/knowledge-draft": {
+      "post": {
+        "summary": "Create a knowledge-supplement draft from a message"
+      }
+    },
+    "/api/admin/feedback/clusters": {
+      "get": {
+        "summary": "Return clustered visitor feedback issues"
+      }
+    },
+    "/api/admin/service-quality/report": {
+      "get": {
+        "summary": "Return service quality report and optimization suggestions"
+      }
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "center": {
+    "latitude": 31.417917,
+    "longitude": 120.076796,
+    "coordinateSystem": "GCJ02"
+  },
+  "visitorCenter": {
+    "latitude": 31.41388,
+    "longitude": 120.07297,
+    "coordinateSystem": "GCJ02"
+  },
+  "artworkBackgroundColor": "#90d070",
+  "rotationDegrees": 0,
+  "minZoom": 15,
+  "maxZoom": 19,
+  "highDpiMaxZoom": 18,
+  "initialZoom": 15,
+  "tileLayer": {
+    "enabled": true,
+    "rows": 1,
+    "columns": 1,
+    "concurrency": 1,
+    "retries": 2,
+    "bounds": {
+      "southwest": {
+        "latitude": 31.407641,
+        "longitude": 120.063915,
+        "coordinateSystem": "GCJ02"
+      },
+      "northeast": {
+        "latitude": 31.431446,
+        "longitude": 120.088033,
+        "coordinateSystem": "GCJ02"
+      }
+    },
+    "tiles": [
+      {
+        "id": "artwork",
+        "index": 0,
+        "row": 0,
+        "column": 0,
+        "url": "/map-guide/areas/nianhuawan/artwork.webp",
+        "width": 5313,
+        "height": 6144,
+        "sizeBytes": 4832204,
+        "sha256": "9259272c3b3934e8ec905fa941210d6fbb1934c82929df3f216fd1970b483ec2",
+        "bounds": {
+          "southwest": {
+            "latitude": 31.407641,
+            "longitude": 120.063915,
+            "coordinateSystem": "GCJ02"
+          },
+          "northeast": {
+            "latitude": 31.431446,
+            "longitude": 120.088033,
+            "coordinateSystem": "GCJ02"
+          }
+        }
+      }
+    ]
+  }
+}
