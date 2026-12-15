@@ -113,6 +113,29 @@ check("openapi.json 合法且原 64 条非实训路径原样保留", () => {
   }
 });
 
+check("复训与 KPI 契约路径与 T-217/T-218 对齐（T-112 Fix-6）", () => {
+  // T-217：/retrain-tasks 已废弃，统一为 5 条路径。
+  assert.ok(!("/api/admin/training/retrain-tasks" in spec.paths), "/retrain-tasks 旧路径应已移除");
+  for (const [path, methods] of [
+    ["/api/admin/training/retrain", ["get", "post"]],
+    ["/api/admin/training/retrain/{id}", ["get"]],
+    ["/api/admin/training/retrain/{id}/compare", ["get"]],
+    ["/api/training/retrain/{id}/start", ["post"]]
+  ]) {
+    assert.ok(path in spec.paths, `应存在 ${path}`);
+    for (const method of methods) {
+      assert.ok(method in spec.paths[path], `${path} 应支持 ${method.toUpperCase()}`);
+    }
+  }
+  // T-218：KPI 展开为 4 条子路径。
+  assert.ok(!("/api/admin/training/kpi" in spec.paths), "KPI 旧聚合路径应已展开");
+  for (const sub of ["overview", "trend", "compare", "drill"]) {
+    assert.ok(`/api/admin/training/kpi/${sub}` in spec.paths, `应存在 /api/admin/training/kpi/${sub}`);
+  }
+  // T-313 预留：一次性演示票据。
+  assert.ok("/api/training/demo-ticket/redeem" in spec.paths, "应预留演示票据换取路径");
+});
+
 const scoreInputSchema = JSON.parse(readFileSync("src/domains/training/contracts/score-input.schema.json", "utf8"));
 const scoreOutputSchema = JSON.parse(readFileSync("src/domains/training/contracts/score-output.schema.json", "utf8"));
 const eventSchema = JSON.parse(readFileSync("src/domains/training/contracts/event.schema.json", "utf8"));

@@ -1114,7 +1114,7 @@
         }
       }
     },
-    "/api/admin/training/retrain-tasks": {
+    "/api/admin/training/retrain": {
       "get": {
         "summary": "复训任务列表（按错误类型/学员筛选）",
         "tags": [
@@ -1133,18 +1133,115 @@
               "schema": {
                 "type": "object"
               },
-              "description": "错误代码、学员、来源场次"
+              "description": "错误代码、学员、来源答卷编号列表"
             }
           }
         }
       }
     },
-    "/api/admin/training/kpi": {
+    "/api/admin/training/retrain/{id}": {
       "get": {
-        "summary": "五项 KPI 汇总（按场次/组别/场景/题库版本分组，支持下钻）",
+        "summary": "复训任务详情（指派题卡、状态、结果答卷）",
+        "tags": [
+          "training"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/training/retrain/{id}/compare": {
+      "get": {
+        "summary": "首测与复训总分、关键错误数与十项子项通过率对比",
+        "tags": [
+          "training"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/training/retrain/{id}/start": {
+      "post": {
+        "summary": "学员启动复训任务（校验归属并生成复训场次）",
+        "tags": [
+          "training"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/training/kpi/overview": {
+      "get": {
+        "summary": "五项核心 KPI 汇总（首答达标率、答卷达标率、关键错误发生率、待核登记闭环率、复核效率与机器建议一致率）",
         "tags": [
           "training"
         ]
+      }
+    },
+    "/api/admin/training/kpi/trend": {
+      "get": {
+        "summary": "KPI 趋势（按场次/时间维度）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/kpi/compare": {
+      "get": {
+        "summary": "首测/结业测/复训与对照组/系统组分组对比",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/kpi/drill": {
+      "get": {
+        "summary": "从任一 KPI 维度下钻到答卷列表（分页）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/demo-ticket/redeem": {
+      "post": {
+        "summary": "一次性演示票据换取短期令牌（60 秒有效，T-313 预留）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "ticket"
+            }
+          }
+        }
       }
     }
   }
