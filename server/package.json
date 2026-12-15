@@ -67,7 +67,8 @@
     "test:training:statemachine": "node scripts/test-training-statemachine.mjs",
     "test:training:events": "node scripts/test-training-events.mjs",
     "test:training:sse": "node scripts/test-training-sse.mjs",
-    "test:training:audio": "node scripts/test-training-audio.mjs"
+    "test:training:audio": "node scripts/test-training-audio.mjs",
+    "test:training:fact-extract": "node scripts/test-training-fact-extract.mjs"
   },
   "engines": {
     "node": ">=20"
