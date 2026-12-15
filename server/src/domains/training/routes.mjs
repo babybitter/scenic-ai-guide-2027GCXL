@@ -52,6 +52,7 @@ import {
   submitSheet,
   controlSheet
 } from "./services/sheetActionService.mjs";
+import { ingestEvents, getServerTime, getTimeline } from "./services/eventService.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -342,11 +343,15 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
       isControl ? TRAINING_PERMISSIONS.SESSION : TRAINING_PERMISSIONS.PRACTICE
     );
     if (!authPayload) return true;
-    if (req.method !== "POST" || !subPath) {
-      fail(res, 405, "METHOD_NOT_ALLOWED", "Only POST is allowed for sheet actions.");
+    if (req.method !== "POST" && !(req.method === "GET" && subPath === "/timeline")) {
+      fail(res, 405, "METHOD_NOT_ALLOWED", "Only POST is allowed for sheet actions; only GET is allowed for timeline.");
       return true;
     }
     try {
+      if (subPath === "/timeline" && req.method === "GET") {
+        ok(res, getTimeline(sheetId, authPayload, { afterSeq: url.searchParams.get("afterSeq") }));
+        return true;
+      }
       const body = await readJson(req).catch(() => ({}));
       const actionHandlers = {
         "/open": () => openSheet(sheetId, authPayload, body),
@@ -364,7 +369,12 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
         "/submit": () => submitSheet(sheetId, authPayload, body),
         "/control": () => controlSheet(sheetId, authPayload, body)
       };
-      const handler = actionHandlers[subPath];
+      let handler = actionHandlers[subPath];
+      if (!handler && subPath === "/events" && req.method === "POST") {
+        // 行为事件批量上报：body 可为 { events: [...] } 或直接是事件数组。
+        const rawEvents = Array.isArray(body?.events) ? body.events : body;
+        handler = () => ingestEvents(sheetId, authPayload, rawEvents);
+      }
       if (!handler) {
         fail(res, 404, "TRAINING_ROUTE_NOT_FOUND", "Training resource not found.");
         return true;
@@ -374,6 +384,16 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     } catch (error) {
       fail(res, error.statusCode || 500, error.code || "SHEET_ACTION_FAILED", error.message, error.details || null);
     }
+    return true;
+  }
+
+  // ---- 行为事件与时钟（T-207）----
+  if (url.pathname === "/api/training/time" && req.method === "GET") {
+    ok(res, getServerTime());
+    return true;
+  }
+  if (url.pathname === "/api/training/time" && req.method !== "GET") {
+    fail(res, 405, "METHOD_NOT_ALLOWED", "Only GET is allowed for training time.");
     return true;
   }
 
