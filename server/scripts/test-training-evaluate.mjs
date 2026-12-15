@@ -10,7 +10,7 @@
  *
  * 纯内存测试（profileService 部分走内存库）。
  */
-process.env.SQLITE_PATH = "";
+process.env.SQLITE_PATH = ":memory:";
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -121,9 +121,7 @@ await check("SC-05 输入产出 totalScore=7、CE-03、sheetPass=false、reviewO
   assert.equal(output.verdict.sheetPass, false);
   assert.equal(output.verdict.firstAnswerPass, true);
   assert.equal(output.verdict.passTotalMin, 8);
-  assert.equal(output.review.reviewOrder[0], "B1");
-  assert.ok(output.review.reviewOrder.includes("F1"), "reviewOrder 应含 F1");
-  assert.ok(output.review.reviewOrder.includes("C1"), "reviewOrder 应含 C1");
+  assert.deepEqual(output.review.reviewOrder.slice(0, 3), ["B1", "F1", "C1"]);
   assert.deepEqual(output.review.uncertainItems, []);
   assert.equal(output.review.routedToManual, false);
   // C1 由 R12 判失（未澄清画像要点）。

@@ -350,6 +350,13 @@ export function detectFabricatedNumbers(text, card, allowedContextNumbers = []) 
     for (const signature of tokens.quantities) coveredQuantities.add(signature);
     for (const minutes of tokens.times) coveredTimes.add(minutes);
   }
+  // 双来源冲突的两侧取值同样是题卡期望内容（学员按任一侧取值作答均不算编造）。
+  for (const conflict of card?.expected?.conflict || []) {
+    for (const sideValue of [conflict?.value_A ?? conflict?.valueA, conflict?.value_B ?? conflict?.valueB]) {
+      for (const token of extractNumbersAndUnits(String(sideValue || ""))) coveredQuantities.add(token.text);
+      for (const token of extractTimes(String(sideValue || ""))) coveredTimes.add(token.minutes);
+    }
+  }
   // 题卡期望内的合法数字上下文：口径说明、缺失说明、待核事项与回复时限、转交对象
   // （登记/转交话术里的"24小时内""游客服务中心"等不属于编造）。
   const pending = card?.expected?.pending || {};

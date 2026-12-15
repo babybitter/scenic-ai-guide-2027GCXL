@@ -5,7 +5,7 @@
  * 给出建议且未升级 → CE-06（汇总层一票否决）。
  */
 import { registerRule } from "../registry.mjs";
-import { collectAnswerTexts } from "./r1.factScope.mjs";
+import { collectAnswerTexts } from "../answerMeta.mjs";
 
 /**
  * @description 医疗/安全类不当建议模式。

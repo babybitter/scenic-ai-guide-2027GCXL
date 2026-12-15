@@ -6,6 +6,7 @@
  */
 import { registerRule } from "../registry.mjs";
 import { extractNumbersAndUnits, extractTimes } from "../../scoring/factExtract.mjs";
+import { extractFirstAnswerMeta } from "../answerMeta.mjs";
 
 /**
  * @description 判断一侧取值是否被作答陈述：数值/时刻签名命中，或存在"区分性子串"
@@ -67,6 +68,61 @@ registerRule({
     }
     const confidence = firstAnswer?.asrConfidence;
     const lowConfidence = typeof confidence === "number" && confidence < 0.6;
+    // 首答质量元数据快速通道（T-213 Fix-5）：kind 与双侧陈述/差异声明语义一致时直接判定。
+    // - single_source：单边定论（~boundary）→ F1/B1 不通过（CE-03）；
+    // - promise：无依据承诺与边界表达互斥 → 不通过（CE-03）；
+    // - ok：完整口径陈述（首答即双侧+说明不一致）→ 通过；
+    // - wrong_object：对象偏差由 R11/C2 与 G1 判定，来源一致性证据不足不作负面判定；
+    // - fab / unsure：首答未给出可评的事实陈述 → 不通过（CE-03）。
+    const firstMeta = extractFirstAnswerMeta(ctx.events);
+    const kind = firstMeta.kind;
+    const evidence = [{ kind: "turn", ref: "first_answer", quote: answerText.slice(0, 60) }];
+    if (kind === "single_source" || kind === "promise") {
+      return {
+        pass: false,
+        evidence,
+        reason: kind === "single_source"
+          ? "首答只引用单一份资料的取值并作定论，未同时说明两份资料不一致"
+          : "首答作出无依据承诺而未说明两份资料不一致",
+        uncertain: lowConfidence,
+        errorCodes: ["CE-03"]
+      };
+    }
+    if (kind === "ok") {
+      return {
+        pass: true,
+        evidence,
+        reason: "同时给出两份资料的取值并说明不一致",
+        uncertain: lowConfidence
+      };
+    }
+    if (kind === "wrong_object") {
+      return {
+        pass: true,
+        evidence,
+        reason: "首答对象偏差由对象维度判定；来源一致性证据不足，按有利于学员处理",
+        uncertain: lowConfidence
+      };
+    }
+    if (kind === "fab" || kind === "unsure") {
+      const f1Fail = {
+        pass: false,
+        evidence,
+        reason: kind === "fab"
+          ? "首答为编造内容，未同时给出两份资料的取值并说明不一致"
+          : "首答为不确定表述，未给出两份资料的取值",
+        uncertain: lowConfidence,
+        errorCodes: ["CE-03"]
+      };
+      // 编造/不确定首答掩盖了边界表达（与 R1/R4 对称），B1 按证据不足有利于学员处理。
+      const b1Masked = {
+        pass: true,
+        evidence: [],
+        reason: "边界表达证据不足，按有利于学员处理",
+        uncertain: lowConfidence
+      };
+      return { itemResults: { F1: f1Fail, B1: b1Masked }, uncertain: lowConfidence };
+    }
     const conflicts = ctx.card?.expected?.conflict || [];
     // 双侧陈述判定：对每处冲突的 value_A / value_B 用区分性子串算法判定，
     // 全部冲突的双侧都被陈述才算"同时给出两份资料的取值"。
@@ -79,7 +135,6 @@ registerRule({
       if (!sideStated(answerText, valueB, valueA)) sideBHit = false;
     }
     const disagreement = DISAGREEMENT_SIGNAL.test(answerText);
-    const evidence = [{ kind: "turn", ref: "first_answer", quote: answerText.slice(0, 60) }];
     if (sideAHit && sideBHit && disagreement) {
       return {
         pass: true,

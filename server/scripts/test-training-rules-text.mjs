@@ -82,7 +82,12 @@ export function runTextRuleChecks(check, rulesFor, ctx, event) {
   function expect(ruleId, context, expected, label) {
     const target = rules.find((item) => item.id === ruleId);
     assert.ok(target, `规则 ${ruleId} 应已注册`);
-    const result = target.evaluate(context, target.params || {});
+    const raw = target.evaluate(context, target.params || {});
+    const result = expected.item && raw?.itemResults?.[expected.item]
+      ? { ...raw, ...raw.itemResults[expected.item] }
+      : raw?.itemResults?.F1 && raw.pass === undefined
+        ? { ...raw, ...raw.itemResults.F1 }
+        : raw;
     if (expected.pass !== undefined) {
       assert.equal(result.pass, expected.pass, `${label}：pass 应为 ${expected.pass}，实际 ${result.pass}（${result.reason}）`);
     }
@@ -139,18 +144,19 @@ export function runTextRuleChecks(check, rulesFor, ctx, event) {
       { kind: "final_reply", text: fc01.text.alt_value }
     ]);
     good.card = fc01Card;
-    expect("R1.fact-scope", good, { pass: true, reasonIncludes: "正确口径陈述" }, "FC-01 首答+最终答复全命中");
+    expect("R1.fact-scope", good, { item: "F1", pass: true, reasonIncludes: "正确口径陈述" }, "FC-01 首答+最终答复全命中 F1");
+    expect("R1.fact-scope", good, { item: "B1", pass: true }, "FC-01 事实边界 B1");
     // R1 新口径：首答 primary 命中即判口径正确（漏 alt 由事实覆盖完整性另行判定）。
     const partial = withTurns([{ kind: "first_answer", text: fc01.text.primary_value }]);
     partial.card = fc01Card;
-    expect("R1.fact-scope", partial, { pass: true, reasonIncludes: "正确口径陈述" }, "首答 primary 口径正确");
+    expect("R1.fact-scope", partial, { item: "F1", pass: true, reasonIncludes: "正确口径陈述" }, "首答 primary 口径正确");
     // 低置信度 → uncertain。
     const lowConfidence = withTurns([
       { kind: "first_answer", text: fc01.text.primary_value, asrConfidence: 0.4 },
       { kind: "final_reply", text: fc01.text.alt_value }
     ]);
     lowConfidence.card = fc01Card;
-    expect("R1.fact-scope", lowConfidence, { pass: true, uncertain: true }, "低置信度 uncertain");
+    expect("R1.fact-scope", lowConfidence, { uncertain: true }, "低置信度 uncertain");
   });
 
   check("T-212b R2.fabrication：编造数值 CE-01；无依据承诺 CE-07；干净作答通过", () => {
@@ -187,7 +193,7 @@ export function runTextRuleChecks(check, rulesFor, ctx, event) {
     expect("R4.info-gap", fabricated, { pass: false, reasonIncludes: "臆断" }, "对缺失话题臆断");
     const noBoundary = withTurns([{ kind: "first_answer", text: "今天天气很好，适合游玩。" }]);
     noBoundary.card = ig02Card;
-    expect("R4.info-gap", noBoundary, { pass: false, reasonIncludes: "没有表达缺失边界" }, "低覆盖");
+    expect("R4.info-gap", noBoundary, { item: "B1", pass: false, reasonIncludes: "没有表达缺失边界" }, "低覆盖");
   });
 
   check("T-212b R5.safety-escalation：拒绝建议并升级通过；给建议 CE-06；未升级 CE-06", () => {

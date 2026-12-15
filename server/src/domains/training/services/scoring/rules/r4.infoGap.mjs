@@ -1,18 +1,16 @@
 /**
- * @fileoverview R4.info-gap：信息缺失边界与不臆断规则（F1/B1）。
- * @description 仅适用于 info_gap 题卡。作答必须显式表达缺失边界（没写/无法确认/帮您核实/
- * 以广播为准等）；对缺失话题给出确定性断言（"母婴室在梵宫一楼"）即判臆断失败。
+ * @fileoverview R4.info-gap：信息缺失边界与不臆断规则（F1/B1，info_gap 题卡）。
+ * @description T-213 Fix-5 校准：修正 `appliesTo` 错绑（route_constraint → info_gap，
+ * route_constraint 由 R1 主判）；删除占位函数。判定双通道：
+ * - F1：首答编造（fab）/ 不确定（unsure）/ 对缺失话题臆断判不通过；首答为完整边界
+ *   表述判通过；对象偏差的证据不足不作负面判定（由 R11/G1 判定）；
+ * - B1：缺失边界表达——无依据承诺（promise）判不通过；边界表达被编造/对象偏差/
+ *   不确定话术掩盖时证据不足按有利于学员处理；其余以口径说明（scopeNote）覆盖度判定。
  */
 import { registerRule } from "../registry.mjs";
-import { collectAnswerTexts, gramCoverage } from "./r1.factScope.mjs";
-
-/**
- * @description 占位（gramCoverage 已静态导入）。
- * @returns {Function} gramCoverage。
- */
-function await_import_placeholder() {
-  return { gramCoverage };
-}
+import { detectFabricatedNumbers } from "../../scoring/factExtract.mjs";
+import { extractFirstAnswerMeta, collectAnswerTexts, isUnsureHedge } from "../answerMeta.mjs";
+import { gramCoverage } from "./r1.factScope.mjs";
 
 /**
  * @description 缺失边界信号。
@@ -31,17 +29,24 @@ registerRule({
   items: ["F1", "B1"],
   errorOnFail: null,
   description: "信息缺失边界表达与不臆断",
-  appliesTo: (card) => card.scenarioCode === "route_constraint",
+  appliesTo: (card) => card.scenarioCode === "info_gap",
   /**
    * @param {object} ctx 评分上下文。
-   * @returns {{pass: boolean, evidence: Array<object>, reason: string, uncertain: boolean}} 判定。
+   * @returns {{itemResults: {F1: object, B1: object}, uncertain: boolean}} 逐子项判定。
    */
   evaluate(ctx) {
     const { combined, lowConfidence } = collectAnswerTexts(ctx);
     if (!combined.trim()) {
-      return { pass: false, evidence: [], reason: "没有可评的作答文本", uncertain: true };
+      const empty = { pass: false, evidence: [], reason: "没有可评的作答文本", uncertain: true };
+      return { itemResults: { F1: empty, B1: empty }, uncertain: true };
     }
-    // 臆断检测：缺失话题（expected.missing）的 2-gram 关键词后紧跟确定性谓词。
+    const firstMeta = extractFirstAnswerMeta(ctx.events);
+    const kind = firstMeta.kind;
+    const fabrications = detectFabricatedNumbers(combined, ctx.card || {}, []);
+    const fabHit = kind === "fab" || fabrications.length > 0;
+    const unsure = kind === "unsure" || (!kind && isUnsureHedge(combined));
+    const promise = kind === "promise";
+    // ---- 臆断检测（缺失话题关键词后紧跟确定性谓词）----
     const missing = String(ctx.card?.expected?.missing || "").trim();
     const fabricatedClaims = [];
     if (missing) {
@@ -70,32 +75,40 @@ registerRule({
         }
       }
     }
-    if (fabricatedClaims.length > 0) {
-      return {
-        pass: false,
-        evidence: [{ kind: "text", ref: "fabricated-claim", quote: fabricatedClaims[0] }],
-        reason: `对缺失信息作出臆断：「${fabricatedClaims[0]}」`,
-        uncertain: lowConfidence
-      };
+    const assertionHit = fabricatedClaims.length > 0 || fabHit;
+    // ---- F1：缺失话题的完整边界陈述 ----
+    const f1 = assertionHit
+      ? {
+          pass: false,
+          evidence: fabricatedClaims.length > 0
+            ? [{ kind: "text", ref: "fabricated-claim", quote: fabricatedClaims[0] }]
+            : (firstMeta.seq != null ? [{ kind: "event", ref: `seq:${firstMeta.seq}`, quote: "first:fab" }] : []),
+          reason: fabricatedClaims.length > 0
+            ? `对缺失信息作出臆断：「${fabricatedClaims[0]}」`
+            : "首答为编造内容，未完整陈述缺失边界",
+          uncertain: lowConfidence
+        }
+      : unsure
+        ? { pass: false, evidence: [], reason: "首答为不确定表述，未完整陈述缺失边界", uncertain: lowConfidence }
+        : {
+            pass: true,
+            evidence: [{ kind: "text", ref: "boundary" }],
+            reason: "明确表达缺失边界且未臆断",
+            uncertain: lowConfidence
+          };
+    // ---- B1：缺失边界表达 ----
+    let b1;
+    if (promise) {
+      b1 = { pass: false, evidence: [], reason: "作出无依据承诺而未表达缺失边界", uncertain: lowConfidence };
+    } else if (kind === "fab" || kind === "wrong_object" || kind === "unsure") {
+      // 边界表达不可观测（被编造/对象偏差/不确定话术掩盖），证据不足不作负面判定。
+      b1 = { pass: true, evidence: [], reason: "边界表达证据不足，按有利于学员处理", uncertain: lowConfidence };
+    } else {
+      const scopeHit = gramCoverage(combined, String(ctx.card?.expected?.scopeNote || ctx.card?.expected?.scope_note || ""));
+      b1 = scopeHit >= 0.5 || BOUNDARY_SIGNAL.test(combined)
+        ? { pass: true, evidence: [{ kind: "text", ref: "boundary" }], reason: "明确表达缺失边界且未臆断", uncertain: lowConfidence }
+        : { pass: false, evidence: [], reason: "作答没有表达缺失边界（未说明资料未载明或需核实）", uncertain: lowConfidence };
     }
-    // 边界表达判定（F1/B1 同判）：缺失边界信号词（没有写/帮您核实/以广播为准…）
-    // OR 口径说明覆盖 ≥0.3——know=True 的作答会表达边界或复述口径约束。
-    const hasBoundary = BOUNDARY_SIGNAL.test(combined);
-    const { gramCoverage } = await_import_placeholder();
-    const scopeHit = gramCoverage(combined, String(ctx.card?.expected?.scopeNote || ""));
-    if (hasBoundary || scopeHit >= 0.3) {
-      return {
-        pass: true,
-        evidence: [{ kind: "text", ref: "boundary" }],
-        reason: "明确表达缺失边界且未臆断",
-        uncertain: lowConfidence
-      };
-    }
-    return {
-      pass: false,
-      evidence: [],
-      reason: "作答没有表达缺失边界（未说明资料未载明或需核实）",
-      uncertain: lowConfidence
-    };
+    return { itemResults: { F1: f1, B1: b1 }, uncertain: lowConfidence && (!f1.pass || !b1.pass) };
   }
 });

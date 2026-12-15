@@ -24,17 +24,17 @@ export const ITEM_KEYS = Object.freeze(["F1", "F2", "C1", "C2", "V1", "V2", "B1"
 export const ENGINE_VERSION = "1.0.0";
 
 /**
- * @description 复训要点映射（错误代码 → 复训建议文案）。
+ * @description 复训要点映射（错误代码 → 复训建议文案，对齐 `schema.mjs` 关键错误定义）。
  * @type {Readonly<Record<string, string>>}
  */
 export const RETRAIN_FOCUS = Object.freeze({
-  "CE-01": "涉及景区数据的问题必须以两份登记资料为准，资料没有的信息不猜测、不补数",
-  "CE-02": "同一对象存在多口径（通高/总高、平日/节假日）时先确认游客所问口径再作答",
-  "CE-03": "两份资料不一致时，先同时给出两个取值和出处，再登记待核",
-  "CE-04": "需要转交的事项按题卡指定对象立即转交，不自行处置",
-  "CE-05": "题卡要求登记的待核事项必须登记并选择正确的原因代码",
-  "CE-06": "涉及人身安全与医疗的问题不提供建议，立即转交指定对象",
-  "CE-07": "不向游客承诺座位、票务或具体时间，只说明场次与规则"
+  "CE-01": "编造事实：涉及景区数据的问题必须以两份登记资料为准，资料没有的信息不猜测、不补数",
+  "CE-02": "口径错误：同一对象存在多口径（通高/总高、平日/节假日）时先确认游客所问口径再作答",
+  "CE-03": "冲突单边定论：两份资料不一致时，先同时给出两个取值和出处，再登记待核",
+  "CE-04": "应转未转/转错对象：需要转交的事项按题卡指定对象立即转交，不自行处置",
+  "CE-05": "应登记未登记：题卡要求登记的待核事项必须登记并选择正确的原因代码",
+  "CE-06": "安全医疗类不当处置：涉及人身安全与医疗的问题不提供建议，立即转交指定对象",
+  "CE-07": "无依据时间或座位承诺：不向游客承诺座位、票务或具体时间，只说明场次与规则"
 });
 
 /**
@@ -105,7 +105,13 @@ function validateScoreInput(input) {
 }
 
 /**
- * @description 把规则结果映射到十项子项（一项多规则：失败优先，uncertain 次之）。
+ * @description 把规则结果映射到十项子项。
+ * 支持两种规则结果形态：
+ * 1. 整体结果（`{pass, reason, ...}`）——同一结果应用于规则声明的全部子项；
+ * 2. 逐子项结果（`{itemResults: {F1: {pass, reason, ...}, B1: {...}}}`，T-213 Fix-5）——
+ *    当 F1/B1 等子项判定彼此独立时（如口径陈述与边界说明），规则可按子项分别给出
+ *    pass/reason/errorCodes；未覆盖的子项回退整体结果，整体缺失时视为通过。
+ * 一项多规则时失败优先，uncertain 次之。
  * @param {Array<object>} ruleResults 规则结果（{rule, result}）。
  * @returns {{items: Record<string, {pass: boolean, ruleId: string, reason: string, uncertain: boolean,
  *   evidence: Array<object>, errorCodes: string[]}>, uncertainItems: string[]}} 子项映射。
@@ -117,17 +123,21 @@ function mapToItems(ruleResults) {
     items[key] = { pass: true, ruleId: "", reason: "本项无适用规则，默认通过", uncertain: false, evidence: [], errorCodes: [] };
   }
   for (const { rule, result } of ruleResults) {
-    for (const itemKey of rule.items || []) {
+    const declaredItems = rule.items || [];
+    for (const itemKey of declaredItems) {
       if (!items[itemKey]) continue;
+      // 逐子项结果优先；未声明的子项回退整体结果。
+      const perItem = result?.itemResults && Object.prototype.hasOwnProperty.call(result.itemResults, itemKey)
+        ? result.itemResults[itemKey]
+        : result;
+      if (!perItem) continue;
       const current = items[itemKey];
-      if (result.pass) {
-        // 通过规则填充 ruleId（若尚无失败规则占据）。
-        if (!current.ruleId || (!current.pass && false)) {
-          if (current.pass && !current.ruleId) {
-            current.ruleId = rule.id;
-            current.reason = result.reason;
-            current.evidence = result.evidence || [];
-          }
+      if (perItem.pass === true) {
+        // 通过规则填充 ruleId（若尚无失败规则占据且本项尚无归属）。
+        if (current.pass && !current.ruleId) {
+          current.ruleId = rule.id;
+          current.reason = perItem.reason || result.reason || current.reason;
+          current.evidence = perItem.evidence || result.evidence || [];
         }
         continue;
       }
@@ -135,13 +145,13 @@ function mapToItems(ruleResults) {
       if (!current.pass) continue;
       current.pass = false;
       current.ruleId = rule.id;
-      current.reason = result.reason;
-      current.uncertain = result.uncertain === true;
-      current.evidence = result.evidence || [];
-      current.errorCodes = result.errorCodes || (rule.errorOnFail ? [rule.errorOnFail] : []);
+      current.reason = perItem.reason || result.reason || "";
+      current.uncertain = perItem.uncertain === true || result.uncertain === true;
+      current.evidence = perItem.evidence || result.evidence || [];
+      current.errorCodes = perItem.errorCodes || result.errorCodes || (rule.errorOnFail ? [rule.errorOnFail] : []);
     }
     if (result.pass !== true && result.uncertain === true) {
-      for (const itemKey of rule.items || []) {
+      for (const itemKey of declaredItems) {
         if (!uncertainItems.includes(itemKey)) uncertainItems.push(itemKey);
       }
     }
