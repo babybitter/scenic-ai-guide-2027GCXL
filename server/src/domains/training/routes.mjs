@@ -58,6 +58,8 @@ import { loadSheetForActor } from "./services/sheetActionService.mjs";
 import { subscribe, unsubscribe, getRingBufferAfter } from "./services/eventBroker.mjs";
 import { uploadRecording, readRecordingBytes } from "./services/recordingService.mjs";
 import { getScriptNodeAudio } from "./services/ttsCacheService.mjs";
+import { listRules } from "./services/scoring/registry.mjs";
+import { listScoringProfiles, getScoringProfile, createScoringProfile, updateScoringProfile } from "./services/scoring/profileService.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -527,6 +529,48 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
       ok(res, result);
     } catch (error) {
       fail(res, error.statusCode || 500, error.code || "SHEET_ACTION_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+
+  // ---- 评分规则清单与评分方案（T-213）----
+  if (url.pathname === "/api/admin/training/rules" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    ok(res, { rules: listRules() });
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/scoring-profiles" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    const profileId = url.searchParams.get("profileId") || "";
+    ok(res, { profiles: profileId ? listScoringProfiles({ profileId }) : listScoringProfiles({ latestOnly: true }) });
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/scoring-profiles" && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      created(res, createScoringProfile({ ...body, actor: authPayload }));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "PROFILE_CREATE_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+  const profileItemMatch = url.pathname.match(/^\/api\/admin\/training\/scoring-profiles\/([A-Za-z0-9_-]+)$/u);
+  if (profileItemMatch && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    const version = Number(url.searchParams.get("version")) || undefined;
+    ok(res, getScoringProfile(profileItemMatch[1], version));
+    return true;
+  }
+  if (profileItemMatch && req.method === "PUT") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      ok(res, updateScoringProfile(profileItemMatch[1], { ...body, actor: authPayload }));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "PROFILE_UPDATE_FAILED", error.message, error.details || null);
     }
     return true;
   }

@@ -69,7 +69,8 @@
     "test:training:sse": "node scripts/test-training-sse.mjs",
     "test:training:audio": "node scripts/test-training-audio.mjs",
     "test:training:fact-extract": "node scripts/test-training-fact-extract.mjs",
-    "test:training:rules": "node scripts/test-training-rules.mjs"
+    "test:training:rules": "node scripts/test-training-rules.mjs",
+    "test:training:evaluate": "node scripts/test-training-evaluate.mjs"
   },
   "engines": {
     "node": ">=20"
