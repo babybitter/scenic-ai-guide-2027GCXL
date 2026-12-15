@@ -236,7 +236,7 @@ export function updateRolePermissions(id, permissions) {
  */
 export function deleteRole(id) {
   const row = requireRole(id);
-  if (["admin", "operator", "visitor"].includes(row.role_code)) {
+  if (["admin", "operator", "visitor", "instructor", "trainee"].includes(row.role_code)) {
     const error = new Error("Built-in roles cannot be deleted.");
     error.statusCode = 400;
     error.code = "ROLE_PROTECTED";

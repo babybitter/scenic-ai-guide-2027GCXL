@@ -135,6 +135,8 @@ const catalog = {
   'login.roles.super': ['최고 관리자', '超級管理員', 'スーパー管理者'],
   'login.roles.operator': ['운영 담당자', '營運人員', '運営担当者'],
   'login.roles.visitor': ['방문객', '遊客', '訪問者'],
+  'login.roles.instructor': ['실습 강사', '實訓教員', '実習講師'],
+  'login.roles.trainee': ['실습 수강생', '實訓學員', '実習受講生'],
   'login.placeholder.username': ['계정을 입력하세요', '請輸入帳號', 'アカウントを入力'],
   'login.placeholder.password': ['비밀번호를 입력하세요', '請輸入密碼', 'パスワードを入力'],
   'login.placeholder.slider': ['슬라이드하여 인증하세요', '請拖動滑桿完成驗證', 'スライドして認証'],

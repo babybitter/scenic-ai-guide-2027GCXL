@@ -1299,7 +1299,11 @@ function toAuthUser(user, fallback = {}) {
     ? ["R_SUPER", "R_ADMIN"]
     : role === "operator"
       ? ["R_OPERATOR", "operator"]
-      : ["R_USER", role];
+      : role === "instructor"
+        ? ["R_INSTRUCTOR", "instructor"]
+        : role === "trainee"
+          ? ["R_TRAINEE", "trainee"]
+          : ["R_USER", role];
   return {
     userId: user?.id || fallback.uid || fallback.sub,
     userName: user?.username || fallback.sub || "",

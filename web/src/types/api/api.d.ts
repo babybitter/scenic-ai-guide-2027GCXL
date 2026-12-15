@@ -90,7 +90,7 @@ declare namespace Api {
     interface LoginParams {
       userName: string
       password: string
-      role: 'admin' | 'operator' | 'visitor'
+      role: 'admin' | 'operator' | 'visitor' | 'instructor' | 'trainee'
     }
 
     /**

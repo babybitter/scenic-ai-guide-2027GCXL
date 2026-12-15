@@ -35,7 +35,7 @@ check("reference data seeded", () => {
   const db = getDb();
   assert.ok(db.prepare("SELECT COUNT(*) AS n FROM scenic_spots").get().n >= 16, "spots seeded");
   assert.ok(db.prepare("SELECT COUNT(*) AS n FROM admin_users").get().n >= 1, "admin seeded");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM system_roles").get().n, 3, "built-in roles seeded");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM system_roles").get().n, 5, "built-in roles seeded (admin/operator/visitor/instructor/trainee)");
 });
 
 check("admin login works with seeded account", () => {

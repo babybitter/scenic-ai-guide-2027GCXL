@@ -910,6 +910,22 @@ function seedSystemRoles(instance) {
     permissions: "[\"/guide\",\"/help/docs\",\"/change/log\"]",
     created_at: now
   });
+  insert.run({
+    role_name: "教员",
+    role_code: "instructor",
+    description: "管理实训题库、场次、评分复核与指标报表",
+    enabled: 1,
+    permissions: "[\"/admin/training\",\"/training\"]",
+    created_at: now
+  });
+  insert.run({
+    role_name: "学员",
+    role_code: "trainee",
+    description: "参加实训演练并查看自己的答卷与结果",
+    enabled: 1,
+    permissions: "[\"/training\"]",
+    created_at: now
+  });
 }
 
 /**

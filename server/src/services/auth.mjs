@@ -43,7 +43,7 @@ const REGISTER_PASSWORD_MAX_LENGTH = 128;
  * @description 定义登录页面允许提交的角色代码集合。
  * @type {Set<string>} 登录页面允许提交的角色代码。
  */
-const LOGIN_ROLES = new Set(["admin", "operator", "visitor"]);
+const LOGIN_ROLES = new Set(["admin", "operator", "visitor", "instructor", "trainee"]);
 
 /**
  * @description 注册一个游客角色账号，并限制头像为内置安全资源。

@@ -165,6 +165,20 @@
       userName: '',
       password: '',
       roles: ['R_USER']
+    },
+    {
+      key: 'instructor',
+      label: t('login.roles.instructor'),
+      userName: '',
+      password: '',
+      roles: ['R_INSTRUCTOR']
+    },
+    {
+      key: 'trainee',
+      label: t('login.roles.trainee'),
+      userName: '',
+      password: '',
+      roles: ['R_TRAINEE']
     }
   ])
 
