@@ -28,6 +28,13 @@ import {
   setCardStatus,
   compareObjectFacts
 } from "./services/cardService.mjs";
+import {
+  createSession,
+  listSessions,
+  getSessionDetail,
+  listTraineeSessions,
+  listTraineeSheets
+} from "./services/sessionService.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -231,7 +238,71 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     return true;
   }
 
-  // TODO(T-204+): 挂载题库版本流转、题卡 CRUD、场次、答卷动作、事件、评分、复核、复训、KPI 等子路由。
+  // ---- 实训场次（T-205）：管理端列表/创建/详情 + 学员端 my-sessions / my-sheets ----
+  if (url.pathname === "/api/admin/training/sessions" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION)) return true;
+    ok(res, listSessions({
+      mode: url.searchParams.get("mode") || "",
+      status: url.searchParams.get("status") || "",
+      current: Number(url.searchParams.get("current") || 1),
+      size: Number(url.searchParams.get("size") || 20)
+    }));
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/sessions" && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      created(res, createSession({
+        title: body?.title,
+        mode: body?.mode,
+        purpose: body?.purpose,
+        groupLabel: body?.groupLabel,
+        bankRowId: body?.bankRowId,
+        paper: body?.paper,
+        traineeIds: body?.traineeIds,
+        cardIds: body?.cardIds,
+        settings: body?.settings,
+        actor: authPayload
+      }));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "SESSION_CREATE_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+  const sessionDetailMatch = url.pathname.match(/^\/api\/admin\/training\/sessions\/(\d+)$/u);
+  if (sessionDetailMatch && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION)) return true;
+    const detail = getSessionDetail(Number(sessionDetailMatch[1]));
+    if (!detail) {
+      fail(res, 404, "SESSION_NOT_FOUND", "Training session not found.");
+      return true;
+    }
+    ok(res, detail);
+    return true;
+  }
+  if (url.pathname === "/api/training/my-sessions" && req.method === "GET") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+    if (!authPayload) return true;
+    ok(res, listTraineeSessions(authPayload.uid, {
+      current: Number(url.searchParams.get("current") || 1),
+      size: Number(url.searchParams.get("size") || 20)
+    }));
+    return true;
+  }
+  if (url.pathname === "/api/training/my-sheets" && req.method === "GET") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+    if (!authPayload) return true;
+    ok(res, listTraineeSheets(authPayload.uid, {
+      sessionId: url.searchParams.get("sessionId") || "",
+      current: Number(url.searchParams.get("current") || 1),
+      size: Number(url.searchParams.get("size") || 50)
+    }));
+    return true;
+  }
+
+  // TODO(T-206+): 挂载答卷动作、事件、评分、复核、复训、KPI 等子路由。
 
   // 命名空间内未匹配的路径统一返回 404，避免落入 serveStatic 返回 SPA 的 index.html。
   fail(res, 404, "TRAINING_ROUTE_NOT_FOUND", "Training resource not found.");
