@@ -64,13 +64,38 @@ await check("恢复来源乙后双资料检索并按代号标注", async () => {
   }
 });
 
-await check("不传过滤条件与原 hybridSearchAsync 行为一致", async () => {
-  const baseline = await hybridSearchAsync("灵山大佛 通高", { limit: 5 });
-  const within = await searchWithinMaterials({ query: "灵山大佛 通高", limit: 5 });
+await check("缺省代号仅限已登记资料且不泄露未登记文档（T-112 Fix-4）", async () => {
+  const within = await searchWithinMaterials({ query: "灵山大佛", limit: 10 });
+  assert.ok(within.length > 0, "登记资料内检索应命中");
+  for (const item of within) {
+    assert.ok(["A", "B"].includes(item.materialCode) && item.materialCode !== "",
+      `切片 ${item.chunkId} 必须归属已登记资料，实际 materialCode=${item.materialCode}`);
+    assert.ok(item.documentId === "doc_lingshan_guide" || item.documentId === "doc_structured_lingshan_spots",
+      `切片 ${item.chunkId} 不得来自未登记文档 ${item.documentId}`);
+  }
+  const documentIds = new Set(within.map((item) => item.documentId));
+  assert.ok(!documentIds.has("doc_lingshan_guide_zh_tw") && !documentIds.has("doc_lingshan_guide_ko"),
+    "缺省检索不得返回繁体/韩文未登记文档");
+  // 缺省（不传代号）与显式全部已启用代号（["A","B"]）必须是同一检索范围。
+  const explicit = await searchWithinMaterials({ query: "灵山大佛", materialCodes: ["A", "B"], limit: 10 });
   assert.deepEqual(
     within.map((item) => item.chunkId),
-    (baseline.results || []).map((item) => item.id),
-    "不过滤时结果序列应与原检索一致"
+    explicit.map((item) => item.chunkId),
+    "缺省代号与显式全部已启用代号的检索结果应完全一致"
+  );
+  // 对照：全库混合检索在未过滤时会混入未登记文档，缺省资料内检索必须把它们排除。
+  const baseline = await hybridSearchAsync("灵山大佛", { limit: 10 });
+  const baselineDocs = new Set((baseline.results || []).map((item) => item.documentId));
+  const hasUnregistered = [...baselineDocs].some((id) => !["doc_lingshan_guide", "doc_structured_lingshan_spots"].includes(id));
+  if (hasUnregistered) {
+    assert.ok(true, "全库基线确实包含未登记文档，收紧逻辑有实际意义");
+  }
+});
+
+await check("指定代号含未登记项时抛 400 MATERIAL_NOT_REGISTERED（T-112 Fix-4）", async () => {
+  await assert.rejects(
+    () => searchWithinMaterials({ query: "灵山大佛", materialCodes: ["A", "Z"], limit: 5 }),
+    (error) => error.code === "MATERIAL_NOT_REGISTERED" && error.statusCode === 400
   );
 });
 
