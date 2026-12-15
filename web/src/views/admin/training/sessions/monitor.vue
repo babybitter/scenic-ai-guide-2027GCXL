@@ -104,7 +104,9 @@
         traineeId,
         sessionId: sessionId.value || undefined
       })
-      const targetUrl = `${window.location.origin}/training/lobby?ticket=${encodeURIComponent(issued.ticket)}`
+      // Web 应用采用 createWebHashHistory()，使用 #/training/lobby 确保开发与 Electron 静态托管均不 404。
+      const baseHref = window.location.href.split('#')[0]
+      const targetUrl = `${baseHref}#/training/lobby?ticket=${encodeURIComponent(issued.ticket)}`
       window.open(targetUrl, '_blank')
       ElMessage.success('已签发 60 秒一次性演示票据并在新标签页打开学员视图')
       ticketDialogVisible.value = false
