@@ -32,6 +32,8 @@ visitor-app/.hbuilderx/
 server/data/uploads/
 server/data/*.sqlite
 server/data/*.sqlite-*
+server/data/observability/
+server/data/training/
 server/backups/
 *.log
 
