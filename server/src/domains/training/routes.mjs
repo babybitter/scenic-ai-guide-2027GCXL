@@ -39,8 +39,9 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     }
     if (req.method === "POST") {
       if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK)) return true;
-      const body = await readJson(req);
       try {
+        // readJson 的异常（畸形 JSON → 400 INVALID_JSON）必须纳入统一错误处理（T-112 Fix-8）。
+        const body = await readJson(req);
         const result = registerMaterialSource({
           code: body?.code,
           title: body?.title,
