@@ -29,6 +29,74 @@ import { synthesizeSpeech } from '@/api/digital-human'
  */
 export type AvatarStatus = 'idle' | 'connecting' | 'ready' | 'speaking' | 'error'
 
+export interface Live2dUtterCallbacks {
+  onUtterStart?: () => void
+  onUtterEnd?: () => void
+  onSubtitle?: (text: string) => void
+}
+
+export interface Live2dSpeakAudioOptions {
+  emotion?: string
+  subtitle?: string
+}
+
+export interface HaruEmotionBinding {
+  expression: string
+  motionGroup: string
+  motionIndex: number
+}
+
+/**
+ * @description 实训游客情绪 → Live2D Haru 表情与动作组映射（与 Haru.model3.json 一一对应）。
+ */
+export const HARU_EMOTION_MAP: Record<string, HaruEmotionBinding> = {
+  neutral: { expression: '微笑', motionGroup: 'Calm', motionIndex: 0 },
+  calm: { expression: '微笑', motionGroup: 'Calm', motionIndex: 0 },
+  friendly: { expression: '微笑', motionGroup: 'Calm', motionIndex: 0 },
+  warm: { expression: '微笑', motionGroup: 'Calm', motionIndex: 0 },
+  gentle: { expression: '微笑', motionGroup: 'Calm', motionIndex: 0 },
+  平静: { expression: '微笑', motionGroup: 'Calm', motionIndex: 0 },
+  微笑: { expression: '微笑', motionGroup: 'Calm', motionIndex: 0 },
+  anxious: { expression: '惊喜', motionGroup: 'Anxious', motionIndex: 0 },
+  worried: { expression: '惊喜', motionGroup: 'Anxious', motionIndex: 0 },
+  urgent: { expression: '惊喜', motionGroup: 'Anxious', motionIndex: 0 },
+  着急: { expression: '惊喜', motionGroup: 'Anxious', motionIndex: 0 },
+  着急不安: { expression: '惊喜', motionGroup: 'Anxious', motionIndex: 0 },
+  惊喜: { expression: '惊喜', motionGroup: 'Anxious', motionIndex: 0 },
+  rush: { expression: '生气', motionGroup: 'Rush', motionIndex: 0 },
+  hurry: { expression: '生气', motionGroup: 'Rush', motionIndex: 0 },
+  angry: { expression: '生气', motionGroup: 'Rush', motionIndex: 0 },
+  impatient: { expression: '生气', motionGroup: 'Rush', motionIndex: 0 },
+  赶时间: { expression: '生气', motionGroup: 'Rush', motionIndex: 0 },
+  生气: { expression: '生气', motionGroup: 'Rush', motionIndex: 0 },
+  tired: { expression: '难过', motionGroup: 'Tired', motionIndex: 0 },
+  fatigued: { expression: '难过', motionGroup: 'Tired', motionIndex: 0 },
+  sad: { expression: '难过', motionGroup: 'Tired', motionIndex: 0 },
+  sorry: { expression: '难过', motionGroup: 'Tired', motionIndex: 0 },
+  疲惫: { expression: '难过', motionGroup: 'Tired', motionIndex: 0 },
+  难过: { expression: '难过', motionGroup: 'Tired', motionIndex: 0 },
+  happy: { expression: '开心', motionGroup: 'Happy', motionIndex: 0 },
+  joy: { expression: '开心', motionGroup: 'Happy', motionIndex: 0 },
+  enthusiastic: { expression: '开心', motionGroup: 'Happy', motionIndex: 0 },
+  愉快: { expression: '开心', motionGroup: 'Happy', motionIndex: 0 },
+  开心: { expression: '开心', motionGroup: 'Happy', motionIndex: 0 }
+}
+
+/**
+ * @description 将业务情感名解析为 Haru 表情与动作组绑定（未知情绪默认回退到“平静/微笑”）。
+ * @param {string} [emotion] 情感标识。
+ * @returns {HaruEmotionBinding} 表情与动作绑定。
+ */
+export function resolveHaruEmotion(emotion?: string): HaruEmotionBinding {
+  const key = String(emotion || '')
+    .trim()
+    .toLowerCase()
+  if (key && HARU_EMOTION_MAP[key]) return HARU_EMOTION_MAP[key]
+  const rawKey = String(emotion || '').trim()
+  if (rawKey && HARU_EMOTION_MAP[rawKey]) return HARU_EMOTION_MAP[rawKey]
+  return HARU_EMOTION_MAP.neutral
+}
+
 /**
  * @description 定义启动本地 Live2D 数字人所需的模型、音色和渲染参数。
  * @interface Live2dStartOptions
@@ -170,6 +238,7 @@ export function useLive2dAvatar() {
   let speechGeneration = 0
   let runtimeGeneration = 0
   let cancelReadyWait: (() => void) | null = null
+  let utterCallbacks: Live2dUtterCallbacks | null = null
   const runtimeOwner = Object.freeze({})
 
   /**
@@ -318,7 +387,6 @@ export function useLive2dAvatar() {
    * @returns {Promise<boolean>} 音频成功入队时返回 true；状态不可用、请求失败或无有效音频时返回 false。
    */
   async function speak(text: string, opts: { emotion?: string } = {}): Promise<boolean> {
-    void opts
     const content = String(text || '').trim()
     if (
       !content ||
@@ -345,10 +413,11 @@ export function useLive2dAvatar() {
         (buffer): buffer is ArrayBuffer => Boolean(buffer)
       )
       if (generation !== speechGeneration || !buffers.length) return false
-      const queued = await Live2dManager.getInstance().enqueueAudioBatch(buffers)
+      const queued = await enqueueWithCallbacks(generation, buffers, {
+        emotion: opts.emotion,
+        subtitle: content
+      })
       if (generation !== speechGeneration || queued === 0) return false
-      status.value = 'speaking'
-      watchSpeakingEnd()
       return true
     } catch (err) {
       errorMessage.value = normalizeError(err)
@@ -359,10 +428,11 @@ export function useLive2dAvatar() {
   /**
    * @description 获取指定音频资源并直接加入本地播放队列，用于驱动 Live2D 口型。
    * @param {string} url 可访问的音频资源地址。
+   * @param {Live2dSpeakAudioOptions} [opts] 可选情绪与字幕文本（缺省时保持导览页原行为）。
    * @returns {Promise<boolean>} 音频成功入队时返回 true；地址无效、状态不可用或下载失败时返回 false。
    * @throws {Error} 音频管理器入队失败时透传异常。
    */
-  async function speakAudio(url: string): Promise<boolean> {
+  async function speakAudio(url: string, opts: Live2dSpeakAudioOptions = {}): Promise<boolean> {
     if (!url || !hasRuntimeOwnership() || ['error', 'idle', 'connecting'].includes(status.value))
       return false
     const generation = ++speechGeneration
@@ -371,11 +441,83 @@ export function useLive2dAvatar() {
     if (generation !== speechGeneration) return false
     const buffer = await fetchAudio(url)
     if (!buffer || generation !== speechGeneration) return false
-    const queued = await Live2dManager.getInstance().enqueueAudioBatch([buffer])
+    const queued = await enqueueWithCallbacks(generation, [buffer], opts)
     if (generation !== speechGeneration || queued === 0) return false
-    status.value = 'speaking'
-    watchSpeakingEnd()
     return true
+  }
+
+  /**
+   * @description 将业务情感应用到当前 Live2D 模型的表情与动作组。
+   * @param {string} [emotion] 业务情感标识。
+   * @returns {HaruEmotionBinding} 已应用的情感绑定。
+   */
+  function applyEmotion(emotion?: string): HaruEmotionBinding {
+    const binding = resolveHaruEmotion(emotion)
+    if (hasRuntimeOwnership()) {
+      const mgr = Live2dManager.getInstance()
+      mgr.applyExpression(binding.expression)
+      mgr.startMotion(binding.motionGroup, binding.motionIndex)
+    }
+    return binding
+  }
+
+  /**
+   * @description 注册话语起止与字幕透传回调（不传或传 null 时清理）。
+   * @param {Live2dUtterCallbacks | null} callbacks 回调集合。
+   * @returns {void} 无返回值。
+   */
+  function setUtterCallbacks(callbacks: Live2dUtterCallbacks | null): void {
+    utterCallbacks = callbacks
+  }
+
+  /**
+   * @description 统一将音频批次绑定到表情动作、首帧开播与队列耗尽回调后入队。
+   * @param {number} generation 当前播报代次。
+   * @param {ArrayBuffer[]} buffers 已解码前的音频二进制数组。
+   * @param {Live2dSpeakAudioOptions} [opts] 情感与字幕选项。
+   * @returns {Promise<number>} 入队片段数。
+   */
+  async function enqueueWithCallbacks(
+    generation: number,
+    buffers: ArrayBuffer[],
+    opts: Live2dSpeakAudioOptions = {}
+  ): Promise<number> {
+    const mgr = Live2dManager.getInstance()
+    if (opts.emotion) {
+      const binding = resolveHaruEmotion(opts.emotion)
+      mgr.applyExpression(binding.expression)
+      mgr.startMotion(binding.motionGroup, binding.motionIndex)
+    }
+    let utterStarted = false
+    let utterEnded = false
+    mgr.setAudioPlaybackCallbacks({
+      onAudioStart: () => {
+        if (generation !== speechGeneration) return
+        status.value = 'speaking'
+        if (!utterStarted) {
+          utterStarted = true
+          utterCallbacks?.onUtterStart?.()
+          if (opts.subtitle) utterCallbacks?.onSubtitle?.(opts.subtitle)
+        }
+      },
+      onQueueEmpty: () => {
+        if (generation !== speechGeneration || utterEnded) return
+        utterEnded = true
+        mgr.setAudioPlaybackCallbacks(null)
+        if (doneTimer) {
+          window.clearInterval(doneTimer)
+          doneTimer = null
+        }
+        if (status.value === 'speaking') status.value = 'ready'
+        if (utterStarted) utterCallbacks?.onUtterEnd?.()
+      }
+    })
+    const queued = await mgr.enqueueAudioBatch(buffers)
+    if (generation === speechGeneration && queued > 0) {
+      status.value = 'speaking'
+      watchSpeakingEnd(generation)
+    }
+    return queued
   }
 
   /**
@@ -397,10 +539,10 @@ export function useLive2dAvatar() {
    * @description 轮询音频播放队列，并在全部音频结束后恢复数字人就绪状态。
    * @returns {void} 无返回值。
    */
-  function watchSpeakingEnd() {
+  function watchSpeakingEnd(expectedGeneration = speechGeneration) {
     if (doneTimer) window.clearInterval(doneTimer)
     doneTimer = window.setInterval(() => {
-      if (!hasRuntimeOwnership()) {
+      if (!hasRuntimeOwnership() || expectedGeneration !== speechGeneration) {
         if (doneTimer) window.clearInterval(doneTimer)
         doneTimer = null
         return
@@ -408,6 +550,7 @@ export function useLive2dAvatar() {
       const mgr = Live2dManager.getInstance()
       if (!mgr.isAudioPlaying() && !mgr.hasQueuedAudio()) {
         if (status.value === 'speaking') status.value = 'ready'
+        mgr.setAudioPlaybackCallbacks(null)
         if (doneTimer) window.clearInterval(doneTimer)
         doneTimer = null
       }
@@ -457,7 +600,11 @@ export function useLive2dAvatar() {
    * @returns {void} 无返回值。
    */
   function stopPlayback(): void {
-    if (hasRuntimeOwnership()) Live2dManager.getInstance().stopAudio()
+    if (hasRuntimeOwnership()) {
+      const mgr = Live2dManager.getInstance()
+      mgr.setAudioPlaybackCallbacks(null)
+      mgr.stopAudio()
+    }
     if (doneTimer) {
       window.clearInterval(doneTimer)
       doneTimer = null
@@ -492,6 +639,7 @@ export function useLive2dAvatar() {
       window.clearInterval(doneTimer)
       doneTimer = null
     }
+    utterCallbacks = null
     initialized = false
     void enqueueRuntimeOperation(async () => {
       releaseOwnedRuntime()
@@ -540,6 +688,8 @@ export function useLive2dAvatar() {
     start,
     speak,
     speakAudio,
+    applyEmotion,
+    setUtterCallbacks,
     enableAudio,
     pause,
     resume,

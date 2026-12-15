@@ -25,6 +25,9 @@
         :presentation="presentation"
         @ready="onReady"
         @error="onError"
+        @speak-start="emit('speak-start')"
+        @speak-end="emit('speak-end')"
+        @subtitle="emit('subtitle', $event)"
       />
 
       <XfAvatar
@@ -34,6 +37,9 @@
         :config="config"
         @ready="onReady"
         @error="onError"
+        @speak-start="emit('speak-start')"
+        @speak-end="emit('speak-end')"
+        @subtitle="emit('subtitle', $event)"
       />
     </Transition>
   </div>
@@ -67,12 +73,14 @@
   const emit = defineEmits<{
     (e: 'ready', config: DigitalHumanConfig | null): void
     (e: 'error', message: string): void
+    (e: 'speak-start'): void
     (e: 'speak-end'): void
+    (e: 'subtitle', text: string): void
   }>()
 
   interface AvatarChild {
     speak: (text: string, emotion?: string) => Promise<boolean>
-    speakAudio?: (url: string) => Promise<boolean>
+    speakAudio?: (url: string, opts?: { emotion?: string; subtitle?: string }) => Promise<boolean>
     enableAudio: () => void | Promise<void>
     interrupt: () => void | Promise<void>
     pause?: () => void | Promise<void>
@@ -132,8 +140,11 @@
   async function speak(text: string, emotion?: string): Promise<boolean> {
     return (await childRef.value?.speak(text, emotion)) ?? false
   }
-  async function speakAudio(url: string): Promise<boolean> {
-    return (await childRef.value?.speakAudio?.(url)) ?? false
+  async function speakAudio(
+    url: string,
+    opts?: { emotion?: string; subtitle?: string }
+  ): Promise<boolean> {
+    return (await childRef.value?.speakAudio?.(url, opts)) ?? false
   }
   function enableAudio() {
     return childRef.value?.enableAudio()

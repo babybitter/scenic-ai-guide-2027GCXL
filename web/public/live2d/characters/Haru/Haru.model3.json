@@ -1,51 +1,116 @@
 {
-	"Version": 3,
-	"FileReferences": {
-		"Moc": "haru.moc3",
-		"Textures": [
-			"haru.1024/texture_00.png",
-			"haru.1024/texture_01.png",
-			"haru.1024/texture_02.png"
-		],
-		"Physics": "haru.physics3.json",
-		"Pose": "haru.pose3.json",
-		"DisplayInfo": "haru.cdi3.json",
-		"MotionSync": "../../motionsync/basic-cri.motionsync3.json",
-		"Motions": {
-			"Idle": [
-			],
-			"TapBody": [
-				{
-					"File": "motion/微笑-向右指引.motion3.json"
-				},
-				{
-					"File": "motion/微笑-肯定点头.motion3.json"
-				},
-				{
-					"File": "motion/微笑-向右指引.motion3.json"
-				},
-				{
-					"File": "motion/微笑-肯定点头.motion3.json"
-				}
-			]
-		}
-	},
-	"Groups": [
-		{
-			"Target": "Parameter",
-			"Name": "EyeBlink",
-			"Ids": [
-				"ParamEyeLOpen",
-				"ParamEyeROpen"
-			]
-		},
-		{
-			"Target": "Parameter",
-			"Name": "LipSync",
-			"Ids": [
-				"ParamMouthOpenY"
-			]
-		}
-	],
-	"HitAreas": []
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "haru.moc3",
+    "Textures": [
+      "haru.1024/texture_00.png",
+      "haru.1024/texture_01.png",
+      "haru.1024/texture_02.png"
+    ],
+    "Physics": "haru.physics3.json",
+    "Pose": "haru.pose3.json",
+    "DisplayInfo": "haru.cdi3.json",
+    "MotionSync": "../../motionsync/basic-cri.motionsync3.json",
+    "Expressions": [
+      {
+        "Name": "微笑",
+        "File": "expressions/微笑.exp3.json"
+      },
+      {
+        "Name": "开心",
+        "File": "expressions/开心.exp3.json"
+      },
+      {
+        "Name": "惊喜",
+        "File": "expressions/惊喜.exp3.json"
+      },
+      {
+        "Name": "生气",
+        "File": "expressions/生气.exp3.json"
+      },
+      {
+        "Name": "难过",
+        "File": "expressions/难过.exp3.json"
+      },
+      {
+        "Name": "脸红",
+        "File": "expressions/脸红.exp3.json"
+      },
+      {
+        "Name": "f01",
+        "File": "expressions/f01.exp3.json"
+      },
+      {
+        "Name": "f02",
+        "File": "expressions/f02.exp3.json"
+      }
+    ],
+    "Motions": {
+      "Idle": [],
+      "TapBody": [
+        {
+          "File": "motion/微笑-向右指引.motion3.json"
+        },
+        {
+          "File": "motion/微笑-肯定点头.motion3.json"
+        },
+        {
+          "File": "motion/微笑-向右指引.motion3.json"
+        },
+        {
+          "File": "motion/微笑-肯定点头.motion3.json"
+        }
+      ],
+      "Calm": [
+        {
+          "File": "motion/微笑-看着你.motion3.json"
+        },
+        {
+          "File": "motion/微笑-肯定点头.motion3.json"
+        }
+      ],
+      "Anxious": [
+        {
+          "File": "motion/激动-左右摇晃说话.motion3.json"
+        },
+        {
+          "File": "motion/惊喜-转开心说话.motion3.json"
+        }
+      ],
+      "Rush": [
+        {
+          "File": "motion/生气-双手叉腰.motion3.json"
+        },
+        {
+          "File": "motion/生气-双手叉腰看着你.motion3.json"
+        }
+      ],
+      "Tired": [
+        {
+          "File": "motion/冷漠-看着你.motion3.json"
+        }
+      ],
+      "Happy": [
+        {
+          "File": "motion/开心-眯眼笑点头.motion3.json"
+        },
+        {
+          "File": "motion/开心-笑着说话.motion3.json"
+        }
+      ]
+    }
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": ["ParamEyeLOpen", "ParamEyeROpen"]
+    },
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": ["ParamMouthOpenY"]
+    }
+  ],
+  "HitAreas": []
 }

@@ -77,6 +77,9 @@
   const emit = defineEmits<{
     (e: 'ready', config: DigitalHumanConfig | null): void
     (e: 'error', message: string): void
+    (e: 'speak-start'): void
+    (e: 'speak-end'): void
+    (e: 'subtitle', text: string): void
   }>()
 
   const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -135,6 +138,11 @@
       presentation: props.presentation
     })
     if (ok) {
+      live2d.setUtterCallbacks({
+        onUtterStart: () => emit('speak-start'),
+        onUtterEnd: () => emit('speak-end'),
+        onSubtitle: (text) => emit('subtitle', text)
+      })
       emit('ready', config.value)
       window.addEventListener('resize', onWinResize)
     } else {
@@ -145,8 +153,11 @@
   async function speak(text: string, emotion?: string): Promise<boolean> {
     return live2d.speak(text, { emotion })
   }
-  async function speakAudio(url: string): Promise<boolean> {
-    return live2d.speakAudio(url)
+  async function speakAudio(
+    url: string,
+    opts?: { emotion?: string; subtitle?: string }
+  ): Promise<boolean> {
+    return live2d.speakAudio(url, opts)
   }
   function enableAudio() {
     return live2d.enableAudio()
@@ -183,6 +194,7 @@
 
   onMounted(init)
   onBeforeUnmount(() => {
+    live2d.setUtterCallbacks(null)
     window.removeEventListener('resize', onWinResize)
     live2d.destroy()
   })

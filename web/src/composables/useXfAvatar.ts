@@ -53,6 +53,12 @@ export interface AvatarStartOptions {
 /**
  * @description 情感风格 -> 讯飞超拟人音色情感系数（仅超拟人音色支持）
  */
+export interface XfUtterCallbacks {
+  onUtterStart?: () => void
+  onUtterEnd?: () => void
+  onSubtitle?: (text: string) => void
+}
+
 const EMOTION_CODE: Record<string, number> = {
   friendly: 10,
   solemn: 13,
@@ -63,7 +69,24 @@ const EMOTION_CODE: Record<string, number> = {
   gentle: 10,
   happy: 14, // 积极正向
   sorry: 10,
-  serious: 13
+  serious: 13,
+  calm: 10,
+  anxious: 12,
+  worried: 12,
+  urgent: 12,
+  rush: 13,
+  hurry: 13,
+  angry: 13,
+  tired: 11,
+  fatigued: 11,
+  sad: 11,
+  joy: 14,
+  平静: 10,
+  着急: 12,
+  着急不安: 12,
+  赶时间: 13,
+  疲惫: 11,
+  愉快: 14
 }
 
 /**
@@ -98,6 +121,7 @@ export function useXfAvatar() {
   let interruptedRequestId = ''
   let speechGeneration = 0
   let activeFrameStarted = false
+  let utterCallbacks: XfUtterCallbacks | null = null
   let playbackTransition: Promise<void> = Promise.resolve()
 
   const env = import.meta.env
@@ -197,6 +221,7 @@ export function useXfAvatar() {
         if (!activeSpeech) return
         activeFrameStarted = true
         status.value = 'speaking'
+        utterCallbacks?.onUtterStart?.()
       })
       ap.on(SDKEvents.frame_stop, (payload: unknown) => {
         const requestId = getRequestId(payload)
@@ -206,11 +231,13 @@ export function useXfAvatar() {
         }
         if (requestId && activeRequestId && requestId !== activeRequestId) return
         if (activeSpeech && !activeFrameStarted && !requestId) return
+        const wasActive = activeFrameStarted || status.value === 'speaking'
         if (status.value === 'speaking') status.value = 'ready'
         activeSpeech = null
         activeRequestId = ''
         spokenOffset = 0
         activeFrameStarted = false
+        if (wasActive) utterCallbacks?.onUtterEnd?.()
       })
       ap.on(SDKEvents.subtitle_info, (payload: unknown) => {
         const value = payload as {
@@ -227,6 +254,7 @@ export function useXfAvatar() {
           value.text || value.content || value.data?.text || value.data?.content || ''
         if (nextSubtitle) {
           subtitle.value = nextSubtitle
+          utterCallbacks?.onSubtitle?.(nextSubtitle)
           if (activeSpeech) {
             spokenOffset = advanceSpeechOffset(activeSpeech.text, nextSubtitle, spokenOffset)
           }
@@ -500,10 +528,20 @@ export function useXfAvatar() {
   }
 
   /**
-   * @description 销毁讯飞 SDK 实例并清空字幕进度、暂停状态和请求标识。
+   * @description 注册话语起止与字幕透传回调（不传或传 null 时清理）。
+   * @param {XfUtterCallbacks | null} callbacks 回调集合。
+   * @returns {void} 无返回值。
+   */
+  function setUtterCallbacks(callbacks: XfUtterCallbacks | null): void {
+    utterCallbacks = callbacks
+  }
+
+  /**
+   * @description 销毁讯飞数字人实例、移除窗口监听并重置全部状态。
    * @returns {void} 无返回值。
    */
   function destroy(): void {
+    utterCallbacks = null
     try {
       platform.value?.destroy?.()
     } catch {
@@ -523,6 +561,7 @@ export function useXfAvatar() {
     start,
     speak,
     speakAudio,
+    setUtterCallbacks,
     enableAudio,
     pause,
     resume,

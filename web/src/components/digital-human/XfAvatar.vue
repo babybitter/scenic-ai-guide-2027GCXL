@@ -51,6 +51,9 @@
   const emit = defineEmits<{
     (e: 'ready', config: DigitalHumanConfig | null): void
     (e: 'error', message: string): void
+    (e: 'speak-start'): void
+    (e: 'speak-end'): void
+    (e: 'subtitle', text: string): void
   }>()
 
   const wrapperRef = ref<HTMLElement | null>(null)
@@ -101,6 +104,11 @@
       wrapper: wrapperRef.value
     })
     if (ok) {
+      avatar.setUtterCallbacks({
+        onUtterStart: () => emit('speak-start'),
+        onUtterEnd: () => emit('speak-end'),
+        onSubtitle: (text) => emit('subtitle', text)
+      })
       emit('ready', config.value)
     } else {
       emit('error', avatar.errorMessage.value)
@@ -112,7 +120,11 @@
     return avatar.speak(text, { emotion })
   }
 
-  async function speakAudio(url: string): Promise<boolean> {
+  async function speakAudio(
+    url: string,
+    opts?: { emotion?: string; subtitle?: string }
+  ): Promise<boolean> {
+    if (opts?.subtitle) emit('subtitle', opts.subtitle)
     return avatar.speakAudio(url)
   }
 
@@ -153,7 +165,10 @@
   })
 
   onMounted(init)
-  onBeforeUnmount(() => avatar.destroy())
+  onBeforeUnmount(() => {
+    avatar.setUtterCallbacks(null)
+    avatar.destroy()
+  })
 </script>
 
 <style scoped lang="scss">

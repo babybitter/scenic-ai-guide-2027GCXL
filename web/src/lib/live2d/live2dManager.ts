@@ -4,9 +4,15 @@
  */
 
 import { LAppDelegate } from '@/lib/live2d/src/lappdelegate'
+import * as LAppDefine from '@/lib/live2d/src/lappdefine'
 import { Live2dLipSyncAnalyzer, type LipSyncFrame } from './lipSyncAnalyzer'
 import { concatPcmChunks, mixAudioChannels, MotionSyncPcmCursor } from './motionSyncPcm'
 import type { ResourceModel } from './resource'
+
+export interface Live2dAudioPlaybackCallbacks {
+  onAudioStart?: () => void
+  onQueueEmpty?: () => void
+}
 
 /**
  * @class
@@ -157,6 +163,52 @@ export class Live2dManager {
   }
 
   /**
+   * @description 注册音频队列首帧开播与队列耗尽回调（不传或传 null 时恢复静默，向后兼容导览页）。
+   * @param {Live2dAudioPlaybackCallbacks | null} callbacks 回调集合。
+   * @returns {void} 无返回值。
+   */
+  public setAudioPlaybackCallbacks(callbacks: Live2dAudioPlaybackCallbacks | null): void {
+    this._audioCallbacks = callbacks
+  }
+
+  /**
+   * @description 对当前已加载的 Live2D 模型应用指定表情名称（依赖 Haru.model3.json 的 Expressions）。
+   * @param {string} name 表情名称（如“微笑”“生气”）。
+   * @returns {boolean} 模型就绪且调用成功返回 true。
+   */
+  public applyExpression(name: string): boolean {
+    const expression = String(name || '').trim()
+    if (!expression || !this._ready) return false
+    const model = this.getActiveModel()
+    if (!model || typeof model.setExpression !== 'function') return false
+    try {
+      model.setExpression(expression)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * @description 触发当前已加载 Live2D 模型的指定动作组与索引。
+   * @param {string} group 动作组名称（如 Calm / Anxious / Rush / Tired / Happy）。
+   * @param {number} [index=0] 组内动作下标。
+   * @returns {boolean} 模型就绪且调用成功返回 true。
+   */
+  public startMotion(group: string, index = 0): boolean {
+    const groupName = String(group || '').trim()
+    if (!groupName || !this._ready) return false
+    const model = this.getActiveModel()
+    if (!model || typeof model.startMotion !== 'function') return false
+    try {
+      model.startMotion(groupName, Math.max(0, Math.floor(index)), LAppDefine.PriorityForce)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
    * @description 清空尚未开始播放的 TTS 音频队列。
    * @returns {void} 无返回值。
    */
@@ -171,7 +223,10 @@ export class Live2dManager {
   public playAudio(): void {
     if (this._audioIsPlaying) return
     const buffer = this._ttsQueue.shift()
-    if (!buffer) return
+    if (!buffer) {
+      this._audioCallbacks?.onQueueEmpty?.()
+      return
+    }
     const token = this._playbackToken
     const source = this._audioContext.createBufferSource()
     source.buffer = buffer
@@ -199,6 +254,7 @@ export class Live2dManager {
         startedAt
       )
       source.start(startedAt)
+      this._audioCallbacks?.onAudioStart?.()
     } catch {
       this._motionSyncCursor.reset()
       source.disconnect()
@@ -342,12 +398,33 @@ export class Live2dManager {
   }
 
   private release(): void {
+    this._audioCallbacks = null
     this.stopAudio()
     this._ready = false
     this._readyOwner = null
     this._modelLoadError = null
     this._analyser.disconnect()
     if (this._audioContext.state !== 'closed') void this._audioContext.close()
+  }
+
+  private getActiveModel(): {
+    setExpression?: (expressionId: string) => void
+    startMotion?: (group: string, no: number, priority: number) => unknown
+  } | null {
+    try {
+      const subdelegate = LAppDelegate.getInstance().getSubdelegate().at(0)
+      const live2dManager = subdelegate?.getLive2DManager?.() as
+        | { _models?: { at: (index: number) => unknown } }
+        | undefined
+      return (
+        (live2dManager?._models?.at(0) as {
+          setExpression?: (expressionId: string) => void
+          startMotion?: (group: string, no: number, priority: number) => unknown
+        } | null) ?? null
+      )
+    } catch {
+      return null
+    }
   }
 
   private constructor() {
@@ -382,4 +459,5 @@ export class Live2dManager {
   private _ready = false
   private _readyOwner: object | null = null
   private _modelLoadError: string | null = null
+  private _audioCallbacks: Live2dAudioPlaybackCallbacks | null = null
 }
