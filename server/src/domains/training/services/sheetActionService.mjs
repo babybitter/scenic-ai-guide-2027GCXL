@@ -23,6 +23,7 @@ import {
 import { shouldTriggerFollowUp, matchPersonaClarification } from "./scriptCompiler.mjs";
 import { searchWithinMaterials } from "./materialSearchService.mjs";
 import { emitTrainingEvent } from "./trainingEvents.mjs";
+import { publish } from "./eventBroker.mjs";
 
 /**
  * @description 抛出 409 INVALID_STATE_TRANSITION。
@@ -55,7 +56,7 @@ function throwSheetSealed() {
  * @returns {object} 答卷行。
  * @throws {Error & {statusCode: 404|403}} 答卷不存在或越权。
  */
-function loadSheetForActor(sheetId, payload) {
+export function loadSheetForActor(sheetId, payload) {
   const db = getDb();
   const sheet = db.prepare("SELECT * FROM training_sheets WHERE id = ?").get(Number(sheetId));
   if (!sheet) {
@@ -112,8 +113,27 @@ function appendEvent(db, sheet, { type, actor, modality = "none", target = null,
     Date.now(),
     Date.now()
   );
+  // T-208：动作事件统一经事件总线推送（答卷频道 log 帧；会话频道仅关键事件）。
+  publish(`sheet:${sheet.id}`, {
+    id: nextSeq,
+    event: "log",
+    data: { seq: nextSeq, type, actor, modality, target, payload, serverTs: Date.now() }
+  });
+  if (SESSION_KEY_EVENT_TYPES.includes(type)) {
+    publish(`session:${sheet.session_id}`, {
+      id: nextSeq,
+      event: "key-event",
+      data: { sheetId: sheet.id, cardCode: sheet.card_code, type, seq: nextSeq }
+    });
+  }
   return { seq: nextSeq };
 }
+
+/**
+ * @description 会话频道广播的关键事件类型（首答、确认稿、交卷；状态变化走 state 帧）。
+ * @type {ReadonlyArray<string>}
+ */
+const SESSION_KEY_EVENT_TYPES = Object.freeze(["FIRST_ANSWER", "DRAFT_CONFIRM", "SUBMIT"]);
 
 /**
  * @description 追加一条对话轮次。
@@ -151,6 +171,19 @@ function updateSheet(db, sheetId, fields) {
 }
 
 /**
+ * @description 向答卷与会话频道推送当前状态帧（SSE `state` 事件，方案 2.1.5）。
+ * @param {object} sheet 答卷行。
+ * @param {string} state 新状态。
+ * @returns {void}
+ */
+function publishState(sheet, state) {
+  const data = { sheetId: sheet.id, cardCode: sheet.card_code, sessionId: sheet.session_id, state };
+  publish(`sheet:${sheet.id}`, { id: null, event: "state", data });
+  publish(`session:${sheet.session_id}`, { id: null, event: "state", data });
+}
+
+
+/**
  * @description 学员打开答卷：INIT → QUESTION。
  * @param {number} sheetId 答卷 ID。
  * @param {{uid?: string, role?: string}} payload 令牌载荷。
@@ -171,6 +204,7 @@ export function openSheet(sheetId, payload, body = {}) {
     appendEvent(db, sheet, { type: "ACK", actor: "trainee", modality: "none", target: "sheet", payload: { action: "open" } });
   });
   apply();
+  publishState(sheet, next);
   return { sheetId: sheet.id, state: next };
 }
 
@@ -198,6 +232,7 @@ export function markQuestionEnd(sheetId, payload) {
     });
   });
   apply();
+  publishState(sheet, next);
   return { sheetId: sheet.id, state: next, questionEndAt };
 }
 
@@ -224,6 +259,7 @@ export function markFollowupEnd(sheetId, payload) {
     });
   });
   apply();
+  publishState(sheet, next);
   return { sheetId: sheet.id, state: next };
 }
 
@@ -293,6 +329,7 @@ export function submitFirstAnswer(sheetId, payload, body = {}) {
     }
   });
   apply();
+  publishState(sheet, targetState);
   return {
     sheetId: sheet.id,
     state: targetState,
@@ -424,6 +461,7 @@ export function submitDraftConfirm(sheetId, payload, body = {}) {
     updateSheet(db, sheet.id, { state: next, t_draft_ms: tDraftMs });
   });
   apply();
+  publishState(sheet, next);
   return { sheetId: sheet.id, state: next, tDraftMs };
 }
 
@@ -440,6 +478,7 @@ export function reviseDraft(sheetId, payload) {
   const next = canTransition(sheet.state, "draft-revise");
   if (!next) throwInvalidTransition(sheet.state, "draft-revise");
   updateSheet(db, sheet.id, { state: next });
+  publishState(sheet, next);
   return { sheetId: sheet.id, state: next };
 }
 
@@ -578,6 +617,7 @@ export function submitFinalReply(sheetId, payload, body = {}) {
     updateSheet(db, sheet.id, { state: next, t_final_ms: tFinalMs });
   });
   apply();
+  publishState(sheet, next);
   return { sheetId: sheet.id, state: next, tFinalMs };
 }
 
@@ -594,6 +634,7 @@ export function reviseFinalReply(sheetId, payload) {
   const next = canTransition(sheet.state, "final-revise");
   if (!next) throwInvalidTransition(sheet.state, "final-revise");
   updateSheet(db, sheet.id, { state: next });
+  publishState(sheet, next);
   return { sheetId: sheet.id, state: next };
 }
 
@@ -643,6 +684,7 @@ export function submitSheet(sheetId, payload, body = {}) {
     result.recordComplete = recordComplete;
   });
   apply();
+  publishState(sheet, next);
   emitTrainingEvent("sheet.submitted", { sheetId: sheet.id });
   return {
     sheetId: sheet.id,
@@ -709,6 +751,9 @@ export function controlSheet(sheetId, payload, body = {}) {
     });
   });
   apply();
+  publish(`sheet:${sheet.id}`, { id: null, event: "control", data: { sheetId: sheet.id, control: action } });
+  publish(`session:${sheet.session_id}`, { id: null, event: "control", data: { sheetId: sheet.id, control: action } });
+  if (action === "abort") publishState(sheet, state);
   recordAdminAudit({
     actorId: payload?.uid ? String(payload.uid) : "",
     actorRole: payload?.role ? String(payload.role) : "",

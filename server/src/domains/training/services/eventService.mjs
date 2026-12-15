@@ -20,6 +20,47 @@ import {
   TRAINING_EVENT_MODALITIES
 } from "../contracts/event-types.mjs";
 import { verifySealHash, SEALED_STATES } from "./sheetStateMachine.mjs";
+import { publish } from "./eventBroker.mjs";
+
+/**
+ * @description 会话频道广播的关键事件类型（首答、确认稿、交卷；状态变化走 state 帧）。
+ * @type {ReadonlyArray<string>}
+ */
+const SESSION_KEY_EVENT_TYPES = Object.freeze(["FIRST_ANSWER", "DRAFT_CONFIRM", "SUBMIT"]);
+
+/**
+ * @description 把已入库事件按频道推送（答卷频道逐条 log 帧；会话频道仅关键事件）。
+ * @param {object} sheet 答卷行。
+ * @param {Array<object>} rows 已入库事件行。
+ * @returns {void}
+ */
+function publishIngestedEvents(sheet, rows) {
+  if (rows.length === 0) return;
+  for (const row of rows) {
+    publish(`sheet:${sheet.id}`, {
+      id: row.seq,
+      event: "log",
+      data: {
+        seq: row.seq,
+        eventUid: row.event_uid,
+        type: row.type,
+        actor: row.actor,
+        modality: row.modality,
+        target: row.target,
+        payload: row.payload_json ? JSON.parse(row.payload_json) : null,
+        clientTMs: row.client_t_ms,
+        serverTs: row.server_ts
+      }
+    });
+    if (SESSION_KEY_EVENT_TYPES.includes(row.type)) {
+      publish(`session:${sheet.session_id}`, {
+        id: row.seq,
+        event: "key-event",
+        data: { sheetId: sheet.id, cardCode: sheet.card_code, type: row.type, seq: row.seq }
+      });
+    }
+  }
+}
 
 /**
  * @description 单次批量上报的事件条数上限。
@@ -194,6 +235,8 @@ export async function ingestEvents(sheetId, authPayload, rawEvents) {
     }
   });
   applyIngest();
+  // T-208：入库后经事件总线推送（答卷频道 log 帧 + 会话频道关键事件帧）。
+  publishIngestedEvents(sheet, insertedRows);
   // NDJSON 镜像在主事务提交后追加：写失败不破坏入库结果。
   await appendNdjsonMirror(sheet.id, insertedRows);
   return {

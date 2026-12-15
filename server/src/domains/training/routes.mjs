@@ -7,6 +7,7 @@
 
 import { fail, ok, created } from "../../http/response.mjs";
 import { readJson } from "../../http/request.mjs";
+import { initSseResponse, writeSseFrame } from "../../http/sse.mjs";
 import { TRAINING_PERMISSIONS, requireTrainingPermission } from "./permissions.mjs";
 import { listMaterialSources, registerMaterialSource } from "./services/materialService.mjs";
 import {
@@ -53,6 +54,8 @@ import {
   controlSheet
 } from "./services/sheetActionService.mjs";
 import { ingestEvents, getServerTime, getTimeline } from "./services/eventService.mjs";
+import { loadSheetForActor } from "./services/sheetActionService.mjs";
+import { subscribe, unsubscribe, getRingBufferAfter } from "./services/eventBroker.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -68,6 +71,52 @@ const TRAINING_API_VERSION = "0.1.0";
  * @param {{authPayload?: Record<string, unknown>|null}} [ctx] 可选的调用上下文（预留）。
  * @returns {Promise<boolean>} 请求已由本域处理（含 404 兜底）时为 `true`，否则 `false`。
  */
+/**
+ * @description 建立 SSE 订阅：初始 state 帧 → Last-Event-ID/afterSeq 缓冲补发（超出缓冲范围发 resync）
+ * → 15s 心跳；客户端断开时配对清理心跳定时器与订阅句柄（防内存泄漏）。
+ * @param {import("node:http").ServerResponse} res HTTP 响应。
+ * @param {import("node:http").IncomingMessage} req HTTP 请求。
+ * @param {URL} url 已解析 URL。
+ * @param {{channel: string, initialState: object|null}} setup 频道与初始状态。
+ * @returns {void} 函数返回后连接保持存活，直到客户端断开。
+ */
+function openSseSubscription(req, res, url, { channel, initialState }) {
+  initSseResponse(res);
+  let closed = false;
+  if (initialState) {
+    writeSseFrame(res, { id: null, event: "state", data: initialState });
+  }
+  const afterSeq = Number(url.searchParams.get("afterSeq") || req.headers["last-event-id"] || 0);
+  if (afterSeq > 0) {
+    const { frames, bufferStartSeq, hasBuffer } = getRingBufferAfter(channel, afterSeq);
+    if (hasBuffer && bufferStartSeq != null && afterSeq < bufferStartSeq - 1) {
+      // 客户端游标早于缓冲起点：缓冲已裁剪，通知客户端走 REST 全量对齐。
+      writeSseFrame(res, { event: "resync", data: { reason: "buffer_exceeded", afterSeq, bufferStartSeq } });
+    } else {
+      for (const frame of frames) writeSseFrame(res, frame);
+    }
+  }
+  const { subscriberId } = subscribe(channel, {
+    onFrame: (frame) => {
+      if (!closed) writeSseFrame(res, frame);
+    }
+  });
+  // 心跳间隔可由环境变量覆盖（测试用 300ms），默认按方案 15 秒。
+  const heartbeatMs = Number(process.env.TRAINING_SSE_HEARTBEAT_MS || 15000);
+  const heartbeat = setInterval(() => {
+    if (!closed) writeSseFrame(res, { event: "ping", data: { t: Date.now() } });
+  }, heartbeatMs);
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    unsubscribe(subscriberId);
+  };
+  req.on("close", cleanup);
+  res.on("close", cleanup);
+  res.on("error", cleanup);
+}
+
 export async function handleTrainingRoute(req, res, url, ctx = {}) {
   if (url.pathname === "/api/training/health" && req.method === "GET") {
     ok(res, { domain: "training", status: "ok", version: TRAINING_API_VERSION });
@@ -325,6 +374,31 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
   if (sheetRoute) {
     const sheetId = Number(sheetRoute[1]);
     const subPath = sheetRoute[2] || "";
+    // SSE 订阅（T-208）：学员仅可订阅自己的答卷；支持 Last-Event-ID / afterSeq 补发。
+    if (subPath === "/stream" && req.method === "GET") {
+      const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+      if (!authPayload) return true;
+      let sheet;
+      try {
+        sheet = loadSheetForActor(sheetId, authPayload);
+      } catch (error) {
+        fail(res, error.statusCode || 500, error.code || "SHEET_STREAM_FAILED", error.message);
+        return true;
+      }
+      const channel = `sheet:${sheet.id}`;
+      openSseSubscription(req, res, url, {
+        channel,
+        initialState: {
+          sheetId: sheet.id,
+          cardCode: sheet.card_code,
+          state: sheet.state,
+          firstAnswerLimitMs: sheet.first_answer_limit_ms,
+          totalLimitMs: sheet.total_limit_ms,
+          questionEndAt: sheet.question_end_at
+        }
+      });
+      return true;
+    }
     if (req.method === "GET" && !subPath) {
       const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
       if (!authPayload) return true;
@@ -397,7 +471,29 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     return true;
   }
 
-  // TODO(T-207+): 挂载事件、录音、SSE、评分、复核、复训、KPI 等子路由。
+  // 会话频道 SSE（T-208）：教员端监控页；只广播 state/score/review/control/关键事件。
+  const sessionStreamMatch = url.pathname.match(/^\/api\/admin\/training\/sessions\/(\d+)\/stream$/u);
+  if (sessionStreamMatch && req.method === "GET") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION);
+    if (!authPayload) return true;
+    const detail = getSessionDetail(Number(sessionStreamMatch[1]));
+    if (!detail) {
+      fail(res, 404, "SESSION_NOT_FOUND", "Training session not found.");
+      return true;
+    }
+    openSseSubscription(req, res, url, {
+      channel: `session:${detail.id}`,
+      initialState: {
+        sessionId: detail.id,
+        state: detail.status,
+        sheetCount: detail.sheets.length,
+        submittedCount: detail.sheets.filter((sheet) => sheet.state === "SUBMITTED").length
+      }
+    });
+    return true;
+  }
+
+  // TODO(T-209+): 挂载录音、台词预合成、评分、复核、复训、KPI 等子路由。
 
   // 命名空间内未匹配的路径统一返回 404，避免落入 serveStatic 返回 SPA 的 index.html。
   fail(res, 404, "TRAINING_ROUTE_NOT_FOUND", "Training resource not found.");

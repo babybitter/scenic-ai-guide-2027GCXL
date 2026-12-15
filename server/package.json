@@ -65,7 +65,8 @@
     "test:training:script": "node scripts/test-training-script.mjs",
     "test:training:session": "node scripts/test-training-session.mjs",
     "test:training:statemachine": "node scripts/test-training-statemachine.mjs",
-    "test:training:events": "node scripts/test-training-events.mjs"
+    "test:training:events": "node scripts/test-training-events.mjs",
+    "test:training:sse": "node scripts/test-training-sse.mjs"
   },
   "engines": {
     "node": ">=20"

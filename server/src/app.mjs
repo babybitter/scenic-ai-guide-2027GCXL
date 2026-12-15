@@ -21,6 +21,7 @@ import { logError, logInfo } from "./logger.mjs";
 import { fail, ok, created } from "./http/response.mjs";
 import { getBearerToken, readJson, readMultipartForm } from "./http/request.mjs";
 import { resolveStaticFilePath } from "./http/staticPath.mjs";
+import { initSseResponse, writeSseFrame } from "./http/sse.mjs";
 import { createVisitorSession, login, register, verifyToken } from "./services/auth.mjs";
 import { getProfileAvatar, MAX_PROFILE_AVATAR_BYTES, saveProfileAvatar } from "./services/profileAvatar.mjs";
 import {
@@ -1191,11 +1192,8 @@ async function route(req, res, url) {
  * @private
  */
 async function streamChat(res, body) {
-  res.writeHead(200, {
-    "content-type": "text/event-stream; charset=utf-8",
-    "cache-control": "no-cache, no-transform",
-    connection: "keep-alive"
-  });
+  // T-208：SSE 响应头与帧格式抽离至 http/sse.mjs（响应头与帧字节与抽离前逐字节一致）。
+  initSseResponse(res);
 
   /**
    * @description 写入一个 SSE 事件帧。
@@ -1204,8 +1202,7 @@ async function streamChat(res, body) {
    * @returns {void}
    */
   const send = (event, data) => {
-    res.write(`event: ${event}\n`);
-    res.write(`data: ${JSON.stringify(data)}\n\n`);
+    writeSseFrame(res, { event, data });
   };
 
   try {
