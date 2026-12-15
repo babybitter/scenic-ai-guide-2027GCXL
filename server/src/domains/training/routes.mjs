@@ -57,6 +57,7 @@ import { ingestEvents, getServerTime, getTimeline } from "./services/eventServic
 import { scoreSheet as autoScoreSheet } from "./services/scoring/scoreService.mjs";
 import { getReviewPack, submitRaterScore, finalizeSheetScore } from "./services/reviewService.mjs";
 import { createRetrainTask, startRetrainTask, getRetrainCompare } from "./services/retrainService.mjs";
+import { getKpiOverview, getKpiTrend, getKpiGroupCompare, listKpiDrillSheets } from "./services/kpiService.mjs";
 import { trainingEvents } from "./services/trainingEvents.mjs";
 
 // 交卷自动触发机器评分（T-214）：进程内事件总线，失败不阻断交卷流程。
@@ -684,6 +685,43 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     } catch (error) {
       fail(res, error.statusCode || 500, error.code || "RETRAIN_COMPARE_FAILED", error.message);
     }
+    return true;
+  }
+
+  // ---- KPI 归集（T-218）----
+  if (url.pathname === "/api/admin/training/kpi/overview" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    ok(res, getKpiOverview({
+      sessionId: url.searchParams.get("sessionId") || "",
+      groupLabel: url.searchParams.get("groupLabel") || "",
+      scenarioCode: url.searchParams.get("scenarioCode") || "",
+      purpose: url.searchParams.get("purpose") || ""
+    }));
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/kpi/trend" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    ok(res, { trend: getKpiTrend() });
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/kpi/compare" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    ok(res, getKpiGroupCompare({
+      sessionId: url.searchParams.get("sessionId") || "",
+      scenarioCode: url.searchParams.get("scenarioCode") || ""
+    }));
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/kpi/drill" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    ok(res, listKpiDrillSheets({
+      sessionId: url.searchParams.get("sessionId") || "",
+      scenarioCode: url.searchParams.get("scenarioCode") || "",
+      purpose: url.searchParams.get("purpose") || "",
+      passed: url.searchParams.has("passed") ? url.searchParams.get("passed") === "true" : undefined,
+      current: Number(url.searchParams.get("current") || 1),
+      size: Number(url.searchParams.get("size") || 20)
+    }));
     return true;
   }
 
