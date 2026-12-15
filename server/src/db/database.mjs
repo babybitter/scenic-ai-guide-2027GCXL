@@ -21,6 +21,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { config } from "../config.mjs";
 import { loadKnowledge } from "../services/knowledgeBuild.mjs";
+import { TRAINING_DDL, seedTrainingReferenceData } from "../domains/training/schema.mjs";
 import { hashPassword } from "./password.mjs";
 
 /**
@@ -734,6 +735,7 @@ export function migrate(instance) {
   instance.exec(
     "CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_access ON knowledge_chunks(index_version, tenant_id, access_scope, enabled)"
   );
+  instance.exec(TRAINING_DDL);
   return instance;
 }
 
@@ -867,6 +869,7 @@ export function seedReferenceData(instance) {
   migrateUnsupportedXfyunVoices(instance);
   migrateUnsupportedLive2dVoices(instance);
   seedScenicSpots(instance);
+  seedTrainingReferenceData(instance);
   return instance;
 }
 
