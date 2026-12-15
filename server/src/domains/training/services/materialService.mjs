@@ -2,7 +2,10 @@
  * @fileoverview 实训域资料来源登记与题卡证据有效性校验服务。
  * @description 把两份开放资料（来源甲《游览指南》/ 来源乙《景点结构化数据集》）登记到
  * `training_material_sources`（快照登记时的索引版本与内容哈希），并在知识库重建后
- * 逐条复查题卡证据切片是否仍然存在且内容未漂移（`validateBankEvidence`）。
+ * 逐条复查题卡证据切片是否仍然存在、归属文档正确且内容未漂移（`validateBankEvidence`，
+ * 失效原因含 `chunk_missing` / `document_mismatch` / `hash_mismatch`，UPDATE 全程单事务）。
+ * `resolveEvidenceChunk` 提供只读的"切片编号 + 章节标题"回链解析，供题库导入
+ * （T-201）把知识库重建后漂移/缺失的证据重新挂到当前激活切片。
  *
  * chunk_id 匹配策略（统一约定）：`training_card_evidence.chunk_id` 存**不含版本前缀**的
  * 原始 `chunk.id`（如 `chunk_guide_09_031`），以跨知识库重建稳定关联；
@@ -195,8 +198,23 @@ function loadActiveChunkIndex() {
 }
 
 /**
- * @description 复查单个题库版本全部题卡证据的有效性（切片存在性与内容哈希一致性）。
- * 快照哈希缺失时按当前切片内容回填；不匹配或切片缺失时置 `is_valid = 0`。
+ * @description 读取已登记资料的代号 → 文档 ID 映射（含停用行：映射关系仍可用于归属校验）。
+ * @returns {Map<string, string>} 资料代号 → `knowledge_documents.id`。
+ */
+function loadRegisteredSourceDocuments() {
+  const map = new Map();
+  for (const row of getDb()
+    .prepare("SELECT code, document_id FROM training_material_sources")
+    .all()) {
+    map.set(String(row.code || "").trim().toUpperCase(), row.document_id);
+  }
+  return map;
+}
+
+/**
+ * @description 复查单个题库版本全部题卡证据的有效性（切片存在性、文档归属与内容哈希一致性）。
+ * 快照哈希缺失时按当前切片内容回填；切片缺失、归属文档不符或哈希不匹配时置 `is_valid = 0`。
+ * 全部 UPDATE 在单个事务内执行（T-112 Fix-5）。
  * @param {number} bankRowId 题库行 ID。
  * @returns {{checked: number, valid: number, invalid: Array<{cardId: number, cardCode: string,
  *   evidenceId: number, chunkId: string, reason: string}>}} 校验摘要。
@@ -205,9 +223,10 @@ export function validateBankEvidence(bankRowId) {
   const db = getDb();
   const chunkIndex = loadActiveChunkIndex();
   const active = getActiveIndexVersion();
+  const sourceDocuments = loadRegisteredSourceDocuments();
   const rows = db
     .prepare(
-      `SELECT e.id AS evidence_id, e.chunk_id, e.snapshot_chunk_hash, e.is_valid,
+      `SELECT e.id AS evidence_id, e.chunk_id, e.material_code, e.snapshot_chunk_hash, e.is_valid,
          c.id AS card_id, c.card_code
        FROM training_card_evidence e
        JOIN training_cards c ON c.id = e.card_id
@@ -220,35 +239,138 @@ export function validateBankEvidence(bankRowId) {
   const updateEvidence = db.prepare(
     "UPDATE training_card_evidence SET is_valid = ?, snapshot_chunk_hash = ifnull(snapshot_chunk_hash, ?) WHERE id = ?"
   );
-  for (const row of rows) {
-    const rawId = resolveRawChunkId(row.chunk_id, active ? active.index_version : "");
-    const chunk = rawId ? chunkIndex.get(rawId) : null;
-    if (!chunk) {
-      invalid.push({
-        cardId: row.card_id,
-        cardCode: row.card_code,
-        evidenceId: row.evidence_id,
-        chunkId: row.chunk_id,
-        reason: "chunk_missing"
-      });
-      updateEvidence.run(0, null, row.evidence_id);
-      continue;
+  const applyValidation = db.transaction(() => {
+    for (const row of rows) {
+      const rawId = resolveRawChunkId(row.chunk_id, active ? active.index_version : "");
+      const chunk = rawId ? chunkIndex.get(rawId) : null;
+      if (!chunk) {
+        invalid.push({
+          cardId: row.card_id,
+          cardCode: row.card_code,
+          evidenceId: row.evidence_id,
+          chunkId: row.chunk_id,
+          reason: "chunk_missing"
+        });
+        updateEvidence.run(0, null, row.evidence_id);
+        continue;
+      }
+      // 文档归属校验：证据登记在来源甲却命中来源乙（或其他文档）的切片 → 失效。
+      const expectedDocumentId = sourceDocuments.get(String(row.material_code || "").trim().toUpperCase());
+      if (expectedDocumentId && chunk.documentId !== expectedDocumentId) {
+        invalid.push({
+          cardId: row.card_id,
+          cardCode: row.card_code,
+          evidenceId: row.evidence_id,
+          chunkId: row.chunk_id,
+          reason: "document_mismatch"
+        });
+        updateEvidence.run(0, null, row.evidence_id);
+        continue;
+      }
+      if (row.snapshot_chunk_hash && row.snapshot_chunk_hash !== chunk.contentHash) {
+        invalid.push({
+          cardId: row.card_id,
+          cardCode: row.card_code,
+          evidenceId: row.evidence_id,
+          chunkId: row.chunk_id,
+          reason: "hash_mismatch"
+        });
+        updateEvidence.run(0, null, row.evidence_id);
+        continue;
+      }
+      updateEvidence.run(1, chunk.contentHash, row.evidence_id);
+      valid += 1;
     }
-    if (row.snapshot_chunk_hash && row.snapshot_chunk_hash !== chunk.contentHash) {
-      invalid.push({
-        cardId: row.card_id,
-        cardCode: row.card_code,
-        evidenceId: row.evidence_id,
-        chunkId: row.chunk_id,
-        reason: "hash_mismatch"
-      });
-      updateEvidence.run(0, null, row.evidence_id);
-      continue;
-    }
-    updateEvidence.run(1, chunk.contentHash, row.evidence_id);
-    valid += 1;
-  }
+  });
+  applyValidation();
   return { checked: rows.length, valid, invalid };
+}
+
+/**
+ * @description 按资料代号 + 原始切片编号（可附章节标题）解析当前激活切片，供题库导入回链。
+ * 先按 `chunk_id` 精确查找并核对文档归属；未命中（或归属不符）且提供了 `sectionTitle` 时，
+ * 在对应文档的当前激活切片中按 `section_path` / `title` / 正文标题行匹配章节首条切片。
+ * 本函数严格只读，绝不写入 `knowledge_*` 表（T-112 Fix-5）。
+ * @param {object} input 解析输入。
+ * @param {string} input.materialCode 资料代号（A/B），用于确定证据应归属的文档。
+ * @param {string} [input.chunkId] 原始切片编号（兼容带版本前缀写法）。
+ * @param {string} [input.sectionTitle] 章节标题（如"灵山大佛 / 基本数据"）。
+ * @returns {{chunkId: string, versionedId: string, documentId: string, contentHash: string|null,
+ *   matchedBy: "chunk_id"|"section_title"}|null} 解析结果；无法解析时为 `null`。
+ */
+export function resolveEvidenceChunk({ materialCode, chunkId, sectionTitle } = {}) {
+  const db = getDb();
+  const active = getActiveIndexVersion();
+  if (!active) return null;
+  const rawId = resolveRawChunkId(chunkId, active.index_version);
+  const expectedDocumentId = loadRegisteredSourceDocuments()
+    .get(String(materialCode || "").trim().toUpperCase()) || null;
+  // ① 按原始切片编号精确命中，并核对文档归属。
+  if (rawId) {
+    const hit = loadActiveChunkIndex().get(rawId);
+    if (hit && (!expectedDocumentId || hit.documentId === expectedDocumentId)) {
+      return {
+        chunkId: rawId,
+        versionedId: hit.versionedId,
+        documentId: hit.documentId,
+        contentHash: hit.contentHash,
+        matchedBy: "chunk_id"
+      };
+    }
+  }
+  // ② 按章节标题回链：需要登记资料确定目标文档。
+  const title = String(sectionTitle || "").trim();
+  if (!title || !expectedDocumentId) return null;
+  const segments = title.split("/").map((item) => item.trim()).filter(Boolean);
+  if (segments.length === 0) return null;
+  const rows = db
+    .prepare(
+      `SELECT rowid, id, title, section_path, content, content_hash, document_id
+       FROM knowledge_chunks
+       WHERE index_version = ? AND document_id = ?
+       ORDER BY rowid ASC`
+    )
+    .all(active.index_version, expectedDocumentId);
+  const normalizePath = (value) => String(value || "").split("/").map((item) => item.trim()).filter(Boolean).join("/");
+  const fullTitle = segments.join("/");
+  const candidates = [
+    // a) section_path 与完整章节路径或首个层级完全一致；
+    ...segments,
+    // b) 退化到整体标题。
+    fullTitle
+  ].filter(Boolean);
+  for (const segment of candidates) {
+    const matched = rows.find((row) => normalizePath(row.section_path) === normalizePath(segment))
+      || rows.find((row) => String(row.title || "").trim() === segment);
+    if (matched) return buildResolvedChunk(matched, "section_title");
+  }
+  // c) 正文标题行匹配：章节正文回填了标题行（如"灵山大佛：世界最高…"）。
+  const contentMatched = rows.find((row) => {
+    const head = String(row.content || "").slice(0, 120);
+    return segments.some((segment) => head.startsWith(`${segment}：`) || head.startsWith(`${segment}:`));
+  });
+  return contentMatched ? buildResolvedChunk(contentMatched, "section_title") : null;
+}
+
+/**
+ * @description 把 knowledge_chunks 行转换为回链结果结构。
+ * @param {object} row 切片行。
+ * @param {"chunk_id"|"section_title"} matchedBy 命中方式。
+ * @returns {{chunkId: string, versionedId: string, documentId: string, contentHash: string|null,
+ *   matchedBy: string}} 回链结果。
+ */
+function buildResolvedChunk(row, matchedBy) {
+  const active = getActiveIndexVersion();
+  const rawId = row.id.startsWith(`${active.index_version}:`)
+    ? row.id.slice(active.index_version.length + 1)
+    : row.id;
+  return {
+    chunkId: rawId,
+    versionedId: row.id,
+    documentId: row.document_id,
+    contentHash: row.content_hash,
+    matchedBy
+  };
 }
 
 /**

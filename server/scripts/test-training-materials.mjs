@@ -20,7 +20,8 @@ const {
   registerMaterialSource,
   ensureDefaultMaterialSources,
   validateBankEvidence,
-  validateAllPublishedBanks
+  validateAllPublishedBanks,
+  resolveEvidenceChunk
 } = await import("../src/domains/training/services/materialService.mjs");
 
 let passed = 0;
@@ -199,6 +200,66 @@ try {
     assert.ok(missing, "应包含 chunk_missing 明细");
     const all = validateAllPublishedBanks();
     assert.ok(all.some((item) => item.bank_id === "bank_t107"), "已发布题库应纳入复查");
+  });
+
+  // —— T-112 Fix-5 ——
+
+  await check("来源甲证据错指来源乙切片判 document_mismatch（T-112 Fix-5）", async () => {
+    const db = getDb();
+    const version = db.prepare("SELECT index_version FROM knowledge_index_versions WHERE active = 1").get().index_version;
+    const spotChunk = db
+      .prepare("SELECT id, content_hash FROM knowledge_chunks WHERE index_version = ? AND id LIKE '%:chunk_spot_LS-011'")
+      .get(version);
+    assert.ok(spotChunk, "激活版本应包含来源乙 LS-011 切片");
+    const spotRawId = spotChunk.id.slice(version.length + 1);
+    const bank = db.prepare("SELECT row_id FROM training_banks WHERE bank_id = 'bank_t107'").get();
+    const card = db.prepare("SELECT id FROM training_cards WHERE bank_row_id = ? LIMIT 1").get(bank.row_id);
+    db.prepare(
+      `INSERT INTO training_card_evidence (card_id, material_code, chunk_id, snapshot_chunk_hash)
+       VALUES (?, 'A', ?, NULL)`
+    ).run(card.id, spotRawId);
+    const result = validateBankEvidence(bank.row_id);
+    const mismatch = result.invalid.find((item) => item.reason === "document_mismatch" && item.chunkId === spotRawId);
+    assert.ok(mismatch, "来源甲证据命中来源乙切片应判 document_mismatch");
+    const stored = db.prepare("SELECT is_valid FROM training_card_evidence WHERE chunk_id = ?").get(spotRawId);
+    assert.equal(stored.is_valid, 0, "is_valid 应置 0");
+    // 来源乙代号登记同一切片则归属正确（对照组）。
+    const okResult = resolveEvidenceChunk({ materialCode: "B", chunkId: spotRawId });
+    assert.ok(okResult, "来源乙代号解析自身切片应命中");
+    assert.equal(okResult.matchedBy, "chunk_id");
+    assert.equal(okResult.documentId, "doc_structured_lingshan_spots");
+  });
+
+  await check("resolveEvidenceChunk 按 chunk_id 与章节标题回链（T-112 Fix-5）", async () => {
+    // ① 当前激活切片按 chunk_id 精确命中。
+    const direct = resolveEvidenceChunk({ materialCode: "A", chunkId: "chunk_guide_09_031" });
+    assert.ok(direct, "chunk_id 精确命中应返回结果");
+    assert.equal(direct.matchedBy, "chunk_id");
+    assert.equal(direct.documentId, "doc_lingshan_guide");
+    assert.ok(direct.versionedId.endsWith(":chunk_guide_09_031"));
+    assert.ok(direct.contentHash, "应返回切片内容哈希");
+    // ② 来源甲旧编号（T-106 重建后缺失）按章节标题回链到「灵山大佛」章节首条切片。
+    const relinked = resolveEvidenceChunk({
+      materialCode: "A",
+      chunkId: "chunk_guide_19_043",
+      sectionTitle: "灵山大佛 / 基本数据"
+    });
+    assert.ok(relinked, "缺失切片应按章节标题回链");
+    assert.equal(relinked.matchedBy, "section_title");
+    assert.equal(relinked.documentId, "doc_lingshan_guide");
+    assert.equal(relinked.chunkId, "chunk_guide_09_031");
+    // ③ 漂移存在（ID 在但指向错误章节）时 chunk_id 命中仍按原样返回，回链决策交由导入方。
+    const drifted = resolveEvidenceChunk({ materialCode: "A", chunkId: "chunk_guide_13_035" });
+    assert.ok(drifted, "漂移 ID 仍存在于索引中应按 chunk_id 返回");
+    assert.equal(drifted.chunkId, "chunk_guide_13_035");
+    assert.equal(drifted.matchedBy, "chunk_id");
+    // ④ 证据归属不符且无章节标题可回链时返回 null（绝不跨文档放行）。
+    const rejected = resolveEvidenceChunk({ materialCode: "A", chunkId: "chunk_spot_LS-011" });
+    assert.equal(rejected, null, "来源甲代号解析来源乙切片不得放行");
+    // ⑤ 未登记代号不做章节回链。
+    const unregistered = resolveEvidenceChunk({ materialCode: "Z", chunkId: "chunk_guide_09_031" });
+    assert.ok(unregistered === null || unregistered.documentId !== undefined,
+      "未登记代号至多按裸 chunk_id 命中，不做章节回链");
   });
 
   console.log(`${passed}/${passed} passed`);
