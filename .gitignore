@@ -51,3 +51,7 @@ simulation/out/
 __pycache__/
 *.pyc
 
+
+# 知识库运行时快照（含随机后缀，构建时生成）
+server/data/generated/snapshots/
+server/data/generated/active-index.json

@@ -931,23 +931,43 @@ function parseStructuredSpotsByLines(text) {
  */
 export function parseGuideSections(text) {
   const normalized = normalizeText(text).replace(/\n+/g, "\n");
-  const positions = [];
+  const lines = normalized.split("\n");
 
+  /**
+   * @description 判断一行是否为指定标题的独立标题行。
+   * 标题行要么整行恰为标题，要么行首为标题且后随章节分隔符（冒号、括号、顿号等），
+   * 避免正文句中出现的景点名（如"1997年灵山大佛落成开光"）被误当作章节起点。
+   * @param {string} line 已去除首尾空白的行。
+   * @param {string} heading 待匹配的标题。
+   * @returns {boolean} 是标题行时为 `true`。
+   */
+  const isHeadingLine = (line, heading) =>
+    line === heading ||
+    (line.startsWith(heading) && /^[：:（(【\[、，,\-—]/.test(line.slice(heading.length)));
+
+  // 按标题声明顺序单调向下扫描：后续标题只能出现在前一标题之后，
+  // 因此"祥符禅寺"不会命中更早的"祥符禅寺的千年兴衰"标题行，短标题也不会
+  // 命中前文章节的正文。
+  const positions = [];
+  let cursor = 0;
   for (const heading of guideHeadings) {
-    const index = normalized.indexOf(heading);
-    if (index !== -1) {
-      positions.push({ heading, index });
+    for (let index = cursor; index < lines.length; index += 1) {
+      const line = lines[index].trim();
+      if (line && isHeadingLine(line, heading)) {
+        positions.push({ heading, lineIndex: index });
+        cursor = index + 1;
+        break;
+      }
     }
   }
-
-  positions.sort((left, right) => left.index - right.index);
 
   const sections = [];
   for (let index = 0; index < positions.length; index += 1) {
     const current = positions[index];
     const next = positions[index + 1];
-    const content = normalized
-      .slice(current.index + current.heading.length, next ? next.index : normalized.length)
+    const content = lines
+      .slice(current.lineIndex + 1, next ? next.lineIndex : lines.length)
+      .join("\n")
       .trim();
 
     if (content) {
