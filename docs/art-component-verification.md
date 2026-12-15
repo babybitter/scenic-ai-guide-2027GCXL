@@ -17,7 +17,7 @@
 | `ArtExcelExport` | `forms/art-excel-export` | 可用 | 简化契约用 `:headers="{ prop: label }"`；`:columns` 需要 `Record<string, ColumnConfig>` 结构 |
 | `ArtStatsCard` | `cards/art-stats-card` | 可用 | `title/count/icon/iconStyle/description`；`description` 为必填 |
 | `ArtRadarChart` | `charts/art-radar-chart` | 可用 | `indicator: { name, max }[]`、`data: { name, value: number[] }[]`；`height` 为**字符串** |
-| `ArtDualBarCompareChart` | `charts/art-dual-bar-compare-chart` | 可用 | 实际 props 为 **`positiveData`/`negativeData`/`xAxisData`**（`chart.ts` 内 JSDoc 仍写 topData/bottomData，以运行时类型为准，已记录） |
+| `ArtDualBarCompareChart` | `charts/art-dual-bar-compare-chart` | 可用（仅限正负双向发散对比） | 实际 props 为 **`positiveData`/`negativeData`/`xAxisData`**（`chart.ts` 内 JSDoc 仍写 topData/bottomData，以运行时类型为准，已记录）；**语义红线**：源码第 112 行强制将 `negativeData` 取负（`val > 0 ? -val : val`）画在 X 轴下方，且默认 `yAxisMin: -100, yAxisMax: 100`，仅适合"增减差值/偏差"类正负发散对比；首测与复训通过率等**双正向并列对比**在 Phase 3（T-308）须改用 ECharts 分组柱图或 `web/src/components/training/` 业务组件实现 |
 | `ArtLineChartCard` | `cards/art-line-chart-card` | 可用 | 必填 `value/label/percentage/chartData: number[]`（趋势迷你折线数据） |
 | `ArtRingChart` | `charts/art-ring-chart` | 可用 | `data: { value, name }[]`；`height` 为字符串 |
 | `useTable` | `hooks/core/useTable.ts` | 可用 | 首个业务使用方；hooks **不在 auto-import 范围**，需显式 `import { useTable } from '@/hooks/core/useTable'` |
@@ -31,7 +31,7 @@
 3. **列定义**：`columnsFactory: () => ColumnOption[]`；`useSlot: true` 的列必须有同名插槽；`fixed: 'right'` 用于操作列。
 4. **自动注册**：Art 组件由 `unplugin-vue-components` 自动注册，页面**不手写组件 import**；hooks 与工具函数仍需显式导入。
 5. **已发现的坑**：
-   - `ArtDualBarCompareChart` 文档与实现不一致（positiveData/negativeData 才是真名）；
+   - `ArtDualBarCompareChart` 文档与实现不一致（positiveData/negativeData 才是真名）；且为**正负双向发散柱图**（negativeData 被强制取负画在 X 轴下方），双正向并列对比（首测/复训、对照/系统组）禁止复用，Phase 3 改用 ECharts 分组柱图或业务组件；
    - 图表类 `height` 是字符串属性；
    - `searchParams` 若不解构使用，ESLint 会报未使用变量（按需解构）；
    - 表格插槽解构 `{ row }` 未使用同样报错（操作列无参时直接写 `#operation`）。

@@ -19,7 +19,7 @@
       />
     </div>
 
-    <!-- 图表区：雷达图（机器建议与终评对比） + 双柱对比（首测与复训对比） -->
+    <!-- 图表区：雷达图（机器建议与终评对比） + 双向发散柱图（新旧方案达标率偏差） -->
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <ElCard class="art-card-xs">
         <template #header>
@@ -29,11 +29,11 @@
       </ElCard>
       <ElCard class="art-card-xs">
         <template #header>
-          <span>首测与复训对比（ArtDualBarCompareChart）</span>
+          <span>新旧评分方案达标率偏差（ArtDualBarCompareChart 正负双向）</span>
         </template>
         <ArtDualBarCompareChart
-          :positive-data="dualBar.topData"
-          :negative-data="dualBar.bottomData"
+          :positive-data="dualBar.positiveData"
+          :negative-data="dualBar.negativeData"
           :x-axis-data="dualBar.xAxisData"
           height="260"
         />
@@ -128,6 +128,8 @@
     cardCode: string
     title: string
     paper: string
+    /** 场景类型编码（fact_clarify / source_conflict / info_gap / route_constraint） */
+    scenarioCode: string
     scenarioName: string
     difficulty: number
     status: string
@@ -177,11 +179,17 @@
     { name: '终评', value: [0, 1, 0, 1, 1, 1, 0, 1, 1, 1] }
   ]
 
-  /** 双柱对比：首测 vs 复训 */
+  /**
+   * 双柱对比样例：正负双向发散语义（源码第 112 行会强制将 negativeData 取负画在 X 轴下方，
+   * 仅适合"增减差值/偏差"类对比）。
+   * 样例改为"新旧评分方案在各场景的达标率偏差"（正 = 新方案更宽松，负 = 新方案更严）；
+   * 首测与复训通过率等双正向并列对比在 Phase 3（T-308）须改用 ECharts 分组柱图或
+   * web/src/components/training/ 业务组件实现，不得复用本组件（见 docs/art-component-verification.md）。
+   */
   const dualBar = {
-    topData: [26, 44, 48, 47],
-    bottomData: [26, 60, 60, 66],
-    xAxisData: ['基线测', '事实口径', '双来源冲突', '信息缺失']
+    positiveData: [2, 1.5, 0.5, 1],
+    negativeData: [0, -1, -2.5, -0.5],
+    xAxisData: ['事实口径', '双来源冲突', '信息缺失', '游线约束']
   }
 
   /** 环形图：答卷达标构成 */
@@ -262,6 +270,7 @@
       cardCode: 'FC-01',
       title: '灵山大佛高度口径',
       paper: 'A',
+      scenarioCode: 'fact_clarify',
       scenarioName: '事实口径澄清',
       difficulty: 1,
       status: 'enabled'
@@ -270,6 +279,7 @@
       cardCode: 'SC-01',
       title: '九龙灌浴整组高度冲突',
       paper: 'A',
+      scenarioCode: 'source_conflict',
       scenarioName: '双来源冲突',
       difficulty: 2,
       status: 'enabled'
@@ -278,6 +288,7 @@
       cardCode: 'SC-05',
       title: '梵宫圣坛容纳人数冲突',
       paper: 'B',
+      scenarioCode: 'source_conflict',
       scenarioName: '双来源冲突',
       difficulty: 2,
       status: 'enabled'
@@ -286,6 +297,7 @@
       cardCode: 'IG-01',
       title: '景区开闭园时间缺失',
       paper: 'B',
+      scenarioCode: 'info_gap',
       scenarioName: '信息缺失',
       difficulty: 2,
       status: 'enabled'
@@ -294,6 +306,7 @@
       cardCode: 'IG-05',
       title: '游客身体不适的紧急转交',
       paper: 'B',
+      scenarioCode: 'info_gap',
       scenarioName: '信息缺失',
       difficulty: 1,
       status: 'enabled'
@@ -302,6 +315,7 @@
       cardCode: 'RC-01',
       title: '老人幼儿下午三小时游线',
       paper: 'A',
+      scenarioCode: 'route_constraint',
       scenarioName: '游线约束',
       difficulty: 3,
       status: 'enabled'
@@ -310,6 +324,7 @@
       cardCode: 'RC-02',
       title: '两小时首游的时间冲突',
       paper: 'B',
+      scenarioCode: 'route_constraint',
       scenarioName: '游线约束',
       difficulty: 3,
       status: 'disabled'
@@ -318,6 +333,7 @@
       cardCode: 'FC-05',
       title: '博览馆开放时间与景区开放时间',
       paper: 'A',
+      scenarioCode: 'fact_clarify',
       scenarioName: '事实口径澄清',
       difficulty: 3,
       status: 'enabled'
@@ -341,7 +357,7 @@
       const keyword = String(params.keyword || '').trim()
       return (
         (!keyword || row.title.includes(keyword) || row.cardCode.includes(keyword)) &&
-        (!params.scenario || row.scenarioName.includes(String(params.scenario))) &&
+        (!params.scenario || row.scenarioCode === params.scenario) &&
         (!params.paper || row.paper === params.paper)
       )
     })
