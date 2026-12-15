@@ -9,6 +9,7 @@
     "check": "node scripts/check.mjs",
     "db:init": "node scripts/db-init.mjs",
     "training:db:reset": "node scripts/training-reset-db.mjs",
+    "training:import:sim": "node scripts/training-import-sim.mjs",
     "test:db": "node scripts/test-db.mjs",
     "test:training:db": "node scripts/test-training-db.mjs",
     "test:auth": "node scripts/test-auth.mjs",
