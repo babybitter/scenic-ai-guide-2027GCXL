@@ -173,8 +173,7 @@
     type TrainingBankRow,
     type TrainingPaperCode,
     type TrainingSessionMode,
-    type TrainingSessionPurpose,
-    type TrainingSessionRow
+    type TrainingSessionPurpose
   } from '@/api/training'
 
   const router = useRouter()
@@ -319,9 +318,7 @@
       fetchTrainingUsers({ role: 'trainee' })
     ])
     publishedBanks.value = (bankRes.records || []).filter((b) => b.status === 'published')
-    trainees.value = (userRes.records || userRes.items || []).filter(
-      (u: any) => !u.role || u.role === 'trainee'
-    )
+    trainees.value = (userRes.records || []).filter((u) => !u.role || u.role === 'trainee')
     if (!createForm.value.bankRowId && publishedBanks.value.length > 0) {
       createForm.value.bankRowId = publishedBanks.value[0].rowId
     }
@@ -334,8 +331,9 @@
     }
     creating.value = true
     try {
-      const created: TrainingSessionRow = await createTrainingSession({
-        title: createForm.value.title.trim(),
+      const title = createForm.value.title.trim()
+      const created = await createTrainingSession({
+        title,
         bankRowId: createForm.value.bankRowId!,
         paper: createForm.value.paper,
         mode: createForm.value.mode,
@@ -343,11 +341,11 @@
         groupLabel: createForm.value.groupLabel || '',
         traineeIds: createForm.value.traineeIds
       })
-      ElMessage.success(`场次「${created.title}」已创建`)
+      ElMessage.success(`场次「${title}」已创建（共 ${created.sheets} 份答卷）`)
       createVisible.value = false
       createForm.value.title = ''
       refreshData()
-      router.push(`/admin/training/sessions/${created.id}/monitor`)
+      router.push(`/admin/training/sessions/${created.sessionId}/monitor`)
     } finally {
       creating.value = false
     }

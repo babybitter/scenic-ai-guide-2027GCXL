@@ -21,7 +21,7 @@ export type TrainingScenarioCode =
 export type TrainingPaperCode = 'A' | 'B'
 export type TrainingBankStatus = 'draft' | 'validated' | 'published' | 'archived'
 export type TrainingSessionMode = 'practice' | 'graduation' | 'retrain'
-export type TrainingSessionPurpose = 'pre' | 'post' | 'retest'
+export type TrainingSessionPurpose = 'pre' | 'post' | 'retest' | 'practice'
 export type TrainingSheetState =
   | 'INIT'
   | 'QUESTION'
@@ -116,6 +116,7 @@ export interface TrainingBankRow {
   createdAt: number
   cardCount?: number
   validEvidenceCount?: number
+  evidenceCount?: number
   totalEvidenceCount?: number
 }
 
@@ -263,14 +264,47 @@ export interface TrainingSessionRow {
   mode: TrainingSessionMode
   purpose: TrainingSessionPurpose
   groupLabel: string
-  bankRowId: number
-  bankVersion: string
+  bankRowId?: number
+  bankVersion?: string
+  bank?: { bankId: string; version: string } | null
   paper: TrainingPaperCode
   status: string
   settings?: Record<string, unknown>
-  createdAt: number
+  createdBy?: string | null
+  traineeCount?: number
+  startedAt?: number
+  createdAt?: number
   sheetCount?: number
   submittedCount?: number
+}
+
+export interface TrainingTraineeSessionRow {
+  id: number
+  title: string
+  mode: TrainingSessionMode
+  purpose: TrainingSessionPurpose
+  paper: TrainingPaperCode
+  sessionStatus: string
+  bankVersion: string
+  mySheetCount: number
+  mySubmittedCount: number
+  firstSheetId: number
+}
+
+export interface TrainingTraineeSheetRow {
+  id: number
+  sheetCode: string
+  sessionId: number
+  slot: number
+  cardCode: string
+  state: TrainingSheetState
+  bankVersion: string
+  firstAnswerLimitMs: number
+  totalLimitMs: number
+  submittedAt: number | null
+  sessionTitle: string
+  sessionMode: TrainingSessionMode
+  sessionPurpose: TrainingSessionPurpose
 }
 
 export interface TrainingSheetSummary {
@@ -355,32 +389,45 @@ export interface TrainingRecordingItem {
   url: string
 }
 
+export interface TrainingSheetRawTurn {
+  id: number
+  seq_no?: number
+  seqNo?: number
+  role: string
+  kind: string
+  text: string
+  t_ms?: number | null
+  tMs?: number | null
+  asr_confidence?: number | null
+  asrConfidence?: number | null
+  recording_id?: number | null
+  recordingId?: number | null
+}
+
 export interface TrainingSheetView {
-  sheet: TrainingSheetSummary & {
-    traineeId?: string
-    limits?: { firstAnswerMs: number; totalMs: number }
-    elapsedMs?: number
-    remainingTotalMs?: number
-    remainingFirstAnswerMs?: number
-  }
-  card: {
-    cardCode: string
-    title: string
-    scenarioCode: TrainingScenarioCode
-    targetObject: string
-    openMaterials: string[]
-    isTimeSensitive?: boolean
-    isSafety?: boolean
-  }
+  sheetId: number
+  sheetCode: string
+  sessionId: number
+  slot: number
+  cardCode: string
+  bankVersion: string
+  indexVersion: string
+  state: TrainingSheetState
+  firstAnswerLimitMs: number
+  totalLimitMs: number
+  questionEndAt: number | null
+  tFirstMs: number | null
+  overTime: boolean
+  retrievalCount: number
+  pendingRegistered: boolean
+  transferred: boolean
+  submittedAt: number | null
   script: TrainingTraineeScript
-  turns: TrainingTurnItem[]
-  evidenceBasket: Array<{ chunkId: string; materialCode: string; title?: string }>
-  pending: { registered: boolean; item?: string; reasonCode?: string; slaHours?: number }
-  transfer: { performed: boolean; target?: string; note?: string }
-  limits?: { firstAnswerMs: number; totalMs: number }
-  followUp?: { triggered: boolean; text?: string } | null
-  clarifyCount?: number
-  clarifyLimit?: number
+  turns: TrainingSheetRawTurn[]
+  traineeId?: string
+  snapshot?: Record<string, unknown>
+  sealHash?: string | null
+  recordComplete?: boolean
 }
 
 export interface TrainingTimelineResponse {
@@ -410,12 +457,15 @@ export interface TrainingSearchChunk {
 
 export interface TrainingReviewPack {
   sheet: Record<string, unknown>
-  card: Record<string, unknown>
-  turns: TrainingTurnItem[]
+  card?: Record<string, unknown>
+  turns?: TrainingTurnItem[]
   events: TrainingEventItem[]
-  recordings: TrainingRecordingItem[]
+  recordings?: TrainingRecordingItem[]
+  pendingItems?: Array<Record<string, unknown>>
+  transfers?: Array<Record<string, unknown>>
   machine: {
     id: number
+    scoreId?: number
     items: Record<TrainingScoreItemKey, TrainingScoreItemResult>
     total: number
     criticalCodes: string[]
@@ -426,6 +476,7 @@ export interface TrainingReviewPack {
   } | null
   raters: Array<{
     id: number
+    scoreId?: number
     raterId: string
     raterRole: string
     items: Record<TrainingScoreItemKey, TrainingScoreItemResult>
@@ -440,6 +491,7 @@ export interface TrainingReviewPack {
   }>
   final: {
     id: number
+    scoreId?: number
     items: Record<TrainingScoreItemKey, TrainingScoreItemResult>
     total: number
     criticalCodes: string[]
@@ -458,53 +510,82 @@ export interface TrainingPendingReviewRow {
   sheetId: number
   sheetCode: string
   sessionId: number
-  sessionTitle: string
+  sessionTitle?: string
   cardCode: string
   traineeId: string
-  state: TrainingSheetState
+  state?: TrainingSheetState
   submittedAt: number | null
+  recordComplete?: boolean
   machineTotal: number | null
   raterCount: number
   finalized: boolean
   finalTotal: number | null
-  sheetPass: boolean | null
+  sheetPass?: boolean | null
 }
+
+export type TrainingRetrainStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled'
 
 export interface TrainingRetrainTaskRow {
   taskId: number
   traineeId: string
+  status: TrainingRetrainStatus
+  focus: string
+  errorCodes: string[]
+  scenarioCodes: string[]
+  assignedCardCount: number
   sourceSessionId: number
-  sourceSheetIds: number[]
+  retrainSheetCount: number
+  signedSheetCount: number
+  dueAt: number | null
+  createdAt: number
+  completedAt: number | null
+}
+
+export interface TrainingRetrainSheetBrief {
+  sheetId: number
+  cardCode: string
+  state: TrainingSheetState
+  traineeId: string
+  finalTotal: number | null
+}
+
+export interface TrainingRetrainTaskDetail {
+  taskId: number
+  traineeId: string
+  status: TrainingRetrainStatus
+  focus: string
   errorCodes: string[]
   scenarioCodes: string[]
   assignedCardIds: number[]
-  focus: string
-  status: 'pending' | 'in_progress' | 'completed' | 'cancelled'
-  resultSheetIds: number[]
-  createdBy: string
+  sourceSessionId: number
+  dueAt: number | null
   createdAt: number
-  updatedAt?: number
-  totalSheets?: number
-  signedSheets?: number
+  completedAt: number | null
+  sourceSheets: TrainingRetrainSheetBrief[]
+  retrainSheets: TrainingRetrainSheetBrief[]
+}
+
+export interface TrainingRetrainItemRate {
+  pass: number
+  total: number
+  rate: number
+}
+
+export interface TrainingRetrainScoreSummary {
+  sheets: number
+  totalScore: number
+  avgScore: number
+  criticalCount: number
+  items: Record<TrainingScoreItemKey, TrainingRetrainItemRate>
 }
 
 export interface TrainingRetrainCompare {
   taskId: number
-  status: string
-  source: {
-    count: number
-    avgScore: number
-    criticalCount: number
-    itemRates: Record<string, number>
-  }
-  retest: {
-    count: number
-    totalScore: number
-    avgScore: number
-    criticalCount: number
-    itemRates: Record<string, number>
-  }
-  delta: { avgScore: number; criticalDelta: number }
+  status: TrainingRetrainStatus
+  pre: TrainingRetrainScoreSummary
+  retest: TrainingRetrainScoreSummary
+  errorCodes: string[]
+  scenarioCodes: string[]
 }
 
 export interface TrainingKpiMetricRate {
@@ -547,41 +628,142 @@ export interface TrainingKpiDrillRow {
   sessionId: number
   cardCode: string
   state: TrainingSheetState
-  overTime: boolean
+  over_time: number
   firstAnswerKind: string | null
-  total: number | null
-  sheetPass: boolean
-  criticalCodes: string[]
+  finalTotal: number | null
+  passFlag: number | null
   groupLabel: string
   purpose: string
-  passFlag: number
 }
 
 // ---- 资料来源与事实并排比较 ----
-export function fetchTrainingMaterials() {
-  return request.get<{ sources: TrainingMaterialSource[] }>({
+export async function fetchTrainingMaterials() {
+  const raw = await request.get<{
+    materials?: Array<{
+      id?: number
+      code: string
+      title?: string
+      label?: string
+      documentId: string
+      enabled?: boolean
+      snapshotIndexVersion?: string | null
+      snapshotContentHash?: string | null
+    }>
+    sources?: TrainingMaterialSource[]
+  }>({
     url: '/api/admin/training/materials'
   })
+  const rawItems: Array<
+    Partial<TrainingMaterialSource> & {
+      code: string
+      documentId: string
+      id?: number
+      title?: string
+      snapshotIndexVersion?: string | null
+      snapshotContentHash?: string | null
+    }
+  > = raw.materials || raw.sources || []
+  const sources: TrainingMaterialSource[] = rawItems.map((item) => ({
+    code: item.code,
+    label: item.label || item.title || item.code,
+    documentId: item.documentId,
+    enabled: item.enabled !== false,
+    indexVersion: item.indexVersion ?? item.snapshotIndexVersion ?? null,
+    contentHash: item.contentHash ?? item.snapshotContentHash ?? null
+  }))
+  return { sources }
 }
 
-export function saveTrainingMaterials(
-  sources: Array<{ code: string; documentId: string; label?: string; enabled?: boolean }>
-) {
-  return request.put<{ sources: TrainingMaterialSource[] }>({
+export function saveTrainingMaterials(source: {
+  code: string
+  documentId: string
+  title?: string
+  label?: string
+  remark?: string
+}) {
+  return request.post<{
+    source: Record<string, unknown>
+    indexVersion: string
+    warnings?: string[]
+  }>({
     url: '/api/admin/training/materials',
-    data: { sources }
+    data: {
+      code: source.code,
+      documentId: source.documentId,
+      title: source.title || source.label || source.code,
+      remark: source.remark || ''
+    }
   })
 }
 
-export function fetchTrainingFactCompare(params: {
+export async function fetchTrainingFactCompare(params: {
   object: string
   materials?: string
   limit?: number
-}) {
-  return request.get<TrainingFactCompareResult>({
+}): Promise<TrainingFactCompareResult> {
+  const raw = await request.get<{
+    object: string
+    materials: TrainingFactCompareResult['materials']
+    comparison?: Array<{
+      field?: string
+      entity?: string
+      attribute?: string
+      label?: string
+      valueA?: string | null
+      valueB?: string | null
+      valuesA?: string[]
+      valuesB?: string[]
+      left?: string[]
+      right?: string[]
+      conflict?: boolean
+      status?: string
+    }>
+    conflicts?: Array<{
+      field?: string
+      entity?: string
+      attribute?: string
+      label?: string
+      values?: string[]
+      citations?: string[]
+      clauses?: string[]
+      left?: string[]
+      right?: string[]
+      reason?: string
+    }>
+    factsA?: unknown[]
+    factsB?: unknown[]
+  }>({
     url: '/api/admin/training/facts/compare',
     params
   })
+  const comparison = (raw.comparison || []).map((row) => {
+    const left = row.left || row.valuesA || (row.valueA ? [row.valueA] : [])
+    const right = row.right || row.valuesB || (row.valueB ? [row.valueB] : [])
+    return {
+      attribute: row.attribute || row.field || '',
+      label: row.label || row.entity || row.field || '',
+      left,
+      right,
+      status: row.status || (row.conflict ? 'conflict' : 'aligned')
+    }
+  })
+  const conflicts = (raw.conflicts || []).map((row) => ({
+    attribute: row.attribute || row.field || '',
+    label: row.label || row.entity || row.field || '',
+    left:
+      row.left ||
+      (row.citations ? [row.citations[0] || row.values?.[0] || ''].filter(Boolean) : []),
+    right: row.right || row.citations?.slice(1) || [],
+    reason: row.reason || (row.values?.length ? row.values.join(' vs ') : '')
+  }))
+  return {
+    object: raw.object,
+    materials: raw.materials || {},
+    comparison,
+    conflicts,
+    factsA: raw.factsA || [],
+    factsB: raw.factsB || []
+  }
 }
 
 // ---- 题库版本 ----
@@ -614,7 +796,7 @@ export function importTrainingBank(bank: Record<string, unknown>) {
     bankId: string
     version: string
     cards: number
-    evidence: Record<string, unknown>
+    evidence: number | Record<string, unknown>
   }>({
     url: '/api/admin/training/banks/import',
     data: { bank }
@@ -706,8 +888,9 @@ export function updateTrainingCard(cardId: number, card: Record<string, unknown>
 }
 
 export function updateTrainingCardStatus(cardId: number, status: 'draft' | 'enabled' | 'disabled') {
-  return request.put<{ cardId: number; status: string }>({
+  return request.request<{ cardId: number; status: string }>({
     url: `/api/admin/training/cards/${cardId}/status`,
+    method: 'PATCH',
     data: { status }
   })
 }
@@ -779,10 +962,24 @@ export function fetchTrainingSessions(params?: {
   })
 }
 
-export function fetchTrainingSessionDetail(sessionId: number) {
-  return request.get<TrainingSessionRow & { sheets: TrainingSheetSummary[] }>({
+export async function fetchTrainingSessionDetail(sessionId: number) {
+  const raw = await request.get<
+    TrainingSessionRow & {
+      sheets: Array<TrainingSheetSummary & { over_time?: number | boolean }>
+    }
+  >({
     url: `/api/admin/training/sessions/${sessionId}`
   })
+  return {
+    ...raw,
+    bankVersion: raw.bankVersion ?? raw.bank?.version,
+    createdAt: raw.createdAt ?? raw.startedAt,
+    sheets: (raw.sheets || []).map((s) => ({
+      ...s,
+      sessionId: s.sessionId ?? raw.id,
+      overTime: Boolean(s.overTime ?? s.over_time)
+    }))
+  }
 }
 
 export function createTrainingSession(payload: {
@@ -796,7 +993,13 @@ export function createTrainingSession(payload: {
   cardIds?: number[]
   settings?: Record<string, unknown>
 }) {
-  return request.post<TrainingSessionRow>({
+  return request.post<{
+    sessionId: number
+    sheets: number
+    cardsPerTrainee: number
+    bankVersion: string
+    indexVersion: string
+  }>({
     url: '/api/admin/training/sessions',
     data: payload
   })
@@ -817,14 +1020,31 @@ export function controlTrainingSheet(
   })
 }
 
-export function fetchTrainingUsers(params?: { role?: string; keyword?: string }) {
-  return request.get<{
-    records?: Array<{ id: string | number; username: string; displayName?: string; role: string }>
-    items?: Array<{ id: string | number; username: string; displayName?: string; role: string }>
-  }>({
-    url: '/api/admin/users',
-    params
+export async function fetchTrainingUsers(params?: { role?: string; keyword?: string }) {
+  const raw = await request.get<
+    | Array<{ id: string | number; username: string; displayName?: string; role: string }>
+    | {
+        records?: Array<{
+          id: string | number
+          username: string
+          displayName?: string
+          role: string
+        }>
+        items?: Array<{ id: string | number; username: string; displayName?: string; role: string }>
+      }
+  >({
+    url: '/api/admin/users'
   })
+  const list = Array.isArray(raw) ? raw : raw.records || raw.items || []
+  const kw = (params?.keyword || '').trim().toLowerCase()
+  const records = list.filter((u) => {
+    if (params?.role && u.role !== params.role) return false
+    if (kw && !`${u.username} ${u.displayName || ''} ${u.id}`.toLowerCase().includes(kw)) {
+      return false
+    }
+    return true
+  })
+  return { records }
 }
 
 // ---- 复核与终评签发 ----
@@ -841,11 +1061,45 @@ export function fetchPendingReviews(params?: {
   })
 }
 
-export function fetchTrainingReviewPack(sheetId: number, includeAllRaters = false) {
-  return request.get<TrainingReviewPack>({
+export async function fetchTrainingReviewPack(sheetId: number, includeAllRaters = false) {
+  const raw = await request.get<TrainingReviewPack>({
     url: `/api/admin/training/sheets/${sheetId}/review-pack`,
     params: includeAllRaters ? { includeAllRaters: 'true' } : undefined
   })
+  const normalizeScore = <T extends { id?: number; scoreId?: number }>(s: T | null) =>
+    s ? { ...s, id: s.id ?? s.scoreId ?? 0 } : null
+  const events: TrainingEventItem[] = (raw.events || []).map((ev) => {
+    const loose = ev as TrainingEventItem & {
+      event_uid?: string
+      client_t_ms?: number | null
+      server_ts?: number
+      payload_json?: string | null
+      client_seq?: number | null
+    }
+    let payload = ev.payload
+    if (payload == null && typeof loose.payload_json === 'string') {
+      try {
+        payload = JSON.parse(loose.payload_json)
+      } catch {
+        payload = null
+      }
+    }
+    return {
+      ...ev,
+      eventId: ev.eventId || loose.event_uid || '',
+      clientTMs: ev.clientTMs ?? loose.client_t_ms ?? null,
+      serverTs: ev.serverTs ?? loose.server_ts ?? 0,
+      clientSeq: ev.clientSeq ?? loose.client_seq ?? null,
+      payload
+    }
+  })
+  return {
+    ...raw,
+    events,
+    machine: normalizeScore(raw.machine),
+    raters: (raw.raters || []).map((r) => normalizeScore(r)!),
+    final: normalizeScore(raw.final)
+  }
 }
 
 export function fetchTrainingTimeline(sheetId: number, afterSeq?: number) {
@@ -911,7 +1165,7 @@ export function fetchTrainingRetrainTasks(params?: {
 }
 
 export function fetchTrainingRetrainDetail(taskId: number) {
-  return request.get<TrainingRetrainTaskRow>({
+  return request.get<TrainingRetrainTaskDetail>({
     url: `/api/admin/training/retrain/${taskId}`
   })
 }
@@ -919,17 +1173,19 @@ export function fetchTrainingRetrainDetail(taskId: number) {
 export function createTrainingRetrainTask(payload: {
   sourceSessionId?: number
   sourceSheetIds: number[]
-  traineeId: string | number
+  traineeId?: string | number
   assignedCardIds?: number[]
-  errorCodes?: string[]
   focus?: string
+  dueAt?: number | null
 }) {
   return request.post<{
     taskId: number
     errorCodes: string[]
     scenarioCodes: string[]
     recommendedCardIds: number[]
+    recommendedCardCodes: string[]
     focus: string
+    dueAt: number | null
   }>({
     url: '/api/admin/training/retrain',
     data: payload
@@ -1004,22 +1260,28 @@ export function fetchTrainingKpiDrill(params: {
 }
 
 // ---- 学员端演练与结果 ----
-export function fetchMyTrainingSessions() {
-  return request.get<{ records: TrainingSessionRow[] }>({
-    url: '/api/training/my-sessions'
+export function fetchMyTrainingSessions(params?: { current?: number; size?: number }) {
+  return request.get<PaginatedResult<TrainingTraineeSessionRow>>({
+    url: '/api/training/my-sessions',
+    params
   })
 }
 
-export function fetchMyTrainingSheets(params?: { sessionId?: number }) {
-  return request.get<{ records: TrainingSheetSummary[] }>({
+export function fetchMyTrainingSheets(params?: {
+  sessionId?: number
+  current?: number
+  size?: number
+}) {
+  return request.get<PaginatedResult<TrainingTraineeSheetRow>>({
     url: '/api/training/my-sheets',
     params
   })
 }
 
-export function fetchMyRetrainTasks() {
-  return request.get<{ records: TrainingRetrainTaskRow[] }>({
-    url: '/api/training/my-retrain'
+export function fetchMyRetrainTasks(params?: { current?: number; size?: number; status?: string }) {
+  return request.get<PaginatedResult<TrainingRetrainTaskRow>>({
+    url: '/api/training/my-retrain',
+    params
   })
 }
 
@@ -1061,15 +1323,15 @@ export function fetchTrainingSheetScore(sheetId: number) {
   })
 }
 
-export function openTrainingSheet(sheetId: number) {
-  return request.post<Record<string, unknown>>({
+export function openTrainingSheet(sheetId: number, payload?: { clockOffsetMs?: number }) {
+  return request.post<{ sheetId: number; state: TrainingSheetState }>({
     url: `/api/training/sheets/${sheetId}/open`,
-    data: {}
+    data: payload || {}
   })
 }
 
 export function markTrainingQuestionEnd(sheetId: number) {
-  return request.post<Record<string, unknown>>({
+  return request.post<{ sheetId: number; state: TrainingSheetState; questionEndAt: number }>({
     url: `/api/training/sheets/${sheetId}/question-end`,
     data: {}
   })
@@ -1080,18 +1342,25 @@ export function submitTrainingFirstAnswer(
   payload: {
     text: string
     modality?: 'voice' | 'text'
-    recordingId?: number
-    asrConfidence?: number
+    kind?: string
+    asrConfidence?: number | null
+    clientTMs?: number | null
   }
 ) {
-  return request.post<Record<string, unknown>>({
+  return request.post<{
+    sheetId: number
+    state: TrainingSheetState
+    overTime: boolean
+    tFirstMs: number | null
+    followUp: { nodeId?: string; text: string; emotion?: string; trigger?: string } | null
+  }>({
     url: `/api/training/sheets/${sheetId}/first-answer`,
     data: payload
   })
 }
 
 export function markTrainingFollowupEnd(sheetId: number) {
-  return request.post<Record<string, unknown>>({
+  return request.post<{ sheetId: number; state: TrainingSheetState }>({
     url: `/api/training/sheets/${sheetId}/followup-end`,
     data: {}
   })
@@ -1099,13 +1368,14 @@ export function markTrainingFollowupEnd(sheetId: number) {
 
 export function submitTrainingClarify(
   sheetId: number,
-  payload: { question: string; answer?: string }
+  payload: { question: string; clientTMs?: number | null }
 ) {
   return request.post<{
     answer: string
+    matched: boolean
+    overLimit: boolean
+    personaNodeId: string | null
     clarifyCount: number
-    clarifyLimit: number
-    matched?: boolean
   }>({
     url: `/api/training/sheets/${sheetId}/clarify`,
     data: payload
@@ -1114,23 +1384,31 @@ export function submitTrainingClarify(
 
 export function searchTrainingMaterials(
   sheetId: number,
-  payload: { query: string; materials?: string[]; limit?: number }
+  payload: { query: string; limit?: number; clientTMs?: number | null }
 ) {
-  return request.post<{ results: TrainingSearchChunk[] }>({
+  return request.post<{
+    sheetId: number
+    state: TrainingSheetState
+    results: TrainingSearchChunk[]
+    retrievalCount: number
+  }>({
     url: `/api/training/sheets/${sheetId}/search`,
     data: payload
   })
 }
 
-export function submitTrainingDraftConfirm(sheetId: number, payload: { text: string }) {
-  return request.post<Record<string, unknown>>({
+export function submitTrainingDraftConfirm(
+  sheetId: number,
+  payload: { text: string; clientTMs?: number | null }
+) {
+  return request.post<{ sheetId: number; state: TrainingSheetState; tDraftMs: number | null }>({
     url: `/api/training/sheets/${sheetId}/draft-confirm`,
     data: payload
   })
 }
 
 export function reviseTrainingDraft(sheetId: number) {
-  return request.post<Record<string, unknown>>({
+  return request.post<{ sheetId: number; state: TrainingSheetState }>({
     url: `/api/training/sheets/${sheetId}/draft-revise`,
     data: {}
   })
@@ -1138,9 +1416,9 @@ export function reviseTrainingDraft(sheetId: number) {
 
 export function registerTrainingPending(
   sheetId: number,
-  payload: { item: string; reasonCode: string; slaHours?: number }
+  payload: { item: string; reasonCode?: string; slaHours?: number; clientTMs?: number | null }
 ) {
-  return request.post<Record<string, unknown>>({
+  return request.post<{ sheetId: number; registered: boolean; pendingId: number }>({
     url: `/api/training/sheets/${sheetId}/pending`,
     data: payload
   })
@@ -1148,9 +1426,14 @@ export function registerTrainingPending(
 
 export function submitTrainingTransfer(
   sheetId: number,
-  payload: { target: string; note?: string }
+  payload: { target: string; critical?: boolean; clientTMs?: number | null }
 ) {
-  return request.post<Record<string, unknown>>({
+  return request.post<{
+    sheetId: number
+    transferred: boolean
+    transferId: number
+    correct: boolean | null
+  }>({
     url: `/api/training/sheets/${sheetId}/transfer`,
     data: payload
   })
@@ -1161,32 +1444,33 @@ export function submitTrainingFinalReply(
   payload: {
     text: string
     modality?: 'voice' | 'text'
-    recordingId?: number
-    asrConfidence?: number
+    asrConfidence?: number | null
+    clientTMs?: number | null
   }
 ) {
-  return request.post<Record<string, unknown>>({
+  return request.post<{ sheetId: number; state: TrainingSheetState; tFinalMs: number | null }>({
     url: `/api/training/sheets/${sheetId}/final-reply`,
     data: payload
   })
 }
 
 export function reviseTrainingFinalReply(sheetId: number) {
-  return request.post<Record<string, unknown>>({
+  return request.post<{ sheetId: number; state: TrainingSheetState }>({
     url: `/api/training/sheets/${sheetId}/final-revise`,
     data: {}
   })
 }
 
-export function submitTrainingSheet(sheetId: number) {
+export function submitTrainingSheet(sheetId: number, payload?: { clientTMs?: number | null }) {
   return request.post<{
     sheetId: number
     state: TrainingSheetState
     sealHash: string
-    submittedAt: number
+    recordComplete: boolean
+    sealValid: boolean
   }>({
     url: `/api/training/sheets/${sheetId}/submit`,
-    data: {}
+    data: payload || {}
   })
 }
 
@@ -1195,7 +1479,13 @@ export function fetchTrainingServerTime() {
 }
 
 export function uploadTrainingEvents(sheetId: number, events: Array<Record<string, unknown>>) {
-  return request.post<{ inserted: number; deduplicated: number; lastSeq: number | null }>({
+  return request.post<{
+    inserted: number
+    deduplicated: number
+    firstSeq: number | null
+    lastSeq: number | null
+    sheetState: TrainingSheetState
+  }>({
     url: `/api/training/sheets/${sheetId}/events`,
     data: { events }
   })
@@ -1209,6 +1499,7 @@ export function uploadTrainingAudio(sheetId: number, formData: FormData) {
     mimeType: string
     byteSize: number
     durationMs: number | null
+    turnId: number | null
     transcription: { text: string; confidence: number } | null
   }>({
     url: `/api/training/sheets/${sheetId}/audio`,
@@ -1227,7 +1518,9 @@ export function getTrainingScriptAudioUrl(
   if (options?.voice) qs.set('voice', options.voice)
   if (options?.speed) qs.set('speed', String(options.speed))
   const suffix = qs.toString() ? `?${qs.toString()}` : ''
-  return `/api/training/sheets/${sheetId}/script-audio/${encodeURIComponent(nodeId)}${suffix}`
+  // 服务端 script-audio 路由正则匹配原始 pathname 中的 [A-Za-z0-9_:-]+，必须保留冒号不编码为 %3A。
+  const safeNodeId = encodeURIComponent(nodeId).replace(/%3A/gi, ':')
+  return `/api/training/sheets/${sheetId}/script-audio/${safeNodeId}${suffix}`
 }
 
 export function getTrainingRecordingUrl(sheetId: number, recordingId: number) {
