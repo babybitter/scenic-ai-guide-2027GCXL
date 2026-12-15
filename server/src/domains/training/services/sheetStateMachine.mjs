@@ -2,11 +2,22 @@
  * @fileoverview 答卷九态状态机与交卷封存哈希（T-206，方案 2.1.4）。
  * @description
  * 状态与动作集中在一张 `TRANSITIONS` 表里：新增动作只改这张表。
- * 时间判定以服务端收到请求的时刻为准；交卷封存对事件序列的规范化 JSON 求 SHA-256
- * （确定性字段：seq/event_uid/type/actor/modality/target/payload_json/client_t_ms/server_ts）。
+ * 时间判定以服务端收到请求的时刻为准；交卷封存哈希全系统统一复用
+ * `eventSeal.mjs` 的 `computeSealHash()`（T-213 Fix-1：模拟导入与实时交卷共用唯一算法，
+ * 确定性字段：seq/event_uid/type/actor/modality/target/payload_json/client_t_ms/server_ts）。
  * 本模块零 DB / 零网络依赖。
  */
-import { createHash } from "node:crypto";
+import { computeSealHash } from "./eventSeal.mjs";
+
+/**
+ * @description 从事件行集合计算封存哈希（64 位小写 hex）。
+ * T-213 Fix-1：统一复用 `eventSeal.mjs` 的 `|` + `\n` 规范化实现，
+ * 与模拟导入（T-104）封存的答卷共用同一算法，调用方须按 seq 升序传入。
+ * @param {Array<{seq: number, event_uid: string, type: string, actor: string, modality: string,
+ *   target: string|null, payload_json: string|null, client_t_ms: number|null, server_ts: number}>} events 事件行。
+ * @returns {string} 封存哈希。
+ */
+export { computeSealHash };
 
 /**
  * @description 答卷全部合法状态。
@@ -91,31 +102,6 @@ export const REQUIRED_EVENT_TYPES = Object.freeze([
 export function canTransition(state, action) {
   const rule = TRANSITIONS[String(action || "")];
   return rule ? rule[state] || null : null;
-}
-
-/**
- * @description 从事件行集合计算封存哈希（规范化 JSON 的 SHA-256，64 位小写 hex）。
- * 只使用确定性字段且按 seq 升序，避免入库后重算字段顺序漂移。
- * @param {Array<{seq: number, event_uid: string, type: string, actor: string, modality: string,
- *   target: string|null, payload_json: string|null, client_t_ms: number|null, server_ts: number}>} events 事件行。
- * @returns {string} 封存哈希。
- */
-export function computeSealHash(events) {
-  const normalized = (events || [])
-    .slice()
-    .sort((a, b) => Number(a.seq) - Number(b.seq))
-    .map((event) => ({
-      seq: Number(event.seq),
-      event_uid: String(event.event_uid || ""),
-      type: String(event.type || ""),
-      actor: String(event.actor || ""),
-      modality: String(event.modality || ""),
-      target: event.target == null ? null : String(event.target),
-      payload_json: event.payload_json == null ? null : String(event.payload_json),
-      client_t_ms: event.client_t_ms == null ? null : Number(event.client_t_ms),
-      server_ts: Number(event.server_ts)
-    }));
-  return createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
 }
 
 /**

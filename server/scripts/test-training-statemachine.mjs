@@ -321,6 +321,59 @@ try {
     assert.ok(audit.n >= 1, "中止应写入审计日志");
   });
 
+  await check("⑧ 已封存答卷拒绝全部控制动作（含 pause/resume/extend/abort）且封存哈希完好（T-213 Fix-1）", async () => {
+    const db = getDb();
+    const sheet = db
+      .prepare("SELECT id, seal_hash FROM training_sheets WHERE state = 'SUBMITTED' AND card_code = 'FC-01' ORDER BY id DESC LIMIT 1")
+      .get();
+    for (const action of ["pause", "resume", "extend", "abort"]) {
+      const result = await request("POST", `/api/training/sheets/${sheet.id}/control`, instructorToken, {
+        action,
+        extendMs: 30000,
+        reason: "封存后控制应被拒绝"
+      });
+      assert.equal(result.status, 409, `${action} 对已封存答卷应返回 409`);
+      assert.equal(result.body.error.code, "SHEET_SEALED");
+    }
+    const events = db
+      .prepare("SELECT seq, event_uid, type, actor, modality, target, payload_json, client_t_ms, server_ts FROM training_events WHERE sheet_id = ? ORDER BY seq ASC")
+      .all(sheet.id);
+    assert.equal(verifySealHash({ seal_hash: sheet.seal_hash }, events), true, "拒绝控制后封存哈希必须保持完好");
+    const hintCount = db
+      .prepare("SELECT COUNT(*) AS n FROM training_events WHERE sheet_id = ? AND type = 'HINT_SHOW' AND actor = 'instructor'")
+      .get(sheet.id).n;
+    assert.equal(hintCount, 0, "封存答卷不得写入任何教员控制事件");
+  });
+
+  await check("⑨ draft-confirm 落 training_turns 轮次且 extend 在事务内更新时限（T-213 Fix-1）", async () => {
+    const db = getDb();
+    const draftTurns = db
+      .prepare("SELECT COUNT(*) AS n FROM training_turns WHERE sheet_id = ? AND kind = 'draft_confirm'")
+      .get(happySheetId).n;
+    assert.equal(draftTurns, 2, `两次确认稿应各写入一条 draft_confirm 轮次（实际 ${draftTurns}）`);
+    const { sheetIds } = await createSessionFor(traineeBToken, traineeB, "extend测试");
+    const sheetId = sheetIds[0];
+    await request("POST", `/api/training/sheets/${sheetId}/open`, traineeBToken);
+    const before = db
+      .prepare("SELECT total_limit_ms, first_answer_limit_ms FROM training_sheets WHERE id = ?")
+      .get(sheetId);
+    const zeroExtend = await request("POST", `/api/training/sheets/${sheetId}/control`, instructorToken, { action: "extend", extendMs: 0 });
+    assert.equal(zeroExtend.status, 400, "extendMs <= 0 应返回 400");
+    const negativeExtend = await request("POST", `/api/training/sheets/${sheetId}/control`, instructorToken, { action: "extend" });
+    assert.equal(negativeExtend.status, 400, "缺失 extendMs 应返回 400");
+    const extended = await request("POST", `/api/training/sheets/${sheetId}/control`, instructorToken, {
+      action: "extend", extendMs: 30000, extendFirstMs: 5000
+    });
+    assert.equal(extended.status, 200);
+    assert.equal(extended.body.data.totalLimitMs, before.total_limit_ms + 30000);
+    assert.equal(extended.body.data.firstAnswerLimitMs, before.first_answer_limit_ms + 5000);
+    const after = db
+      .prepare("SELECT total_limit_ms, first_answer_limit_ms FROM training_sheets WHERE id = ?")
+      .get(sheetId);
+    assert.equal(after.total_limit_ms, before.total_limit_ms + 30000, "total_limit_ms 应实际累加");
+    assert.equal(after.first_answer_limit_ms, before.first_answer_limit_ms + 5000, "首答前 extendFirstMs 应同步累加首答限时");
+  });
+
   console.log(`${passed}/${passed} passed`);
 } finally {
   await stopServer();

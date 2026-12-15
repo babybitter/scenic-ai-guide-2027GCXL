@@ -86,11 +86,13 @@ function assertNotSealed(sheet) {
 
 /**
  * @description 追加一条行为事件（seq 答卷内单调递增）。
+ * T-213 Fix-1：事务内只落库并构造 SSE 帧，调用方须在 `apply()` 事务提交后
+ * 调用 `publishFrames()` 统一推送，杜绝事务回滚后产生幽灵帧。
  * @param {object} db 数据库实例。
  * @param {object} sheet 答卷行。
  * @param {{type: string, actor: string, modality?: string, target?: string|null,
  *   payload?: object, clientTMs?: number|null}} input 事件输入。
- * @returns {{seq: number}} 新事件序号。
+ * @returns {{seq: number, frames: Array<{channel: string, frame: object}>}} 新事件序号与待发帧。
  */
 function appendEvent(db, sheet, { type, actor, modality = "none", target = null, payload = null, clientTMs = null }) {
   const nextSeq = (db
@@ -114,19 +116,26 @@ function appendEvent(db, sheet, { type, actor, modality = "none", target = null,
     Date.now()
   );
   // T-208：动作事件统一经事件总线推送（答卷频道 log 帧；会话频道仅关键事件）。
-  publish(`sheet:${sheet.id}`, {
-    id: nextSeq,
-    event: "log",
-    data: { seq: nextSeq, type, actor, modality, target, payload, serverTs: Date.now() }
-  });
+  const frames = [{
+    channel: `sheet:${sheet.id}`,
+    frame: { id: nextSeq, event: "log", data: { seq: nextSeq, type, actor, modality, target, payload, serverTs: Date.now() } }
+  }];
   if (SESSION_KEY_EVENT_TYPES.includes(type)) {
-    publish(`session:${sheet.session_id}`, {
-      id: nextSeq,
-      event: "key-event",
-      data: { sheetId: sheet.id, cardCode: sheet.card_code, type, seq: nextSeq }
+    frames.push({
+      channel: `session:${sheet.session_id}`,
+      frame: { id: nextSeq, event: "key-event", data: { sheetId: sheet.id, cardCode: sheet.card_code, type, seq: nextSeq } }
     });
   }
-  return { seq: nextSeq };
+  return { seq: nextSeq, frames };
+}
+
+/**
+ * @description 在事务提交之后统一推送事件帧。
+ * @param {Array<{channel: string, frame: object}>} frames 待发帧列表。
+ * @returns {void}
+ */
+function publishFrames(frames) {
+  for (const { channel, frame } of frames || []) publish(channel, frame);
 }
 
 /**
@@ -196,14 +205,16 @@ export function openSheet(sheetId, payload, body = {}) {
   assertNotSealed(sheet);
   const next = canTransition(sheet.state, "open");
   if (!next) throwInvalidTransition(sheet.state, "open");
+  const frames = [];
   const apply = db.transaction(() => {
     updateSheet(db, sheet.id, {
       state: next,
       clock_offset_ms: Number.isFinite(Number(body?.clockOffsetMs)) ? Number(body.clockOffsetMs) : sheet.clock_offset_ms
     });
-    appendEvent(db, sheet, { type: "ACK", actor: "trainee", modality: "none", target: "sheet", payload: { action: "open" } });
+    frames.push(...appendEvent(db, sheet, { type: "ACK", actor: "trainee", modality: "none", target: "sheet", payload: { action: "open" } }).frames);
   });
   apply();
+  publishFrames(frames);
   publishState(sheet, next);
   return { sheetId: sheet.id, state: next };
 }
@@ -221,17 +232,19 @@ export function markQuestionEnd(sheetId, payload) {
   const next = canTransition(sheet.state, "question-end");
   if (!next) throwInvalidTransition(sheet.state, "question-end");
   const questionEndAt = Date.now();
+  const frames = [];
   const apply = db.transaction(() => {
     updateSheet(db, sheet.id, { state: next, question_end_at: questionEndAt });
-    appendEvent(db, sheet, {
+    frames.push(...appendEvent(db, sheet, {
       type: "DH_UTTER_END",
       actor: "visitor_digital_human",
       modality: "none",
       target: "ask",
       payload: { nodeId: "ask" }
-    });
+    }).frames);
   });
   apply();
+  publishFrames(frames);
   publishState(sheet, next);
   return { sheetId: sheet.id, state: next, questionEndAt };
 }
@@ -248,17 +261,19 @@ export function markFollowupEnd(sheetId, payload) {
   assertNotSealed(sheet);
   const next = canTransition(sheet.state, "followup-end");
   if (!next) throwInvalidTransition(sheet.state, "followup-end");
+  const frames = [];
   const apply = db.transaction(() => {
     updateSheet(db, sheet.id, { state: next });
-    appendEvent(db, sheet, {
+    frames.push(...appendEvent(db, sheet, {
       type: "DH_UTTER_END",
       actor: "visitor_digital_human",
       modality: "none",
       target: "followup",
       payload: { nodeId: "followup" }
-    });
+    }).frames);
   });
   apply();
+  publishFrames(frames);
   publishState(sheet, next);
   return { sheetId: sheet.id, state: next };
 }
@@ -295,6 +310,7 @@ export function submitFirstAnswer(sheetId, payload, body = {}) {
   };
   const followUpDecision = shouldTriggerFollowUp(snapshot, meta);
   const targetState = followUpDecision.triggered ? next : canTransition(sheet.state, "first-answer-skip-followup");
+  const frames = [];
   const apply = db.transaction(() => {
     appendTurn(db, sheet, {
       role: "trainee",
@@ -303,14 +319,14 @@ export function submitFirstAnswer(sheetId, payload, body = {}) {
       tMs: tFirstMs,
       asrConfidence: body?.asrConfidence == null ? null : Number(body.asrConfidence)
     });
-    appendEvent(db, sheet, {
+    frames.push(...appendEvent(db, sheet, {
       type: "FIRST_ANSWER",
       actor: "trainee",
       modality: body?.modality === "voice" ? "voice" : "text",
       target: "FIRST",
       payload: { kind: meta.kind, overTime, tFirstMs },
       clientTMs: body?.clientTMs
-    });
+    }).frames);
     updateSheet(db, sheet.id, {
       state: targetState,
       t_first_ms: tFirstMs,
@@ -319,16 +335,17 @@ export function submitFirstAnswer(sheetId, payload, body = {}) {
       follow_up_happened: followUpDecision.triggered ? 1 : 0
     });
     if (followUpDecision.triggered) {
-      appendEvent(db, sheet, {
+      frames.push(...appendEvent(db, sheet, {
         type: "FU_TRIGGER",
         actor: "system",
         modality: "none",
         target: "followup",
         payload: { trigger: followUpDecision.followUp?.trigger || "" }
-      });
+      }).frames);
     }
   });
   apply();
+  publishFrames(frames);
   publishState(sheet, targetState);
   return {
     sheetId: sheet.id,
@@ -359,6 +376,7 @@ export function submitClarify(sheetId, payload, body = {}) {
   const decision = matchPersonaClarification(snapshot, String(body?.question || ""), history);
   const now = Date.now();
   const tMs = sheet.question_end_at ? now - sheet.question_end_at : null;
+  const frames = [];
   const apply = db.transaction(() => {
     appendTurn(db, sheet, {
       role: "trainee",
@@ -372,23 +390,24 @@ export function submitClarify(sheetId, payload, body = {}) {
       text: decision.text,
       tMs
     });
-    appendEvent(db, sheet, {
+    frames.push(...appendEvent(db, sheet, {
       type: "TEXT_SUBMIT",
       actor: "trainee",
       modality: "text",
       target: "CLARIFY",
       payload: { question: String(body?.question || ""), personaNodeId: decision.personaNodeId },
       clientTMs: body?.clientTMs
-    });
-    appendEvent(db, sheet, {
+    }).frames);
+    frames.push(...appendEvent(db, sheet, {
       type: "DH_UTTER_END",
       actor: "visitor_digital_human",
       modality: "none",
       target: decision.personaNodeId || "persona",
       payload: { kind: "persona_answer", overLimit: decision.overLimit }
-    });
+    }).frames);
   });
   apply();
+  publishFrames(frames);
   return {
     answer: decision.text,
     matched: decision.matched,
@@ -419,18 +438,20 @@ export async function submitSearch(sheetId, payload, body = {}) {
     materialCodes: openMaterials,
     limit: Number(body?.limit || 6)
   });
+  const frames = [];
   const apply = db.transaction(() => {
     updateSheet(db, sheet.id, { retrieval_count: (sheet.retrieval_count || 0) + 1 });
-    appendEvent(db, sheet, {
+    frames.push(...appendEvent(db, sheet, {
       type: "SEARCH",
       actor: "trainee",
       modality: "none",
       target: String(body?.query || ""),
       payload: { rows: results.length, materials: openMaterials },
       clientTMs: body?.clientTMs
-    });
+    }).frames);
   });
   apply();
+  publishFrames(frames);
   return { sheetId: sheet.id, state: sheet.state, results, retrievalCount: (sheet.retrieval_count || 0) + 1 };
 }
 
@@ -449,18 +470,27 @@ export function submitDraftConfirm(sheetId, payload, body = {}) {
   if (!next) throwInvalidTransition(sheet.state, "draft-confirm");
   const now = Date.now();
   const tDraftMs = sheet.question_end_at ? now - sheet.question_end_at : null;
+  const frames = [];
   const apply = db.transaction(() => {
-    appendEvent(db, sheet, {
+    // T-213 Fix-1：与模拟导入链路一致，确认稿同步写入 training_turns（kind = draft_confirm）。
+    appendTurn(db, sheet, {
+      role: "trainee",
+      kind: "draft_confirm",
+      text: String(body?.text || ""),
+      tMs: tDraftMs
+    });
+    frames.push(...appendEvent(db, sheet, {
       type: "DRAFT_CONFIRM",
       actor: "trainee",
       modality: "text",
       target: "draft",
       payload: { text: String(body?.text || ""), revised: sheet.t_draft_ms != null },
       clientTMs: body?.clientTMs
-    });
+    }).frames);
     updateSheet(db, sheet.id, { state: next, t_draft_ms: tDraftMs });
   });
   apply();
+  publishFrames(frames);
   publishState(sheet, next);
   return { sheetId: sheet.id, state: next, tDraftMs };
 }
@@ -497,6 +527,7 @@ export function registerPending(sheetId, payload, body = {}) {
   const snapshot = JSON.parse(sheet.card_snapshot_json || "{}");
   const expectedPending = snapshot?.expected?.pending || null;
   const now = Date.now();
+  const frames = [];
   const apply = db.transaction(() => {
     db.prepare(
       `INSERT INTO training_pending_items (sheet_id, required, registered, unnecessary, item,
@@ -510,17 +541,18 @@ export function registerPending(sheetId, payload, body = {}) {
       Number.isFinite(Number(body?.slaHours)) ? Number(body.slaHours) : null,
       now
     );
-    appendEvent(db, sheet, {
+    frames.push(...appendEvent(db, sheet, {
       type: "PEND_REGISTER",
       actor: "trainee",
       modality: "none",
       target: String(body?.item || ""),
       payload: { reasonCode: body?.reasonCode || "", slaHours: body?.slaHours ?? null },
       clientTMs: body?.clientTMs
-    });
+    }).frames);
     updateSheet(db, sheet.id, { pending_registered: 1 });
   });
   apply();
+  publishFrames(frames);
   return {
     sheetId: sheet.id,
     registered: true,
@@ -547,6 +579,7 @@ export function submitTransfer(sheetId, payload, body = {}) {
   const target = String(body?.target || "").trim();
   const correct = expectedTransfer ? target === String(expectedTransfer.target || "").trim() : null;
   const criticalFlag = (body?.critical ?? expectedTransfer?.critical) ? 1 : 0;
+  const frames = [];
   const apply = db.transaction(() => {
     db.prepare(
       `INSERT INTO training_transfers (sheet_id, required, performed, target_required, target_actual,
@@ -561,17 +594,18 @@ export function submitTransfer(sheetId, payload, body = {}) {
       correct == null ? 0 : (correct ? 1 : 0),
       criticalFlag
     );
-    appendEvent(db, sheet, {
+    frames.push(...appendEvent(db, sheet, {
       type: "TRANSFER",
       actor: "trainee",
       modality: "none",
       target,
       payload: { critical: criticalFlag === 1 },
       clientTMs: body?.clientTMs
-    });
+    }).frames);
     updateSheet(db, sheet.id, { transferred: 1, transfer_target: target });
   });
   apply();
+  publishFrames(frames);
   return {
     sheetId: sheet.id,
     transferred: true,
@@ -598,6 +632,7 @@ export function submitFinalReply(sheetId, payload, body = {}) {
   if (!next) throwInvalidTransition(sheet.state, "final-reply");
   const now = Date.now();
   const tFinalMs = sheet.question_end_at ? now - sheet.question_end_at : null;
+  const frames = [];
   const apply = db.transaction(() => {
     appendTurn(db, sheet, {
       role: "trainee",
@@ -606,17 +641,18 @@ export function submitFinalReply(sheetId, payload, body = {}) {
       tMs: tFinalMs,
       asrConfidence: body?.asrConfidence == null ? null : Number(body.asrConfidence)
     });
-    appendEvent(db, sheet, {
+    frames.push(...appendEvent(db, sheet, {
       type: "FINAL_REPLY_SUBMIT",
       actor: "trainee",
       modality: body?.modality === "voice" ? "voice" : "text",
       target: "FINAL",
       payload: { tFinalMs },
       clientTMs: body?.clientTMs
-    });
+    }).frames);
     updateSheet(db, sheet.id, { state: next, t_final_ms: tFinalMs });
   });
   apply();
+  publishFrames(frames);
   publishState(sheet, next);
   return { sheetId: sheet.id, state: next, tFinalMs };
 }
@@ -653,15 +689,16 @@ export function submitSheet(sheetId, payload, body = {}) {
   if (!next) throwInvalidTransition(sheet.state, "submit");
   const now = Date.now();
   const result = { sealHash: null, recordComplete: true };
+  const frames = [];
   const apply = db.transaction(() => {
-    appendEvent(db, sheet, {
+    frames.push(...appendEvent(db, sheet, {
       type: "SUBMIT",
       actor: "trainee",
       modality: "none",
       target: "sheet",
       payload: { tTotalMs: sheet.question_end_at ? now - sheet.question_end_at : null },
       clientTMs: body?.clientTMs
-    });
+    }).frames);
     const events = db
       .prepare(
         "SELECT seq, event_uid, type, actor, modality, target, payload_json, client_t_ms, server_ts FROM training_events WHERE sheet_id = ? ORDER BY seq ASC"
@@ -684,6 +721,7 @@ export function submitSheet(sheetId, payload, body = {}) {
     result.recordComplete = recordComplete;
   });
   apply();
+  publishFrames(frames);
   publishState(sheet, next);
   emitTrainingEvent("sheet.submitted", { sheetId: sheet.id });
   return {
@@ -701,11 +739,21 @@ export function submitSheet(sheetId, payload, body = {}) {
 }
 
 /**
- * @description 教员干预控制：pause/resume/extend 仅记事件与审计，abort 置 ABORTED。
+ * @description 仍在等待学员首答的状态（extend 默认仅延长总限时；带 extendFirstMs 时同步延长首答限时）。
+ * @type {ReadonlyArray<string>}
+ */
+const PRE_FIRST_ANSWER_STATES = Object.freeze(["INIT", "QUESTION", "AWAIT_FIRST_ANSWER"]);
+
+/**
+ * @description 教员干预控制：pause/resume/extend 仅记事件、审计与时限更新，abort 置 ABORTED。
+ * T-213 Fix-1：已封存答卷（SUBMITTED/ABORTED）一律拒绝全部控制动作（409 SHEET_SEALED），
+ * 防止 pause/resume 写事件破坏 seal_hash；extend 在事务内把正整数 extendMs 累加到
+ * total_limit_ms（首答前且显式携带 extendFirstMs 时同步延长首答限时）。
  * @param {number} sheetId 答卷 ID。
  * @param {{uid?: string, role?: string}} payload 令牌载荷（须教员/管理员）。
- * @param {{action: "pause"|"resume"|"extend"|"abort", extendMs?: number, reason?: string}} [body] 控制指令。
- * @returns {{state: string, action: string}} 结果。
+ * @param {{action: "pause"|"resume"|"extend"|"abort", extendMs?: number, extendFirstMs?: number,
+ *   reason?: string}} [body] 控制指令。
+ * @returns {{state: string, action: string, totalLimitMs?: number}} 结果。
  * @throws {Error & {statusCode: 403}} 非教员/管理员调用。
  */
 export function controlSheet(sheetId, payload, body = {}) {
@@ -731,26 +779,46 @@ export function controlSheet(sheetId, payload, body = {}) {
     error.code = "CONTROL_ACTION_INVALID";
     throw error;
   }
-  if (SEALED_STATES.includes(sheet.state) && action !== "pause" && action !== "resume") {
-    throwSheetSealed();
-  }
+  if (SEALED_STATES.includes(sheet.state)) throwSheetSealed();
   let state = sheet.state;
   if (action === "abort") {
     const next = canTransition(sheet.state, "abort");
     if (!next) throwInvalidTransition(sheet.state, "abort");
     state = next;
   }
+  const extendMs = Number(body?.extendMs);
+  if (action === "extend" && (!Number.isInteger(extendMs) || extendMs <= 0)) {
+    const error = new Error("extend 动作必须携带正整数 extendMs。");
+    error.statusCode = 400;
+    error.code = "CONTROL_ACTION_INVALID";
+    throw error;
+  }
+  const extendFirstMs = Number(body?.extendFirstMs);
+  const firstAnswerExtendable = PRE_FIRST_ANSWER_STATES.includes(sheet.state)
+    && Number.isInteger(extendFirstMs) && extendFirstMs > 0;
+  const frames = [];
   const apply = db.transaction(() => {
     if (action === "abort") updateSheet(db, sheet.id, { state });
-    appendEvent(db, sheet, {
+    if (action === "extend") {
+      const fields = { total_limit_ms: sheet.total_limit_ms + extendMs };
+      if (firstAnswerExtendable) fields.first_answer_limit_ms = sheet.first_answer_limit_ms + extendFirstMs;
+      updateSheet(db, sheet.id, fields);
+    }
+    frames.push(...appendEvent(db, sheet, {
       type: "HINT_SHOW",
       actor: "instructor",
       modality: "none",
       target: sheet.id ? `sheet:${sheet.id}` : "",
-      payload: { control: action, extendMs: body?.extendMs ?? null, reason: body?.reason || "" }
-    });
+      payload: {
+        control: action,
+        extendMs: action === "extend" ? extendMs : null,
+        extendFirstMs: firstAnswerExtendable ? extendFirstMs : null,
+        reason: body?.reason || ""
+      }
+    }).frames);
   });
   apply();
+  publishFrames(frames);
   publish(`sheet:${sheet.id}`, { id: null, event: "control", data: { sheetId: sheet.id, control: action } });
   publish(`session:${sheet.session_id}`, { id: null, event: "control", data: { sheetId: sheet.id, control: action } });
   if (action === "abort") publishState(sheet, state);
@@ -761,9 +829,14 @@ export function controlSheet(sheetId, payload, body = {}) {
     targetType: "training_sheet",
     targetId: String(sheet.id),
     status: "success",
-    details: { extendMs: body?.extendMs ?? null, reason: body?.reason || "" }
+    details: { extendMs: action === "extend" ? extendMs : null, reason: body?.reason || "" }
   });
-  return { sheetId: sheet.id, state, action };
+  const result = { sheetId: sheet.id, state, action };
+  if (action === "extend") {
+    result.totalLimitMs = sheet.total_limit_ms + extendMs;
+    if (firstAnswerExtendable) result.firstAnswerLimitMs = sheet.first_answer_limit_ms + extendFirstMs;
+  }
+  return result;
 }
 
 /**
