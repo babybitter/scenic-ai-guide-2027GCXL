@@ -278,6 +278,7 @@ export interface TrainingSheetSummary {
   sheetCode: string
   sessionId: number
   sessionTitle?: string
+  traineeId?: string
   mode?: TrainingSessionMode
   purpose?: TrainingSessionPurpose
   slot: number
