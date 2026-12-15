@@ -136,6 +136,7 @@ declare module 'vue' {
     FactComparePanel: typeof import('./../../components/training/FactComparePanel.vue')['default']
     HandDrawnTileLayer: typeof import('./../../components/map-guide/HandDrawnTileLayer.vue')['default']
     HorizontalSubmenu: typeof import('./../../components/core/layouts/art-menus/art-horizontal-menu/widget/HorizontalSubmenu.vue')['default']
+    KpiDrillTable: typeof import('./../../components/training/KpiDrillTable.vue')['default']
     Live2dAvatar: typeof import('./../../components/digital-human/Live2dAvatar.vue')['default']
     LoginLeftView: typeof import('./../../components/core/views/login/LoginLeftView.vue')['default']
     MapControlGroup: typeof import('./../../components/map-guide/MapControlGroup.vue')['default']
