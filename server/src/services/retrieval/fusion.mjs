@@ -79,7 +79,7 @@ export function deduplicateCandidates(candidates = []) {
  * @example
  * const diversified = maximalMarginalRelevance(fused, { limit: 5 });
  */
-export function maximalMarginalRelevance(candidates, { limit = 5, lambda = 0.82, maxPerParent = 2 } = {}) {
+export function maximalMarginalRelevance(candidates, { limit = 5, lambda = 0.82, maxPerParent = 2, locale = "" } = {}) {
   const selected = [];
   const parentCounts = new Map();
   const remaining = deduplicateCandidates(candidates);
@@ -87,8 +87,12 @@ export function maximalMarginalRelevance(candidates, { limit = 5, lambda = 0.82,
     let bestIndex = -1;
     let bestScore = Number.NEGATIVE_INFINITY;
     const selectedDocuments = new Set(selected.map((item) => item.chunk.documentId).filter(Boolean));
+    // 未见文档多样性偏好只考虑与查询语种一致的候选，
+    // 防止外语文档（如日语/泰语版本）借多样性偏好晋升到本语种查询的前列。
     const unseenDocumentAvailable = selected.length > 0
-      && remaining.some((item) => item.chunk.documentId && !selectedDocuments.has(item.chunk.documentId));
+      && remaining.some((item) => item.chunk.documentId
+        && !selectedDocuments.has(item.chunk.documentId)
+        && languageMatchesLocale(item.chunk.language, locale));
     for (let index = 0; index < remaining.length; index += 1) {
       const candidate = remaining[index];
       if (
@@ -99,7 +103,10 @@ export function maximalMarginalRelevance(candidates, { limit = 5, lambda = 0.82,
       ) continue;
       const parentId = candidate.chunk.parentId || candidate.chunk.documentId || candidate.chunk.id;
       if ((parentCounts.get(parentId) || 0) >= maxPerParent) continue;
-      const relevance = candidate.score;
+      // 语种不匹配的候选（如 zh 查询命中 ja/th 文档）因跨语言词项重叠低、
+      // Jaccard 冗余度趋近 0，会借多样性偏好挤占本语种候选；对这类候选做相关性折减。
+      const languagePenalty = locale && !languageMatchesLocale(candidate.chunk.language, locale) ? 0.7 : 1;
+      const relevance = candidate.score * languagePenalty;
       const redundancy = selected.reduce((max, item) => Math.max(max, textSimilarity(candidate.chunk, item.chunk)), 0);
       const mmrScore = lambda * relevance - (1 - lambda) * redundancy;
       if (mmrScore > bestScore) {
@@ -114,6 +121,21 @@ export function maximalMarginalRelevance(candidates, { limit = 5, lambda = 0.82,
     selected.push({ ...selectedItem, mmrScore: bestScore });
   }
   return selected;
+}
+
+/**
+ * @description 判断分块语言是否与请求语种一致或未知。
+ * 未知语言（und/空）视为不参与语种偏好判定，保持原有多样性行为。
+ * @private
+ * @param {*} documentLanguage 分块语言。
+ * @param {string} locale 请求语种。
+ * @returns {boolean} 语种一致（或未知）时为 `true`。
+ */
+function languageMatchesLocale(documentLanguage, locale) {
+  const documentCode = String(documentLanguage || "").toLowerCase();
+  const requestedCode = String(locale || "").toLowerCase();
+  if (!requestedCode || !documentCode || documentCode === "und") return true;
+  return documentCode.split("-")[0] === requestedCode.split("-")[0];
 }
 
 /**

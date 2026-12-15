@@ -1083,7 +1083,8 @@ export async function hybridSearchAsync(query, options = {}, dependencies = {}) 
     });
     const ranked = maximalMarginalRelevance(applyFreshnessPreference(factScoped, local.intents || []), {
       limit: finalLimit,
-      maxPerParent: options.maxPerParent || 2
+      maxPerParent: options.maxPerParent || 2,
+      locale: local.locale || options.locale
     });
     const parentLookup = buildParentLookup(
       (knowledge.chunks || []).filter((chunk) => passesMetadataFilter(chunk, effectiveOptions))
@@ -1289,7 +1290,9 @@ function searchKnowledge(query, options) {
       .sort((left, right) => right.score - left.score || left.chunk.id.localeCompare(right.chunk.id));
     ranked = maximalMarginalRelevance(applyFreshnessPreference(fused, intents), {
       limit,
-      maxPerParent: options.maxPerParent || 2
+      maxPerParent: options.maxPerParent || 2,
+      // 语种偏好：外语文档不应借“未见文档多样性”晋升到本语种查询的前列
+      locale: options.locale
     });
     channels = [
       { name: "rule", count: ruleScored.length },
@@ -1306,7 +1309,9 @@ function searchKnowledge(query, options) {
       .map((item) => ({ ...item, channel: "bm25" }));
     ranked = maximalMarginalRelevance(applyFreshnessPreference(bm25, intents), {
       limit,
-      maxPerParent: options.maxPerParent || 2
+      maxPerParent: options.maxPerParent || 2,
+      // 语种偏好：外语文档不应借“未见文档多样性”晋升到本语种查询的前列
+      locale: options.locale
     });
     channels = [
       { name: "bm25", count: bm25.length },
