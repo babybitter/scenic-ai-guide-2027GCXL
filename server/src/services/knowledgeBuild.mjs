@@ -954,7 +954,7 @@ export function parseGuideSections(text) {
     for (let index = cursor; index < lines.length; index += 1) {
       const line = lines[index].trim();
       if (line && isHeadingLine(line, heading)) {
-        positions.push({ heading, lineIndex: index });
+        positions.push({ heading, headingLine: line, lineIndex: index });
         cursor = index + 1;
         break;
       }
@@ -965,8 +965,14 @@ export function parseGuideSections(text) {
   for (let index = 0; index < positions.length; index += 1) {
     const current = positions[index];
     const next = positions[index + 1];
-    const content = lines
-      .slice(current.lineIndex + 1, next ? next.lineIndex : lines.length)
+    // 章节正文回填标题整行：标题行常含口径与范围信息
+    //（如"亲子家庭路线（4小时轻松游）"的时长、"祥符禅寺：千年古刹的历史遗存"的主题），
+    // 排除标题行会让此类口径从切片正文与问答答案中消失。
+    const bodyLines = lines.slice(current.lineIndex + 1, next ? next.lineIndex : lines.length);
+    // 仅正文为空的父级标题（如"核心景点特色详解"，正文全部在其子章节中）不产出章节，
+    // 避免产生只有标题行的薄片切片；正文非空时回填标题整行以保留标题中的口径信息。
+    if (!bodyLines.join("\n").trim()) continue;
+    const content = [current.headingLine, ...bodyLines]
       .join("\n")
       .trim();
 

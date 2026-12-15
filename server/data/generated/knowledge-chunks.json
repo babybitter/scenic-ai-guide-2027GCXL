@@ -22,7 +22,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "5134edb83177871e7c5ef7ef5dc075a5ac32d1c8c9c129482afccc413d88f677",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -45,7 +45,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "ae7fdb1f8e48dc6df2b2f94a47b8c845f6e106f11e7011a133521c3824e7bfb7",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -71,7 +71,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "f1374b6a60909e4fa9ed388c278cb57f7df1df7feacdac7f6fab0d4b9e566810",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -97,7 +97,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "24ea8f4130f50de5bead9a04d91ac0de5c19777d7253caa66d63f7c6c1c5e678",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -122,7 +122,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "c84436bc164e8f90555648458c05c1ad51dfb1e6f82ebae2315a67f0d7265cc0",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -148,7 +148,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "9c1be631d152312029f0cd03f236be8cf617582a78635cb74ee73f96a7516e60",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -171,7 +171,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "f97c4b5a5a0c95763574872a0e5971d844d819e629ec923f72dfbbed0afac8a1",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -196,7 +196,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "d3fcf3bb4e4597f0ef8801803a01fd47ce5595647d4c33082fe7d95657f4ac15",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -219,7 +219,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "17b1444bb00e46e6db04a3069d9182777f044079458c3efb30331e17c29803a5",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -245,7 +245,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "6ede35c57aaeeacbe78496a423c6531510f540917a7671cd040431fe1425121d",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -270,7 +270,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "fc72a395bbfc61bf3ab2dd88b3519b8c8592dc78406c45beb2d2a1a6ed713815",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -297,7 +297,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "28d02650c09d44b683107e70d276164f9dc610cd467ab78685432e13df3e18aa",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -324,7 +324,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "7af07c32712f13e54046b2bf9ae73adc75a7b64e51b5c3d4c41046092fd74327",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -353,7 +353,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "1c66ab86adc16a578e87b70b1395fe02811833d5947f16d2475f745f18352412",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -381,7 +381,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "74e44edf27ee7c856a23833ff82280ab6b214a3e3bc6c52ad887717cb5321857",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -408,7 +408,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "af4709bb673c55f0932e02cc74ca8bb017ae7ca1e6bc98ed9dbef5457b1f4c25",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -438,7 +438,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "6cce29b60dd3feb70752f6eaefb41c473c8803520944e6b71f3d790560120425",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -465,7 +465,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "6458a9f32edcd41688f5797a06215665c9c9cfa712309f35794a0ddec5a329cb",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -492,7 +492,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "62eae639550791b887e8ca7a86bb0a34b6e8c318ad3089d9d6e8f2cd0aa4e91b",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -519,7 +519,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "8999764d0e3591886a4731fc3a29cade71859218aa3b0c0c037d7d77873be2fe",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -547,7 +547,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "9dda0d6fdf2b9f46159b8a249717c0bad9ce03ef63687a3d65c7b535a1013982",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -574,7 +574,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "51649baefeca193a65dd752e785aa92b48b7d993566a85f263697209cacd5fd8",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -585,7 +585,7 @@
     "parentId": "guide_guide_01",
     "title": "景区概况与千年历史渊源",
     "sectionPath": "景区概况与千年历史渊源",
-    "content": "灵山胜境坐落于江苏省无锡市太湖西北部的马山镇，地处秦履峰、青龙山、白虎山三山环抱之间，占地面积约30万平方米，是国家5A级旅游景区、世界佛教论坛永久会址，被誉为\"东方佛国\"和\"太湖佛国\"。景区的历史可追溯至1300多年前的唐代贞观年间，与玄奘法师西行取经的壮举紧密相连。",
+    "content": "景区概况与千年历史渊源\n灵山胜境坐落于江苏省无锡市太湖西北部的马山镇，地处秦履峰、青龙山、白虎山三山环抱之间，占地面积约30万平方米，是国家5A级旅游景区、世界佛教论坛永久会址，被誉为\"东方佛国\"和\"太湖佛国\"。景区的历史可追溯至1300多年前的唐代贞观年间，与玄奘法师西行取经的壮举紧密相连。",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：景区概况与千年历史渊源",
     "keywords": [
       "灵山胜境",
@@ -601,8 +601,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "d9ea9a16f947e69862726f193e73fe048b2cec67a61d6ccbe5f2c180e93397e4",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "7dd0cef13dc2e903958bd81a7880809eba356b32430b3bca3c167a95aa101a56",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -613,7 +613,7 @@
     "parentId": "guide_guide_02",
     "title": "小灵山的佛教缘起",
     "sectionPath": "小灵山的佛教缘起",
-    "content": "唐贞观年间，玄奘法师西行取经归来，携大乘佛法东传，途经马山时，见此地\"层峦丛翠，曲水净秀，山形酷似印度灵鹫山\"，顿觉此地与佛法渊源深厚，遂将所译《大般若经》中的\"灵鹫胜境\"之名赐予此地，命名为\"小灵山\"，并嘱咐大弟子窥基法师在此住持道场，兴建小灵山庵，奠定了此地的佛教根基。寺院选址颇具禅意：背靠灵山主峰，面朝太湖三万顷碧波，左右青龙白虎二山环抱，形成\"前有照、后有靠、左右有抱\"的风水格局。",
+    "content": "小灵山的佛教缘起\n唐贞观年间，玄奘法师西行取经归来，携大乘佛法东传，途经马山时，见此地\"层峦丛翠，曲水净秀，山形酷似印度灵鹫山\"，顿觉此地与佛法渊源深厚，遂将所译《大般若经》中的\"灵鹫胜境\"之名赐予此地，命名为\"小灵山\"，并嘱咐大弟子窥基法师在此住持道场，兴建小灵山庵，奠定了此地的佛教根基。寺院选址颇具禅意：背靠灵山主峰，面朝太湖三万顷碧波，左右青龙白虎二山环抱，形成\"前有照、后有靠、左右有抱\"的风水格局。",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：小灵山的佛教缘起",
     "keywords": [
       "太湖",
@@ -628,8 +628,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "94b51dda6663cdc6ee46b668a51c46858c564df9fea79a3804acada22f39f17d",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "88d6b389775be3f8bac4c26bb6b3385d16a9ae58a3070168a2183f894f884b9b",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -640,7 +640,7 @@
     "parentId": "guide_guide_03",
     "title": "祥符禅寺的千年兴衰",
     "sectionPath": "祥符禅寺的千年兴衰",
-    "content": "小灵山庵历经数百年发展，至北宋大中祥符年间（1008-1016年），宋真宗赵恒赐额\"祥符禅寺\"，寺院规模不断扩大，成为江南名刹。此后千年间，祥符禅寺历经多次兴废：南宋时曾遭兵燹，元代重建；明代达到鼎盛，香火旺盛；清末民初再次毁于战火，仅存一棵千年银杏、一口六角古井和一段残垣断壁。",
+    "content": "祥符禅寺的千年兴衰\n小灵山庵历经数百年发展，至北宋大中祥符年间（1008-1016年），宋真宗赵恒赐额\"祥符禅寺\"，寺院规模不断扩大，成为江南名刹。此后千年间，祥符禅寺历经多次兴废：南宋时曾遭兵燹，元代重建；明代达到鼎盛，香火旺盛；清末民初再次毁于战火，仅存一棵千年银杏、一口六角古井和一段残垣断壁。",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：祥符禅寺的千年兴衰",
     "keywords": [
       "祥符禅寺"
@@ -654,8 +654,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "411c400bff9c7668368b91098b5998a9b7eeecd8c8fc0dc66eed005fc8a19f75",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "ae08ccd3da76656cc41e4ec8ed6dec1c35ea18ced3d35cc357ea23ca2f61ae59",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -666,7 +666,7 @@
     "parentId": "guide_guide_04",
     "title": "现代灵山胜境的崛起",
     "sectionPath": "现代灵山胜境的崛起",
-    "content": "1994年：\"修复祥符禅寺、建造灵山大佛\"工程奠基，中国佛教协会会长赵朴初提出\"五方五佛\"之论，认为东方空缺，正待填补\n1997年11月15日：灵山大佛落成开光，成为景区标志性建筑，一期工程完成\n2003年：二期工程建成开放，以九龙灌浴为主体，完成了佛祖四相成道的轴线布局\n2006-2009年：三期主体工程完工，包括灵山梵宫、五印坛城、曼飞龙塔等，其中灵山梵宫于2009年1月1日正式开放\n2009年后：三期辅助工程陆续建成，涵盖灵山精舍、灵山佛学院、三圣殿、慈恩塔等，形成了集信仰、艺术、文化、旅游于一体的综合性佛教文化景区",
+    "content": "现代灵山胜境的崛起\n1994年：\"修复祥符禅寺、建造灵山大佛\"工程奠基，中国佛教协会会长赵朴初提出\"五方五佛\"之论，认为东方空缺，正待填补\n1997年11月15日：灵山大佛落成开光，成为景区标志性建筑，一期工程完成\n2003年：二期工程建成开放，以九龙灌浴为主体，完成了佛祖四相成道的轴线布局\n2006-2009年：三期主体工程完工，包括灵山梵宫、五印坛城、曼飞龙塔等，其中灵山梵宫于2009年1月1日正式开放\n2009年后：三期辅助工程陆续建成，涵盖灵山精舍、灵山佛学院、三圣殿、慈恩塔等，形成了集信仰、艺术、文化、旅游于一体的综合性佛教文化景区",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：现代灵山胜境的崛起",
     "keywords": [
       "灵山胜境",
@@ -688,8 +688,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "36db9928223383591de6a3424e9202e7c7612ca0a79a446f6fbf9b6de4dadb47",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "05ab9f3c0382f988bbf61d82f6972409f2825cf75842eb760cb0dd094ae82224",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -700,7 +700,7 @@
     "parentId": "guide_guide_05",
     "title": "佛教文化的深度传承",
     "sectionPath": "佛教文化的深度传承",
-    "content": "灵山胜境以\"小灵山\"佛教渊源为根基，融合了汉传佛教与藏传佛教文化精髓，形成了独特的佛教文化体系。景区内的祥符禅寺作为千年古刹，保留了古井、银杏等历史遗存，见证了佛教在此地的千年传承。灵山大佛的建造则体现了赵朴初\"五方五佛\"的理念，与香港天坛大佛、四川乐山大佛、山西云冈大佛、河南龙门大佛共同构成了中国佛教的五大佛像格局，象征着佛教文化在中国的广泛传播。",
+    "content": "佛教文化的深度传承\n灵山胜境以\"小灵山\"佛教渊源为根基，融合了汉传佛教与藏传佛教文化精髓，形成了独特的佛教文化体系。景区内的祥符禅寺作为千年古刹，保留了古井、银杏等历史遗存，见证了佛教在此地的千年传承。灵山大佛的建造则体现了赵朴初\"五方五佛\"的理念，与香港天坛大佛、四川乐山大佛、山西云冈大佛、河南龙门大佛共同构成了中国佛教的五大佛像格局，象征着佛教文化在中国的广泛传播。",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：佛教文化的深度传承",
     "keywords": [
       "灵山胜境",
@@ -718,8 +718,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "73979cf7091eef85829a543dd9a50fa61a86265f41da1c79c1a951cb7934c7a0",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "d89432437d3bdb7c0d36eb80ed057cc07e5456ff43b26c2ac0047ccaa10d3709",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -730,7 +730,7 @@
     "parentId": "guide_guide_06",
     "title": "传统艺术与现代科技的完美融合",
     "sectionPath": "传统艺术与现代科技的完美融合",
-    "content": "灵山胜境将传统佛教艺术与现代建筑技术、数字科技完美结合，创造了当代佛教艺术的巅峰之作。灵山梵宫被誉为\"佛教艺术的卢浮宫\"，融合了菩提伽耶塔风格与中国石窟艺术，内部汇集了东阳木雕、敦煌壁画、扬州漆器、景泰蓝须弥灯、寿山石雕、景德镇青花斗彩缸等多种传统工艺，同时运用了光学、声学、力学等现代科技，打造出沉浸式的佛教文化体验。",
+    "content": "传统艺术与现代科技的完美融合\n灵山胜境将传统佛教艺术与现代建筑技术、数字科技完美结合，创造了当代佛教艺术的巅峰之作。灵山梵宫被誉为\"佛教艺术的卢浮宫\"，融合了菩提伽耶塔风格与中国石窟艺术，内部汇集了东阳木雕、敦煌壁画、扬州漆器、景泰蓝须弥灯、寿山石雕、景德镇青花斗彩缸等多种传统工艺，同时运用了光学、声学、力学等现代科技，打造出沉浸式的佛教文化体验。",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：传统艺术与现代科技的完美融合",
     "keywords": [
       "灵山胜境",
@@ -746,8 +746,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "31d89aa9572bd0de139d5d6fbfd6b3da9f46e0045b3fc30bc1ba440bca6d62f6",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "e26e815ddfde533e9d39ea1922ce469bbb593a188889c96d44fa61c3cbd34310",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -758,7 +758,7 @@
     "parentId": "guide_guide_07",
     "title": "祈福文化的特色体验",
     "sectionPath": "祈福文化的特色体验",
-    "content": "景区内的\"九龙灌浴\"\"天下第一掌\"\"抱佛脚\"等体验项目，成为游客祈福纳祥的重要方式，体现了佛教文化中\"慈悲喜舍\"的精神内核。这些体验项目将佛教仪式转化为游客可参与的互动活动，让游客在参与中感受佛教文化的庄严与神圣，实现了\"感悟灵山，吉祥平安\"的文化理念。",
+    "content": "祈福文化的特色体验\n景区内的\"九龙灌浴\"\"天下第一掌\"\"抱佛脚\"等体验项目，成为游客祈福纳祥的重要方式，体现了佛教文化中\"慈悲喜舍\"的精神内核。这些体验项目将佛教仪式转化为游客可参与的互动活动，让游客在参与中感受佛教文化的庄严与神圣，实现了\"感悟灵山，吉祥平安\"的文化理念。",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：祈福文化的特色体验",
     "keywords": [
       "九龙灌浴",
@@ -774,8 +774,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "d38fe6d86dfd7cc1760d11ca94e0da962c276e6bebeda9db8a4b476b29d7423f",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "309b4d735c99af1d6dc00c60d97d4dfecb5cf9359a086cb7633e1576a727aeb2",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -786,7 +786,7 @@
     "parentId": "guide_guide_08",
     "title": "世界佛教文化的交流平台",
     "sectionPath": "世界佛教文化的交流平台",
-    "content": "灵山胜境作为世界佛教论坛永久会址，已成功举办多届世界佛教论坛，成为全球佛教徒交流的重要平台。景区内的灵山梵宫圣坛可容纳千人，成为佛教文化交流、学术研讨和艺术展示的重要场所，促进了不同佛教流派、不同文化背景之间的对话与融合。",
+    "content": "世界佛教文化的交流平台\n灵山胜境作为世界佛教论坛永久会址，已成功举办多届世界佛教论坛，成为全球佛教徒交流的重要平台。景区内的灵山梵宫圣坛可容纳千人，成为佛教文化交流、学术研讨和艺术展示的重要场所，促进了不同佛教流派、不同文化背景之间的对话与融合。",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：世界佛教文化的交流平台",
     "keywords": [
       "灵山胜境",
@@ -802,8 +802,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "3513723e7160c9bdba1ad0b3002979a151a481c61f6d283554855dea791603f3",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "bfe3c2801c06595b54262435da2bf4117f5fe48620c5897b224d72e62d775dbd",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -814,7 +814,7 @@
     "parentId": "guide_guide_09",
     "title": "灵山大佛",
     "sectionPath": "灵山大佛",
-    "content": "项目\n详细信息\n基本数据\n通高88米（佛体79米，莲花瓣9米），总高101.5米，总用铜量725吨，佛体由1560块6-8毫米厚的铜壁板构成，焊缝总长度逾35公里，相当于一个半足球场大小的铜壁板面积\n建造工艺\n采用现代高科技与传统工艺相结合的方式，历经3年工期（1994-1997年），经过钢筋混凝土结构浇制、钢支架安装、铜片拼装焊接、整体抛光着色等阶段\n佛教意义\n右手施无畏印（除却众生痛苦），左手施与愿印（赐予众生欢乐），216级登云道暗合佛教108烦恼与108愿望，分为两段，前段108级为\"烦恼尽除\"，后段108级为\"愿望圆满\"\n最佳体验\n登顶抱佛脚，俯瞰太湖全景，感受大佛宏伟气势；在不同角度拍摄大佛，尤其是在夕阳西下时，金色阳光洒在大佛身上，佛光普照，美不胜收",
+    "content": "灵山大佛：世界最高露天青铜释迦牟尼立像\n项目\n详细信息\n基本数据\n通高88米（佛体79米，莲花瓣9米），总高101.5米，总用铜量725吨，佛体由1560块6-8毫米厚的铜壁板构成，焊缝总长度逾35公里，相当于一个半足球场大小的铜壁板面积\n建造工艺\n采用现代高科技与传统工艺相结合的方式，历经3年工期（1994-1997年），经过钢筋混凝土结构浇制、钢支架安装、铜片拼装焊接、整体抛光着色等阶段\n佛教意义\n右手施无畏印（除却众生痛苦），左手施与愿印（赐予众生欢乐），216级登云道暗合佛教108烦恼与108愿望，分为两段，前段108级为\"烦恼尽除\"，后段108级为\"愿望圆满\"\n最佳体验\n登顶抱佛脚，俯瞰太湖全景，感受大佛宏伟气势；在不同角度拍摄大佛，尤其是在夕阳西下时，金色阳光洒在大佛身上，佛光普照，美不胜收",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：灵山大佛",
     "keywords": [
       "灵山大佛",
@@ -829,8 +829,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "0684c1568cdce7870ca9256f151f34d7835a98cd8a6fec043d9bc50a4cdb709e",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "f93f3e1445dcddfbfddc72781d140fda3ce4710b33a34ba8145c2498117e889d",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -841,7 +841,7 @@
     "parentId": "guide_guide_10",
     "title": "灵山梵宫",
     "sectionPath": "灵山梵宫",
-    "content": "项目\n详细信息\n建筑规模\n建筑面积7.2万平方米，造价18亿，外观以华藏塔风格为主，融合了石窟与传统佛教建筑元素，顶部五座莲花圣塔象征\"五方五佛\"\n核心艺术\n- 穹顶天象图：28米高星空穹顶，用100公斤纯金绘制，148尊飞天姿态各异，依据唐代不空法师所译《佛说炽盛光大威德消灾吉祥陀罗尼经》创作- 华藏世界琉璃壁画：160块琉璃构件，2000吨琉璃熔铸，翡翠镶嵌的菩提叶脉络在特定角度会显现般若经文，堪称当代佛教艺术巅峰之作- 东阳木雕群：以贵重金丝楠木为主材，通过精湛东阳木雕手法，展现花卉、云纹、四灵、回型等元素\n特色体验\n欣赏内部艺术装饰，体验佛教文化氛围；观看《吉祥颂》演出（每日10:35、11:30、14:00、16:00，时长20分钟），圣坛内设全球唯一大型旋转舞台，运用全息投影、水雾等技术，演绎佛陀修行成佛的故事\n文化地位\n世界佛教论坛主会场，成为全球佛教文化交流的重要场所，展现了中国佛教文化的现代传承与创新",
+    "content": "灵山梵宫：佛教艺术的卢浮宫\n项目\n详细信息\n建筑规模\n建筑面积7.2万平方米，造价18亿，外观以华藏塔风格为主，融合了石窟与传统佛教建筑元素，顶部五座莲花圣塔象征\"五方五佛\"\n核心艺术\n- 穹顶天象图：28米高星空穹顶，用100公斤纯金绘制，148尊飞天姿态各异，依据唐代不空法师所译《佛说炽盛光大威德消灾吉祥陀罗尼经》创作- 华藏世界琉璃壁画：160块琉璃构件，2000吨琉璃熔铸，翡翠镶嵌的菩提叶脉络在特定角度会显现般若经文，堪称当代佛教艺术巅峰之作- 东阳木雕群：以贵重金丝楠木为主材，通过精湛东阳木雕手法，展现花卉、云纹、四灵、回型等元素\n特色体验\n欣赏内部艺术装饰，体验佛教文化氛围；观看《吉祥颂》演出（每日10:35、11:30、14:00、16:00，时长20分钟），圣坛内设全球唯一大型旋转舞台，运用全息投影、水雾等技术，演绎佛陀修行成佛的故事\n文化地位\n世界佛教论坛主会场，成为全球佛教文化交流的重要场所，展现了中国佛教文化的现代传承与创新",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：灵山梵宫",
     "keywords": [
       "灵山梵宫",
@@ -858,8 +858,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "b5549a0ede8516bb1bf0d0e3a5ed195ef058d0028e4d44d75c5d2d939fe30706",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "43d07d8e9bae5b14b1d4181b6a39459514ae58ceb0717a031acb97dbefaf022b",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -870,7 +870,7 @@
     "parentId": "guide_guide_11",
     "title": "九龙灌浴",
     "sectionPath": "九龙灌浴",
-    "content": "项目\n详细信息\n基本数据\n总高27.5米，青铜重量260吨，中央为7.2米高鎏金太子佛像，立于莲花座上\n表演内容\n每日4-5场表演，莲花瓣缓缓开启，太子佛像在九龙喷泉与《佛诞颂》音乐中旋转升起，九龙吐水为太子沐浴，水幕与阳光交织出七彩佛光，展现\"花开见佛\"的神圣瞬间\n佛教意义\n再现释迦牟尼诞生时\"九龙吐水\"的经典场景，佛陀诞生时一手指天，一手指地，说：\"天上天下，唯我独尊\"\n特色体验\n表演结束后可接取祈福圣水，寓意吉祥安康；在不同角度拍摄表演过程，尤其是在阳光明媚时，彩虹与佛光交织，美不胜收",
+    "content": "九龙灌浴：佛陀诞生的神圣再现\n项目\n详细信息\n基本数据\n总高27.5米，青铜重量260吨，中央为7.2米高鎏金太子佛像，立于莲花座上\n表演内容\n每日4-5场表演，莲花瓣缓缓开启，太子佛像在九龙喷泉与《佛诞颂》音乐中旋转升起，九龙吐水为太子沐浴，水幕与阳光交织出七彩佛光，展现\"花开见佛\"的神圣瞬间\n佛教意义\n再现释迦牟尼诞生时\"九龙吐水\"的经典场景，佛陀诞生时一手指天，一手指地，说：\"天上天下，唯我独尊\"\n特色体验\n表演结束后可接取祈福圣水，寓意吉祥安康；在不同角度拍摄表演过程，尤其是在阳光明媚时，彩虹与佛光交织，美不胜收",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：九龙灌浴",
     "keywords": [
       "九龙灌浴",
@@ -885,8 +885,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "c10dad03e25fc9923aaaffb400f1299a7e77ca92505e91f28c5c9357107032ee",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "685291e67cfaf517bca18f64c109b4edcc27c935c439527bba990b31ce826b4c",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -897,7 +897,7 @@
     "parentId": "guide_guide_12",
     "title": "五印坛城",
     "sectionPath": "五印坛城",
-    "content": "项目\n详细信息\n建筑风格\n占地面积约5000平方米，藏传佛教风格建筑，金顶红墙，经幡飘扬，四周围绕一片宁静清澄的香水海\n内部艺术\n坛城内供奉五方五佛，中央为毗卢遮那佛；四楼供奉五佛之首——中央佛大日如来；壁画采用纯手工绘制，面积达1500平方米，由中央曼茶罗、金刚界曼茶罗、胎藏界曼茶罗三部分组成\n佛教意义\n展现藏传佛教文化艺术精髓，转经廊内设有转经筒，游客可亲手转动经筒，感受\"转经一圈，福慧双增\"的寓意\n最佳体验\n体验藏传佛教文化，欣赏独特建筑风格；在外面的平台上，顺时针右绕一或三圈，体验\"绕坛城\"的自在、净心，同时一览灵山胜境的全貌",
+    "content": "五印坛城：藏传佛教文化的瑰宝\n项目\n详细信息\n建筑风格\n占地面积约5000平方米，藏传佛教风格建筑，金顶红墙，经幡飘扬，四周围绕一片宁静清澄的香水海\n内部艺术\n坛城内供奉五方五佛，中央为毗卢遮那佛；四楼供奉五佛之首——中央佛大日如来；壁画采用纯手工绘制，面积达1500平方米，由中央曼茶罗、金刚界曼茶罗、胎藏界曼茶罗三部分组成\n佛教意义\n展现藏传佛教文化艺术精髓，转经廊内设有转经筒，游客可亲手转动经筒，感受\"转经一圈，福慧双增\"的寓意\n最佳体验\n体验藏传佛教文化，欣赏独特建筑风格；在外面的平台上，顺时针右绕一或三圈，体验\"绕坛城\"的自在、净心，同时一览灵山胜境的全貌",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：五印坛城",
     "keywords": [
       "灵山胜境",
@@ -913,8 +913,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "76dede0b239655acaca565e0351af64026d2d14fe38fb01dd637e910ddf36de9",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "88372bc2780ac749fe4be89301d89b5ed0c3aedf606ef21c4dc394ac619ca62d",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -925,7 +925,7 @@
     "parentId": "guide_guide_13",
     "title": "祥符禅寺",
     "sectionPath": "祥符禅寺",
-    "content": "项目\n详细信息\n历史遗存\n- 千年银杏：树龄逾千年，枝繁叶茂，秋季金黄一片，是祥符禅寺历史的见证- 六角井与八角井：两口神话色彩的古井，水质甘甜，传说为\"八功德水\"，有治病健身之效- 江南第一钟：重达12.8吨，钟声悠扬，响彻太湖之滨\n佛教活动\n撞钟祈福：游客可参与撞钟活动，钟声象征着\"烦恼尽除，福慧增长\"，体验佛教文化的庄严与神圣\n文化地位\n作为小灵山佛教文化的发源地，祥符禅寺是连接历史与现代的重要纽带，展现了佛教文化在中国的千年传承\n其他特色景点\n佛手广场：\"天下第一掌\"为灵山大佛右手复制，高11.7米，宽5.5米，摸掌祈福，寓意\"沾福气、保平安\"，与\"抱佛脚\"并称灵山两大祈福体验\n百子戏弥勒：大型青铜雕塑，弥勒佛笑容可掬，周围百个孩童形态各异，体现佛教\"皆大欢喜\"理念，展现生活百态，充满童趣与欢乐氛围\n曼飞龙塔：傣族佛教建筑风格，园林景观设计理念，与自然环境和谐融合，展现了不同民族佛教文化的特色\n灵山精舍：禅意酒店，含素斋与早课体验，适合深度感受佛教文化，体验\"天人合一\"的传统园林文化思想",
+    "content": "祥符禅寺：千年古刹的历史遗存\n项目\n详细信息\n历史遗存\n- 千年银杏：树龄逾千年，枝繁叶茂，秋季金黄一片，是祥符禅寺历史的见证- 六角井与八角井：两口神话色彩的古井，水质甘甜，传说为\"八功德水\"，有治病健身之效- 江南第一钟：重达12.8吨，钟声悠扬，响彻太湖之滨\n佛教活动\n撞钟祈福：游客可参与撞钟活动，钟声象征着\"烦恼尽除，福慧增长\"，体验佛教文化的庄严与神圣\n文化地位\n作为小灵山佛教文化的发源地，祥符禅寺是连接历史与现代的重要纽带，展现了佛教文化在中国的千年传承\n其他特色景点\n佛手广场：\"天下第一掌\"为灵山大佛右手复制，高11.7米，宽5.5米，摸掌祈福，寓意\"沾福气、保平安\"，与\"抱佛脚\"并称灵山两大祈福体验\n百子戏弥勒：大型青铜雕塑，弥勒佛笑容可掬，周围百个孩童形态各异，体现佛教\"皆大欢喜\"理念，展现生活百态，充满童趣与欢乐氛围\n曼飞龙塔：傣族佛教建筑风格，园林景观设计理念，与自然环境和谐融合，展现了不同民族佛教文化的特色\n灵山精舍：禅意酒店，含素斋与早课体验，适合深度感受佛教文化，体验\"天人合一\"的传统园林文化思想",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：祥符禅寺",
     "keywords": [
       "灵山大佛",
@@ -943,8 +943,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "1014b6d787b604390480442ee0d2c76217ad3e1bd6b2f1c2d333b6dbfac5fa54",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "9045cd944f0318f3da4cc61c031c10d3b5bf249e4877b0605010df1c9353fac0",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -955,7 +955,7 @@
     "parentId": "guide_guide_14",
     "title": "历史文化爱好者路线",
     "sectionPath": "历史文化爱好者路线",
-    "content": "路线规划：南门入园→灵山大照壁（华夏第一壁）→胜境广场→佛手广场（天下第一掌）→祥符禅寺（千年古刹历史讲解）→杏坛广场→佛前广场→灵山大佛（佛教造像艺术解析）→灵山梵宫（佛教艺术殿堂深度游）→五印坛城（藏传佛教文化体验）→三圣殿（佛教历史文化展示）→出口\n讲解重点：\n灵山大照壁：全长39.8米，最高处7米，最厚处1.9米，由深浮雕花岗石拼块贴面而成，中间是一幅以\"灵山胜境\"为主题的大型浮雕，展现了佛教文化的博大精深\n祥符禅寺：重点讲解玄奘法师与\"小灵山\"的渊源，古井与银杏的历史故事，江南第一钟的文化意义，以及祥符禅寺千年兴衰的历史轨迹\n灵山大佛：解析佛像手印的佛教含义，216级台阶的文化寓意（108烦恼与108愿望），青铜铸造工艺的历史与现代科技的结合，以及\"五方五佛\"的理念\n灵山梵宫：详细介绍穹顶天象图的创作依据与艺术价值，《华藏世界》琉璃作品的工艺特点与佛教内涵，东阳木雕的历史渊源与艺术特色，以及灵山梵宫作为世界佛教论坛主会场的文化地位\n五印坛城：对比汉传与藏传佛教建筑艺术差异，讲解藏传佛教文化特色，曼茶罗的佛教意义，以及转经筒的祈福文化\n特色体验：\n在祥符禅寺参与撞钟祈福，聆听12.8吨重的江南第一钟敲响，感受佛教文化的庄严与神圣\n在梵宫欣赏《吉祥颂》演出，体验全息投影、水雾等现代科技与佛教文化的完美融合\n在灵山大佛平台俯瞰太湖全景，拍摄夕阳下的大佛，感受\"佛光普照\"的壮丽景象",
+    "content": "历史文化爱好者路线（6小时深度游）\n路线规划：南门入园→灵山大照壁（华夏第一壁）→胜境广场→佛手广场（天下第一掌）→祥符禅寺（千年古刹历史讲解）→杏坛广场→佛前广场→灵山大佛（佛教造像艺术解析）→灵山梵宫（佛教艺术殿堂深度游）→五印坛城（藏传佛教文化体验）→三圣殿（佛教历史文化展示）→出口\n讲解重点：\n灵山大照壁：全长39.8米，最高处7米，最厚处1.9米，由深浮雕花岗石拼块贴面而成，中间是一幅以\"灵山胜境\"为主题的大型浮雕，展现了佛教文化的博大精深\n祥符禅寺：重点讲解玄奘法师与\"小灵山\"的渊源，古井与银杏的历史故事，江南第一钟的文化意义，以及祥符禅寺千年兴衰的历史轨迹\n灵山大佛：解析佛像手印的佛教含义，216级台阶的文化寓意（108烦恼与108愿望），青铜铸造工艺的历史与现代科技的结合，以及\"五方五佛\"的理念\n灵山梵宫：详细介绍穹顶天象图的创作依据与艺术价值，《华藏世界》琉璃作品的工艺特点与佛教内涵，东阳木雕的历史渊源与艺术特色，以及灵山梵宫作为世界佛教论坛主会场的文化地位\n五印坛城：对比汉传与藏传佛教建筑艺术差异，讲解藏传佛教文化特色，曼茶罗的佛教意义，以及转经筒的祈福文化\n特色体验：\n在祥符禅寺参与撞钟祈福，聆听12.8吨重的江南第一钟敲响，感受佛教文化的庄严与神圣\n在梵宫欣赏《吉祥颂》演出，体验全息投影、水雾等现代科技与佛教文化的完美融合\n在灵山大佛平台俯瞰太湖全景，拍摄夕阳下的大佛，感受\"佛光普照\"的壮丽景象",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：历史文化爱好者路线",
     "keywords": [
       "灵山胜境",
@@ -981,8 +981,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "63cbfd0e9e53f284b2478dfd5bc3dd56dfbfb505f40d1ecb12fd176de3fbd816",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "e54ac4667b20f19f2b817255060a7774f545e3919ad50981cb946f066bccb1b8",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -1020,7 +1020,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "b1b460883bee679924f2c017975e3293049e72f9fedc43816ff353323137d171",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -1031,7 +1031,7 @@
     "parentId": "guide_guide_15",
     "title": "自然风光爱好者路线",
     "sectionPath": "自然风光爱好者路线",
-    "content": "路线规划：南门入园→佛足坛→九龙灌浴（观赏表演）→菩提大道（欣赏太湖风光）→灵山大佛（登顶俯瞰全景）→曼飞龙塔（园林景观）→灵山精舍（禅意园林）→梵宫广场→出口\n讲解重点：\n菩提大道：介绍两侧景观植物的佛教文化意义（如菩提树枝繁叶茂，象征着佛教文化的繁荣昌盛），欣赏太湖与青龙山、白虎山的自然风貌，感受\"前有照、后有靠、左右有抱\"的风水格局\n灵山大佛：重点讲解大佛选址的地理优势，俯瞰太湖、马山半岛的绝佳视角，以及大佛与自然环境的和谐融合，感受人与自然的完美统一\n曼飞龙塔：介绍傣族佛教建筑风格，园林景观设计理念，与自然环境的和谐融合，展现不同民族佛教文化与自然的关系\n灵山精舍：体验禅意园林的宁静之美，讲解\"天人合一\"的传统园林文化思想，感受佛教文化中\"宁静致远\"的精神境界\n特色体验：\n在九龙灌浴接取祈福圣水，寓意吉祥安康，同时欣赏水幕与阳光交织出的七彩佛光\n在灵山大佛平台拍摄太湖日落，金色阳光洒在大佛身上，佛光普照，与太湖波光粼粼的水面交相辉映，美不胜收\n在灵山精舍品尝素斋，感受佛门饮食文化的清淡雅致，体验\"禅食一味\"的生活方式\n在菩提大道漫步，欣赏太湖风光，感受佛教文化与自然环境的完美融合，放松身心，净化心灵",
+    "content": "自然风光爱好者路线（5小时全景游）\n路线规划：南门入园→佛足坛→九龙灌浴（观赏表演）→菩提大道（欣赏太湖风光）→灵山大佛（登顶俯瞰全景）→曼飞龙塔（园林景观）→灵山精舍（禅意园林）→梵宫广场→出口\n讲解重点：\n菩提大道：介绍两侧景观植物的佛教文化意义（如菩提树枝繁叶茂，象征着佛教文化的繁荣昌盛），欣赏太湖与青龙山、白虎山的自然风貌，感受\"前有照、后有靠、左右有抱\"的风水格局\n灵山大佛：重点讲解大佛选址的地理优势，俯瞰太湖、马山半岛的绝佳视角，以及大佛与自然环境的和谐融合，感受人与自然的完美统一\n曼飞龙塔：介绍傣族佛教建筑风格，园林景观设计理念，与自然环境的和谐融合，展现不同民族佛教文化与自然的关系\n灵山精舍：体验禅意园林的宁静之美，讲解\"天人合一\"的传统园林文化思想，感受佛教文化中\"宁静致远\"的精神境界\n特色体验：\n在九龙灌浴接取祈福圣水，寓意吉祥安康，同时欣赏水幕与阳光交织出的七彩佛光\n在灵山大佛平台拍摄太湖日落，金色阳光洒在大佛身上，佛光普照，与太湖波光粼粼的水面交相辉映，美不胜收\n在灵山精舍品尝素斋，感受佛门饮食文化的清淡雅致，体验\"禅食一味\"的生活方式\n在菩提大道漫步，欣赏太湖风光，感受佛教文化与自然环境的完美融合，放松身心，净化心灵",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：自然风光爱好者路线",
     "keywords": [
       "灵山大佛",
@@ -1051,8 +1051,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "8dab768e13856d4f6ef762ee4f91fd81f8dd07a373c2fa4f65208eedae5de8db",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "274e4d8682f2e73f5b7a8cfdc81b2d38b56bb09493842651e93f141919da3399",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -1063,7 +1063,7 @@
     "parentId": "guide_guide_16",
     "title": "亲子家庭路线",
     "sectionPath": "亲子家庭路线",
-    "content": "路线规划：南门入园→九龙灌浴（观赏动态表演）→佛手广场（摸\"天下第一掌\"）→百子戏弥勒（亲子互动）→梵宫（欣赏艺术作品）→五印坛城（体验藏式文化）→出口\n讲解重点：\n九龙灌浴：用生动语言讲述释迦牟尼诞生的故事，让孩子理解佛教文化中的慈悲精神，解释\"九龙吐水\"的传说与\"花开见佛\"的仪式感，激发孩子对传统文化的兴趣\n百子戏弥勒：介绍雕塑中孩童的不同形态，引导孩子感受\"皆大欢喜\"的生活态度，让孩子在轻松愉快的氛围中理解佛教文化的核心价值观\n梵宫：简化艺术术语，重点介绍色彩、造型等直观元素，激发孩子的艺术兴趣，如穹顶天象图中的飞天形象、《华藏世界》琉璃作品的七彩光芒等\n五印坛城：用简单易懂的语言介绍藏传佛教文化，如转经筒的作用、唐卡的艺术特色等，让孩子在互动中感受不同民族文化的魅力\n特色体验：\n参与\"抱佛脚\"亲子活动，让孩子在家长的陪伴下登顶大佛，感受大佛的宏伟气势，培养勇气与探索精神\n在梵宫圣坛观看互动表演《吉祥颂》，通过全息投影、水雾等现代科技，让孩子直观感受佛陀修行成佛的故事，激发对传统文化的兴趣\n在景区内体验特色素面套餐，清淡雅致，适合孩子口味，同时让孩子了解佛门饮食文化的特点\n在百子戏弥勒雕塑前拍照留念，让孩子与形态各异的孩童雕塑互动，感受\"皆大欢喜\"的生活态度",
+    "content": "亲子家庭路线（4小时轻松游）\n路线规划：南门入园→九龙灌浴（观赏动态表演）→佛手广场（摸\"天下第一掌\"）→百子戏弥勒（亲子互动）→梵宫（欣赏艺术作品）→五印坛城（体验藏式文化）→出口\n讲解重点：\n九龙灌浴：用生动语言讲述释迦牟尼诞生的故事，让孩子理解佛教文化中的慈悲精神，解释\"九龙吐水\"的传说与\"花开见佛\"的仪式感，激发孩子对传统文化的兴趣\n百子戏弥勒：介绍雕塑中孩童的不同形态，引导孩子感受\"皆大欢喜\"的生活态度，让孩子在轻松愉快的氛围中理解佛教文化的核心价值观\n梵宫：简化艺术术语，重点介绍色彩、造型等直观元素，激发孩子的艺术兴趣，如穹顶天象图中的飞天形象、《华藏世界》琉璃作品的七彩光芒等\n五印坛城：用简单易懂的语言介绍藏传佛教文化，如转经筒的作用、唐卡的艺术特色等，让孩子在互动中感受不同民族文化的魅力\n特色体验：\n参与\"抱佛脚\"亲子活动，让孩子在家长的陪伴下登顶大佛，感受大佛的宏伟气势，培养勇气与探索精神\n在梵宫圣坛观看互动表演《吉祥颂》，通过全息投影、水雾等现代科技，让孩子直观感受佛陀修行成佛的故事，激发对传统文化的兴趣\n在景区内体验特色素面套餐，清淡雅致，适合孩子口味，同时让孩子了解佛门饮食文化的特点\n在百子戏弥勒雕塑前拍照留念，让孩子与形态各异的孩童雕塑互动，感受\"皆大欢喜\"的生活态度",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：亲子家庭路线",
     "keywords": [
       "九龙灌浴",
@@ -1082,8 +1082,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "f22152ccf07151646279aaa711112dc6ee1306edebf7db957cb42b539172e3e6",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "63f36c4ca8c510020554eab3668e005ce1a1a189d96e27e9e244a7a9d3749996",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -1094,7 +1094,7 @@
     "parentId": "guide_guide_17",
     "title": "实用游览贴士",
     "sectionPath": "实用游览贴士",
-    "content": "门票与优惠政策\n票种\n价格\n适用人群\n成人票\n210元\n18周岁以上成年人\n半价票\n105元\n6-18周岁未成年人、全日制本科及以下学生、60-69周岁老人\n免票\n0元\n6周岁以下或1.4米以下儿童、70周岁以上老人、现役军人、残疾人\n网购联票\n225元\n门票+观光车，无限次乘坐，更划算\n观光车单独购票\n40元/人\n景区内交通，适合体力有限的游客",
+    "content": "实用游览贴士：全方位保障你的灵山之旅\n门票与优惠政策\n票种\n价格\n适用人群\n成人票\n210元\n18周岁以上成年人\n半价票\n105元\n6-18周岁未成年人、全日制本科及以下学生、60-69周岁老人\n免票\n0元\n6周岁以下或1.4米以下儿童、70周岁以上老人、现役军人、残疾人\n网购联票\n225元\n门票+观光车，无限次乘坐，更划算\n观光车单独购票\n40元/人\n景区内交通，适合体力有限的游客",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：实用游览贴士",
     "keywords": [
       "门票"
@@ -1108,8 +1108,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "833e5b1583e3018265c57ab192672c449a56c6f288b47811a2cd8bedc96e74f2",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "75da587708bd025623a30af340f66fcfb444af0588d996e6097decb779b03f2a",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -1120,7 +1120,7 @@
     "parentId": "guide_guide_18",
     "title": "最佳游览时间",
     "sectionPath": "最佳游览时间",
-    "content": "季节选择：春秋季节（3-5月、9-11月）气候宜人，温度适中，适合户外活动；春季有樱花、桃花盛开，秋季有银杏金黄，景色美不胜收\n时间安排：建议上午9点前入园避开人流高峰，下午可观赏太湖日落，感受\"佛光普照\"的壮丽景象\n表演时间：九龙灌浴每日4-5场表演，建议提前到达占据观赏位置；《吉祥颂》演出每日10:35、11:30、14:00、16:00（以景区公告为准），时长20分钟\n餐饮与住宿推荐\n餐饮：\n梵宫素斋自助（50元/位）：清淡雅致，体验佛门饮食文化，菜品丰富，适合不同口味需求\n素面套餐（35元/位）：景区内多个餐厅提供，价格实惠，口味清淡，适合快速用餐\n灵山精舍素斋：禅意酒店内的素斋，环境优雅，菜品精致，适合深度体验佛教文化的游客\n住宿：\n灵山精舍：景区内禅意酒店，含素斋与早课体验，适合深度感受佛教文化，体验\"禅意生活\"\n周边酒店：马山镇有多家酒店、民宿可供选择，价格从几百元到上千元不等，适合不同预算的游客\n其他实用建议\n穿着舒适：景区内需要步行较多，建议穿着舒适的运动鞋；夏季注意防晒，冬季注意保暖\n携带物品：建议携带相机、手机、充电宝、防晒霜、雨伞等物品，以便记录美景和应对天气变化\n导游服务：景区提供导游讲解服务，300元起，适合希望深入了解景区历史文化的游客\n文明游览：景区为佛教文化场所，请注意言行举止，保持安静，尊重宗教信仰，不触摸佛像，不随意拍照（部分区域禁止拍照）",
+    "content": "最佳游览时间\n季节选择：春秋季节（3-5月、9-11月）气候宜人，温度适中，适合户外活动；春季有樱花、桃花盛开，秋季有银杏金黄，景色美不胜收\n时间安排：建议上午9点前入园避开人流高峰，下午可观赏太湖日落，感受\"佛光普照\"的壮丽景象\n表演时间：九龙灌浴每日4-5场表演，建议提前到达占据观赏位置；《吉祥颂》演出每日10:35、11:30、14:00、16:00（以景区公告为准），时长20分钟\n餐饮与住宿推荐\n餐饮：\n梵宫素斋自助（50元/位）：清淡雅致，体验佛门饮食文化，菜品丰富，适合不同口味需求\n素面套餐（35元/位）：景区内多个餐厅提供，价格实惠，口味清淡，适合快速用餐\n灵山精舍素斋：禅意酒店内的素斋，环境优雅，菜品精致，适合深度体验佛教文化的游客\n住宿：\n灵山精舍：景区内禅意酒店，含素斋与早课体验，适合深度感受佛教文化，体验\"禅意生活\"\n周边酒店：马山镇有多家酒店、民宿可供选择，价格从几百元到上千元不等，适合不同预算的游客\n其他实用建议\n穿着舒适：景区内需要步行较多，建议穿着舒适的运动鞋；夏季注意防晒，冬季注意保暖\n携带物品：建议携带相机、手机、充电宝、防晒霜、雨伞等物品，以便记录美景和应对天气变化\n导游服务：景区提供导游讲解服务，300元起，适合希望深入了解景区历史文化的游客\n文明游览：景区为佛教文化场所，请注意言行举止，保持安静，尊重宗教信仰，不触摸佛像，不随意拍照（部分区域禁止拍照）",
     "context": "来源：灵山胜境：历史、文化、景点特色与个性化游览指南.docx；章节：最佳游览时间",
     "keywords": [
       "九龙灌浴",
@@ -1138,8 +1138,8 @@
     "validFrom": null,
     "validTo": null,
     "enabled": true,
-    "contentHash": "d87b94af1e7c232b5b9755539b5d7f38055bc04798bc375f2cbd5ec68cfe9740",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29",
+    "contentHash": "a27fc6c1d10724037b0a25375479d80c7a3655d73ffdf64042a4e9a4d3ddf458",
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9",
     "accessScope": "public",
     "tenantId": "default"
   },
@@ -1206,7 +1206,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "fb2f05f52a21810108b70461db9dae04c16f97f7087fe1fa88fc545d3d726219",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_002",
@@ -1271,7 +1271,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "56109200f5ab99479430d480c5e0245aa23f3a9015973864858dd9fef201e3c6",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_003",
@@ -1336,7 +1336,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "6903550cca7563bcff37d94efef13a15757bc18d76b31869cab92913054879b5",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_004",
@@ -1401,7 +1401,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "54a6fd12702cef94ccd6639f47ae735fa22c5d6683343679eeafb312de0f0e44",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_005",
@@ -1466,7 +1466,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "7a22639042389735e0f8b4c71115648fd3691e3b982246c4f429703f4cc907a1",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_006",
@@ -1531,7 +1531,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "612202e8f8576542365a64a4bbe2224c1ecf2c418f7431227c4ab99d669383ce",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_007",
@@ -1596,7 +1596,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "474479647706dbf0c3e1b55c397aec5744ea140f9d3fe4e5990744f55be83b2e",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_008",
@@ -1661,7 +1661,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "fc2d634e8712f86edfb32acdf78ddfe659f412a6f0d0bf971b0a0d5d3f0a6fb6",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_009",
@@ -1726,7 +1726,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "e594657a65adc64a98d217b55b98f56990a19f787d33a95a8b0fb78f856575ad",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_010",
@@ -1791,7 +1791,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "3a5ddc9d9370d9be75863bbc29a6e29a94fa0bc9ad2fd2d81aea91bf074565a5",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_011",
@@ -1851,7 +1851,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "04dd79f397cfc6570aca698a40b6497cce9d804126ab2afd6c6eddd4f4e7c1a6",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_en_chunk_012",
@@ -1915,7 +1915,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "34450296feb1ba4f1878c2b314e6df1f56e4b4dafcbd8439edefabc6568ff353",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_001",
@@ -1966,7 +1966,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "0ed4cbc28ac5b477f80a14e62d17ef93d3da74219f6ef3c8f7d36dba7c6da86e",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_002",
@@ -2006,7 +2006,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "b7c007c1f79cfa89e849951da7b285256e8c04c728abdeed705115aef3b890f8",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_003",
@@ -2047,7 +2047,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "0212ad77cbd54ff1cc079c4cfb28b5b0380d08ac657bd5f1bd6620caf45187ab",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_004",
@@ -2106,7 +2106,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "38beed30e23e5a6deeed0cbf2d466f7c302beadfa7f96f0c7d50661d981e98df",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_005",
@@ -2144,7 +2144,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "07bbfa9adcd130e53ec8a155916e2c8a64b2d9681f83b5e65e0d7629b80399ce",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_006",
@@ -2181,7 +2181,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "c4c1a588b6fd3e6f2a091c101afc6861e8c8bbdd5070c8b959b610fc06aee76b",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_007",
@@ -2223,7 +2223,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "e7178ff301d18428f898165836b243e1475356be9086ae838e18da4e95749f43",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_008",
@@ -2266,7 +2266,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "16f5b55feb3ea9f2424d7162472f46bba5f38901ce91f6f8b982e8654d59d9a6",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_009",
@@ -2326,7 +2326,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "a69b53937f386db72fd962e82ddd91e97543ebb528ff2bba74b28db7b83cfe7d",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_010",
@@ -2364,7 +2364,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "d4b92e51d804ee22a09ab2e86d6a03332841ef8b27318f7bd7931af19a495350",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_011",
@@ -2398,7 +2398,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "4eb61f86069650510993907e19a65bfe35ae5bc761ea9c9c0a430c247cab44a1",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ja_chunk_012",
@@ -2435,7 +2435,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "df6a4fa20d22ad591e1078a6b2f4ea611863e7346d5c06f192fd78838bafd1da",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_001",
@@ -2500,7 +2500,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "511bd58e6f149bcaa7470b92ca00a8c7ed201ccaf328a37c54f325e0d9d743a8",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_002",
@@ -2565,7 +2565,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "64ef5b7b070f6f12b7db608205e14874c87decbf631f2477f24c8cfad83c39bc",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_003",
@@ -2630,7 +2630,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "6287aaae2c3c228019d2c9e215755158deb5ad950296a15777aa79f2a46afc9e",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_004",
@@ -2695,7 +2695,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "090fca5bcb503cba7376378e58cd37a12a0f01f4af3976d5d4dd8c806afe2142",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_005",
@@ -2755,7 +2755,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "ef0329c14970e2258d726c3d0cb493e85a115a74141e237a626031507749e6f9",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_006",
@@ -2806,7 +2806,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "d0bcad1ec8852f708ae189a7825d3bdd9a3d6358c31749b77f8baf513cacc074",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_007",
@@ -2871,7 +2871,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "d0dfe28d29617e92f60a1f47a59b1eb9b9e4c81b80c36ab80de2ccbc034fc9b7",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_008",
@@ -2935,7 +2935,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "17465a45db2318c6a8edbe5c87f740a65d7ff2e437eca2de07626a6103b2001b",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_009",
@@ -3000,7 +3000,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "8bdfa21814d1bc30bb3dd68b0944c2f7cace3194003ae83b4747fb12bd8ab725",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_010",
@@ -3047,7 +3047,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "1afc01113f0b8a38a6b6cda56c05ff956ecf1395761d95788b1c5dc7c9f2b43c",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_011",
@@ -3094,7 +3094,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "3cf7cd108357063406a2e007ac5543e33cd960077be54c7c14e1657ff07c4a2a",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_ko_chunk_012",
@@ -3140,7 +3140,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "7ab814ee1a6d403a23740f4eca828e956c9141b9f99dbe4516b89eea9c15f22b",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_001",
@@ -3205,7 +3205,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "59b870dcfb0b27bcfd123c9ec2b52afe9ef276b015acbf85dfbd75c0e0409d0c",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_002",
@@ -3270,7 +3270,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "1187d2ede09d715cdf9389bc02cc8ce12493ef4c058b16b67987d8c52298b9e8",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_003",
@@ -3335,7 +3335,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "eef4adf3cdcbb987621a4d04db2f65c11344905196dfcb58d2283876cc7d1919",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_004",
@@ -3400,7 +3400,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "de83f4a927e51a6b1568dac4e0e080ebcc79619f9ca4d8e62f4e219ea983ebb8",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_005",
@@ -3465,7 +3465,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "5ccad4f2befda795f5122cf53c4a9116dc4990cb8b209362305877caea657c2d",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_006",
@@ -3530,7 +3530,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "e4d56ab4512998a893181ab2271080cafeeedc6a1fc6fcd0a8bcf022d5a3a754",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_007",
@@ -3595,7 +3595,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "6d14ee46906034a900d6117e60fe527b51d37c26c6595a3614966693db9215cf",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_008",
@@ -3660,7 +3660,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "e063039cde1402cf47391de18440078d5438a6c353da81696f6fa47109b23201",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_009",
@@ -3725,7 +3725,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "b7cb2e84cee61c4761a63b26d0de0c70101bfa3a0a71bc5827f0f7b3958b8cc9",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_010",
@@ -3778,7 +3778,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "d51c433fb858e778b49fd263b1e9158b74ccec74577316db907f21f0bdbd7c41",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_011",
@@ -3836,7 +3836,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "822f3340438637d820b6f696570063f78c0eed69f67b59467ad1089ec8d8bfad",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_th_chunk_012",
@@ -3896,7 +3896,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "9d54e1b09703487cbec5ffcc64fc72b155e39e39b18f076e8ef3a0cfb9c8535b",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_001",
@@ -3956,7 +3956,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "59870c3b4a199ada37d1dde86fada58dcaed7d37b00430e73c064dcf7ddde767",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_002",
@@ -4008,7 +4008,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "4a482e4c801eee542f03ceed663b7f8bba232d466379de99d3b40488ffc4c699",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_003",
@@ -4054,7 +4054,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "c6eecdcaa56321023358923c831d965206f5f65a4c372ec17ccaa79e61a3d0ea",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_004",
@@ -4115,7 +4115,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "d9a486b40fe07cc23931238f7071fe9b2d9ac6fe39a59e87df4dae0ee4ca376c",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_005",
@@ -4154,7 +4154,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "351d96b4c07864b8ab56d8dbdd377aa89048bd52c0eae861b96b808a80e1c944",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_006",
@@ -4190,7 +4190,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "a459bd10705ebc76145ec89c9304793492f030c01414b68d6309f3000db08bd8",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_007",
@@ -4233,7 +4233,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "d4b8a2b7ca838fb43d7665e6cfb0d3038060f0a1465722e081ec9e6fbd1dce91",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_008",
@@ -4273,7 +4273,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "0ae0970fe2050885610324a4dd1cb4784872387bbd7cda408534b3e9434d313c",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_009",
@@ -4331,7 +4331,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "f782736cdb929ae46503681d73914e85bc1cb678d73c9b290aef8b411853d8c6",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_010",
@@ -4368,7 +4368,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "997d39d61566f9f548abd766264d8abf8ae1bbd9467a2fbe18a30c4ac02baf36",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_011",
@@ -4403,7 +4403,7 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "76e352f0350c9b0ad5b697f744f59d7322de242823bedf91e9aff3c6fb8fe319",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   },
   {
     "id": "doc_lingshan_guide_zh_tw_chunk_012",
@@ -4439,6 +4439,6 @@
     "validTo": null,
     "enabled": true,
     "contentHash": "2890fb7b7821dd2f9471e823b76afc9003af371131d65142b6f410e11f606041",
-    "indexVersion": "structure-v2-mxofvzqp-d2a11d040976e223-bf29"
+    "indexVersion": "structure-v2-mxoisghk-f374db43edf1f673-79f9"
   }
 ]
