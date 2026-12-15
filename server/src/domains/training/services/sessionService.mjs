@@ -266,6 +266,17 @@ export function createSession({ title, mode, purpose, groupLabel, bankRowId, pap
     }
   });
   applyCreate();
+  // T-210：设置 preSynthesize: true 时异步触发台词预合成（fire-and-forget，绝不阻断建场次）。
+  if (settings && typeof settings === "object" && settings.preSynthesize === true) {
+    import("./ttsCacheService.mjs")
+      .then(({ preSynthesizeSession }) => preSynthesizeSession(sessionIdHolder.value))
+      .then((summary) => {
+        console.info(`[session] TTS pre-synthesized for session ${sessionIdHolder.value}: ${summary.synthesized} synthesized, ${summary.cached} cached`);
+      })
+      .catch((error) => {
+        console.error(`[session] TTS pre-synthesize failed for session ${sessionIdHolder.value}: ${error?.message || error}`);
+      });
+  }
   return {
     sessionId: sessionIdHolder.value,
     sheets: ids.length * cards.length,
