@@ -117,6 +117,7 @@ import {
   getMapGuideSpots,
   normalizeMapGuideArea
 } from "./services/mapGuide.mjs";
+import { handleTrainingRoute } from "./domains/training/routes.mjs";
 
 // The API server persists to a SQLite file. Test / eval scripts import the
 // services directly (not this module) and leave SQLITE_PATH unset, so they run
@@ -1170,6 +1171,10 @@ async function route(req, res, url) {
     }
     serveLive2dStatic(res, url.pathname, req.method === "HEAD");
     return;
+  }
+
+  if (url.pathname.startsWith("/api/training/") || url.pathname.startsWith("/api/admin/training/")) {
+    if (await handleTrainingRoute(req, res, url)) return;
   }
 
   serveStatic(req, res, url.pathname);
