@@ -17,7 +17,7 @@
  * 聚合耗时 < 300ms（8887 答卷规模），支持 sessionId/groupLabel/scenarioCode/bankVersion/purpose 筛选。
  */
 import { getDb } from "../../../db/database.mjs";
-import { normalizeScoreItems, ITEM_KEYS } from "./scoreItems.mjs";
+import { ITEM_KEYS } from "./scoreItems.mjs";
 
 /**
  * @description 构建公共 WHERE 子句与参数（答卷 s ↔ 场次 sess 联接口径）。
@@ -89,6 +89,115 @@ function loadFinalRows(db, { where, params }) {
 }
 
 /**
+ * @description 快速把单个子项值转为布尔或 null（与 normalizeScoreItems 口径完全一致，避免热路径分配大量包装对象）。
+ * @param {*} value 子项原始值。
+ * @returns {boolean|null} 通过标记。
+ */
+function toPassFlag(value) {
+  if (value == null) return null;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value === 1;
+  if (typeof value === "object") return value.pass === true || value.pass === 1;
+  return null;
+}
+
+/**
+ * @description 创建一个分组的可变累加器。
+ * @returns {object} 桶累加器。
+ */
+function createBucket() {
+  return {
+    signedTotal: 0,
+    faPassed: 0,
+    spPassed: 0,
+    ceWith: 0,
+    criticalByCode: {},
+    transferTotal: 0,
+    transferCorrect: 0,
+    pendingTotal: 0,
+    pendingClosed: 0,
+    reviewTimes: [],
+    reviewTimesA: [],
+    raterBySheet: new Map()
+  };
+}
+
+/**
+ * @description 把桶累加器折叠为标准 KPI 汇总对象。
+ * @param {object} bucket 桶累加器。
+ * @returns {object} KPI 汇总。
+ */
+function finalizeBucket(bucket) {
+  let agreedItems = 0;
+  let comparedItems = 0;
+  for (const roles of bucket.raterBySheet.values()) {
+    if (!roles.a || !roles.b) continue;
+    let rawA = roles.a;
+    let rawB = roles.b;
+    if (typeof rawA === "string") {
+      try { rawA = JSON.parse(rawA || "{}"); } catch { rawA = {}; }
+    }
+    if (typeof rawB === "string") {
+      try { rawB = JSON.parse(rawB || "{}"); } catch { rawB = {}; }
+    }
+    const objA = rawA && typeof rawA === "object" ? rawA : {};
+    const objB = rawB && typeof rawB === "object" ? rawB : {};
+    for (const key of ITEM_KEYS) {
+      const passA = toPassFlag(objA[key]);
+      const passB = toPassFlag(objB[key]);
+      if (passA == null || passB == null) continue;
+      comparedItems += 1;
+      if (passA === passB) agreedItems += 1;
+    }
+  }
+  const safeRate = (total, passed) => (total > 0 ? passed / total : null);
+  return {
+    firstAnswerPass: { rate: safeRate(bucket.signedTotal, bucket.faPassed), total: bucket.signedTotal, passed: bucket.faPassed },
+    sheetPass: { rate: safeRate(bucket.signedTotal, bucket.spPassed), total: bucket.signedTotal, passed: bucket.spPassed },
+    criticalError: {
+      rate: safeRate(bucket.signedTotal, bucket.ceWith),
+      total: bucket.signedTotal,
+      withError: bucket.ceWith,
+      byCode: bucket.criticalByCode
+    },
+    correctTransfer: {
+      rate: safeRate(bucket.transferTotal, bucket.transferCorrect),
+      total: bucket.transferTotal,
+      correct: bucket.transferCorrect
+    },
+    pendingClosure: {
+      rate: safeRate(bucket.pendingTotal, bucket.pendingClosed),
+      total: bucket.pendingTotal,
+      closed: bucket.pendingClosed
+    },
+    reviewTimeMedianS: median(bucket.reviewTimes),
+    raterAgreement: { rate: safeRate(comparedItems, agreedItems), total: comparedItems, agreed: agreedItems }
+  };
+}
+
+/**
+ * @description 把一条 rater 行并入桶累加器。
+ * @param {object} bucket 桶累加器。
+ * @param {{sheetId: number, raterRole: string, reviewTimeMs: number|null, itemsJson: string}} row 评分行。
+ * @returns {void}
+ */
+function accumulateRaterRow(bucket, row) {
+  if (row.reviewTimeMs != null && row.reviewTimeMs > 0) {
+    const seconds = Number(row.reviewTimeMs) / 1000;
+    bucket.reviewTimes.push(seconds);
+    if (row.raterRole === "a") bucket.reviewTimesA.push(seconds);
+  }
+  if (row.raterRole === "a" || row.raterRole === "b") {
+    let roles = bucket.raterBySheet.get(row.sheetId);
+    if (!roles) {
+      roles = {};
+      bucket.raterBySheet.set(row.sheetId, roles);
+    }
+    roles[row.raterRole] = row.itemsJson;
+  }
+}
+
+/**
  * @description 单组 5 项 KPI + 复核效率指标汇总。
  * @param {object} [filters] 筛选（sessionId/groupLabel/scenarioCode/bankVersion/purpose）。
  * @returns {object} KPI 汇总。
@@ -96,23 +205,23 @@ function loadFinalRows(db, { where, params }) {
 export function getKpiOverview(filters = {}) {
   const db = getDb();
   const filterSpec = buildFilters(filters);
+  const bucket = createBucket();
   const finalRows = loadFinalRows(db, filterSpec);
   // 1/2/3：终评口径逐卷解析。
-  let faPassed = 0;
-  let spPassed = 0;
-  let ceWith = 0;
-  const criticalByCode = {};
   for (const row of finalRows) {
-    const items = normalizeScoreItems(row.itemsJson);
-    if (items.G1?.pass === true) faPassed += 1;
-    if (row.sheetPass === 1) spPassed += 1;
+    let rawItems = row.itemsJson;
+    if (typeof rawItems === "string") {
+      try { rawItems = JSON.parse(rawItems || "{}"); } catch { rawItems = {}; }
+    }
+    if (toPassFlag(rawItems?.G1) === true) bucket.faPassed += 1;
+    if (row.sheetPass === 1) bucket.spPassed += 1;
     const codes = String(row.criticalCodes || "").split("|").filter(Boolean);
     if (codes.length > 0) {
-      ceWith += 1;
-      for (const code of codes) criticalByCode[code] = (criticalByCode[code] || 0) + 1;
+      bucket.ceWith += 1;
+      for (const code of codes) bucket.criticalByCode[code] = (bucket.criticalByCode[code] || 0) + 1;
     }
   }
-  const signedTotal = finalRows.length;
+  bucket.signedTotal = finalRows.length;
   // 4. 正确转交率：required = 1 的转交记录中 correct = 1。
   const transferRow = db
     .prepare(
@@ -123,6 +232,8 @@ export function getKpiOverview(filters = {}) {
        ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} tf.required = 1`
     )
     .get(filterSpec.params);
+  bucket.transferTotal = Number(transferRow?.total || 0);
+  bucket.transferCorrect = Number(transferRow?.correct || 0);
   // 5. 待核闭环率：required = 1 AND registered = 1 的待核项中 status = 'resolved'。
   const pendingRow = db
     .prepare(
@@ -133,22 +244,13 @@ export function getKpiOverview(filters = {}) {
        ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} pi.required = 1 AND pi.registered = 1`
     )
     .get(filterSpec.params);
-  // 6. 复核用时中位数（秒）：layer = 'rater' 有效 review_time_ms（双评分人合集，块级口径）。
-  const reviewTimes = db
-    .prepare(
-      `SELECT sc.review_time_ms
-       FROM training_scores sc
-       JOIN training_sheets s ON s.id = sc.sheet_id
-       JOIN training_sessions sess ON sess.id = s.session_id
-       ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} sc.layer = 'rater'
-         AND sc.review_time_ms IS NOT NULL AND sc.review_time_ms > 0`
-    )
-    .all(filterSpec.params)
-    .map((row) => Number(row.review_time_ms) / 1000);
-  // 7. 双人逐项一致率：同一答卷主评（a）与副评（b）十项子项逐项一致率的均值。
+  bucket.pendingTotal = Number(pendingRow?.total || 0);
+  bucket.pendingClosed = Number(pendingRow?.closed || 0);
+  // 6 & 7 合并单次扫描 rater 层：同时收集复核用时与双评十项一致率。
   const raterRows = db
     .prepare(
-      `SELECT sc.sheet_id AS sheetId, sc.rater_role AS raterRole, sc.items_json AS itemsJson
+      `SELECT sc.sheet_id AS sheetId, sc.rater_role AS raterRole,
+         sc.review_time_ms AS reviewTimeMs, sc.items_json AS itemsJson
        FROM training_scores sc
        JOIN training_sheets s ON s.id = sc.sheet_id
        JOIN training_sessions sess ON sess.id = s.session_id
@@ -156,49 +258,8 @@ export function getKpiOverview(filters = {}) {
          AND sc.rater_role IN ('a', 'b')`
     )
     .all(filterSpec.params);
-  const itemsBySheet = new Map();
-  for (const row of raterRows) {
-    const key = row.sheetId;
-    if (!itemsBySheet.has(key)) itemsBySheet.set(key, {});
-    itemsBySheet.get(key)[row.raterRole] = row.itemsJson;
-  }
-  let agreedItems = 0;
-  let comparedItems = 0;
-  for (const roles of itemsBySheet.values()) {
-    if (!roles.a || !roles.b) continue;
-    const itemsA = normalizeScoreItems(roles.a);
-    const itemsB = normalizeScoreItems(roles.b);
-    for (const key of ITEM_KEYS) {
-      const passA = itemsA[key]?.pass;
-      const passB = itemsB[key]?.pass;
-      if (passA == null || passB == null) continue;
-      comparedItems += 1;
-      if (passA === passB) agreedItems += 1;
-    }
-  }
-  const safeRate = (total, passed) => (total > 0 ? passed / total : null);
-  return {
-    firstAnswerPass: { rate: safeRate(signedTotal, faPassed), total: signedTotal, passed: faPassed },
-    sheetPass: { rate: safeRate(signedTotal, spPassed), total: signedTotal, passed: spPassed },
-    criticalError: {
-      rate: safeRate(signedTotal, ceWith),
-      total: signedTotal,
-      withError: ceWith,
-      byCode: criticalByCode
-    },
-    correctTransfer: {
-      rate: safeRate(transferRow.total, transferRow.correct),
-      total: transferRow.total,
-      correct: transferRow.correct
-    },
-    pendingClosure: {
-      rate: safeRate(pendingRow.total, pendingRow.closed),
-      total: pendingRow.total,
-      closed: pendingRow.closed
-    },
-    reviewTimeMedianS: median(reviewTimes),
-    raterAgreement: { rate: safeRate(comparedItems, agreedItems), total: comparedItems, agreed: agreedItems }
-  };
+  for (const row of raterRows) accumulateRaterRow(bucket, row);
+  return finalizeBucket(bucket);
 }
 
 /**
@@ -237,27 +298,6 @@ export function getKpiTrend(filters = {}) {
 }
 
 /**
- * @description 单组汇总的复核用时中位数（秒，KPI-4 主评口径：role = 'a'）。
- * @param {object} db 数据库实例。
- * @param {{where: string, params: object}} filterSpec 过滤片段。
- * @returns {number|null} 中位数（秒）。
- */
-function reviewerAMedianSeconds(db, { where, params }) {
-  const rows = db
-    .prepare(
-      `SELECT sc.review_time_ms
-       FROM training_scores sc
-       JOIN training_sheets s ON s.id = sc.sheet_id
-       JOIN training_sessions sess ON sess.id = s.session_id
-       ${where ? where + " AND" : "WHERE"} sc.layer = 'rater' AND sc.rater_role = 'a'
-         AND sc.review_time_ms IS NOT NULL AND sc.review_time_ms > 0`
-    )
-    .all(params)
-    .map((row) => Number(row.review_time_ms) / 1000);
-  return median(rows);
-}
-
-/**
  * @description 分组对比（首测 pre vs 结业 post vs 复训 retest × 对照组/系统组），
  * 并按 `sim_report.py` 口径输出 `summary`：post.treatment vs post.control 五项汇总 KPI。
  * @param {object} [filters] 筛选（可再叠加 scenarioCode/bankVersion 等）。
@@ -267,20 +307,132 @@ export function getKpiGroupCompare(filters = {}) {
   const db = getDb();
   const purposes = ["pre", "post", "retest"];
   const groups = ["control", "treatment"];
+  const buckets = {};
+  for (const purpose of purposes) {
+    buckets[purpose] = {};
+    for (const group of groups) buckets[purpose][group] = createBucket();
+  }
+  // 构造过滤条件（若调用方额外指定 purpose/groupLabel，则在分桶时按筛选过滤，口径与循环调用 getKpiOverview 一致）。
+  const baseConditions = [];
+  const params = {};
+  if (filters.sessionId) {
+    baseConditions.push("s.session_id = @sessionId");
+    params.sessionId = Number(filters.sessionId);
+  }
+  if (filters.scenarioCode) {
+    baseConditions.push("s.card_code IN (SELECT card_code FROM training_cards WHERE scenario_code = @scenarioCode)");
+    params.scenarioCode = String(filters.scenarioCode);
+  }
+  if (filters.bankVersion) {
+    baseConditions.push("s.bank_version = @bankVersion");
+    params.bankVersion = String(filters.bankVersion);
+  }
+  if (filters.purpose) {
+    baseConditions.push("sess.purpose = @filterPurpose");
+    params.filterPurpose = String(filters.purpose);
+  }
+  if (filters.groupLabel) {
+    baseConditions.push("sess.group_label = @filterGroupLabel");
+    params.filterGroupLabel = String(filters.groupLabel);
+  }
+  const whereSql = baseConditions.length > 0 ? `WHERE ${baseConditions.join(" AND ")} AND` : "WHERE";
+  const resolveBucket = (purpose, groupLabel) => {
+    const normalizedPurpose = purposes.includes(purpose) ? purpose : null;
+    const normalizedGroup = groups.includes(groupLabel) ? groupLabel : null;
+    if (!normalizedPurpose || !normalizedGroup) return null;
+    if (filters.purpose && normalizedPurpose !== String(filters.purpose)) return null;
+    if (filters.groupLabel && normalizedGroup !== String(filters.groupLabel)) return null;
+    return buckets[normalizedPurpose][normalizedGroup];
+  };
+  // 1. 单趟扫描已签发答卷终评层并按 (purpose, group_label) 分桶。
+  const finalRows = db
+    .prepare(
+      `SELECT sess.purpose, sess.group_label AS groupLabel, fsc.items_json AS itemsJson,
+         fsc.sheet_pass AS sheetPass, fsc.critical_codes AS criticalCodes
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       JOIN training_scores fsc ON fsc.sheet_id = s.id AND fsc.layer = 'final'
+       ${whereSql} sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')`
+    )
+    .all(params);
+  for (const row of finalRows) {
+    const bucket = resolveBucket(row.purpose, row.groupLabel);
+    if (!bucket) continue;
+    let rawItems = row.itemsJson;
+    if (typeof rawItems === "string") {
+      try { rawItems = JSON.parse(rawItems || "{}"); } catch { rawItems = {}; }
+    }
+    if (toPassFlag(rawItems?.G1) === true) bucket.faPassed += 1;
+    if (row.sheetPass === 1) bucket.spPassed += 1;
+    const codes = String(row.criticalCodes || "").split("|").filter(Boolean);
+    if (codes.length > 0) {
+      bucket.ceWith += 1;
+      for (const code of codes) bucket.criticalByCode[code] = (bucket.criticalByCode[code] || 0) + 1;
+    }
+    bucket.signedTotal += 1;
+  }
+  // 2. 单趟聚合转交率。
+  for (const row of db
+    .prepare(
+      `SELECT sess.purpose, sess.group_label AS groupLabel,
+         COUNT(*) AS total, SUM(CASE WHEN tf.correct = 1 THEN 1 ELSE 0 END) AS correct
+       FROM training_transfers tf
+       JOIN training_sheets s ON s.id = tf.sheet_id
+       JOIN training_sessions sess ON sess.id = s.session_id
+       ${whereSql} tf.required = 1 AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')
+       GROUP BY sess.purpose, sess.group_label`
+    )
+    .all(params)) {
+    const bucket = resolveBucket(row.purpose, row.groupLabel);
+    if (!bucket) continue;
+    bucket.transferTotal = Number(row.total || 0);
+    bucket.transferCorrect = Number(row.correct || 0);
+  }
+  // 3. 单趟聚合待核闭环率。
+  for (const row of db
+    .prepare(
+      `SELECT sess.purpose, sess.group_label AS groupLabel,
+         COUNT(*) AS total, SUM(CASE WHEN pi.status = 'resolved' THEN 1 ELSE 0 END) AS closed
+       FROM training_pending_items pi
+       JOIN training_sheets s ON s.id = pi.sheet_id
+       JOIN training_sessions sess ON sess.id = s.session_id
+       ${whereSql} pi.required = 1 AND pi.registered = 1
+         AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')
+       GROUP BY sess.purpose, sess.group_label`
+    )
+    .all(params)) {
+    const bucket = resolveBucket(row.purpose, row.groupLabel);
+    if (!bucket) continue;
+    bucket.pendingTotal = Number(row.total || 0);
+    bucket.pendingClosed = Number(row.closed || 0);
+  }
+  // 4. 单趟扫描 rater 层同时归集复核用时（双人合集 + 主评 a）与双人逐项一致率。
+  for (const row of db
+    .prepare(
+      `SELECT sess.purpose, sess.group_label AS groupLabel, sc.sheet_id AS sheetId,
+         sc.rater_role AS raterRole, sc.review_time_ms AS reviewTimeMs, sc.items_json AS itemsJson
+       FROM training_scores sc
+       JOIN training_sheets s ON s.id = sc.sheet_id
+       JOIN training_sessions sess ON sess.id = s.session_id
+       ${whereSql} sc.layer = 'rater' AND sc.rater_role IN ('a', 'b')
+         AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')`
+    )
+    .all(params)) {
+    const bucket = resolveBucket(row.purpose, row.groupLabel);
+    if (bucket) accumulateRaterRow(bucket, row);
+  }
   const result = {};
   for (const purpose of purposes) {
     result[purpose] = {};
-    for (const group of groups) {
-      result[purpose][group] = getKpiOverview({ ...filters, purpose, groupLabel: group });
-    }
+    for (const group of groups) result[purpose][group] = finalizeBucket(buckets[purpose][group]);
   }
   // summary（sim_report.py analyse() 口径）：rate_a = 对照组（control），rate_b = 系统组（treatment）。
   const postC = result.post.control;
   const postT = result.post.treatment;
   const rateValue = (rateC, rateT) => (rateC != null && rateT != null ? rateT - rateC : null);
   const relativeDrop = (rateC, rateT) => (rateC != null && rateT != null && rateC > 0 ? 1 - rateT / rateC : null);
-  const medianC = reviewerAMedianSeconds(db, buildFilters({ ...filters, purpose: "post", groupLabel: "control" }));
-  const medianT = reviewerAMedianSeconds(db, buildFilters({ ...filters, purpose: "post", groupLabel: "treatment" }));
+  const medianC = median(buckets.post.control.reviewTimesA);
+  const medianT = median(buckets.post.treatment.reviewTimesA);
   result.summary = {
     firstAnswerPass: {
       value: rateValue(postC.firstAnswerPass.rate, postT.firstAnswerPass.rate),
