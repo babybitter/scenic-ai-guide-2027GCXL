@@ -1,0 +1,37 @@
+# Art Design Pro 底座组件验证记录（T-110）
+
+验证时间：2026-12-15
+样例页：`web/src/views/admin/training/_art-smoke.vue`（四段式骨架，经 `import.meta.glob('../../views/**/*.vue')` 进入构建，产物含独立 chunk `_art-smoke-*.js/.css`）
+机检：`pnpm type-check`（0）、`npx eslint src/views/admin/training/_art-smoke.vue`（0）、`pnpm build`（0）。
+参考实现：CitongGuard `b49cf82` 的 `MemberDirectory.vue`（四段式骨架）、`art-design-pro` 上游 `src/views/examples/tables/index.vue`。
+
+## 2.0 节组件逐项结论
+
+| 组件/钩子 | 位置（`web/src/components/core/`） | 验证结论 | 注意事项 |
+| --- | --- | --- | --- |
+| `ArtSearchBar` | `forms/art-search-bar` | 可用 | `items` 写 `{ key, label, type: 'input'\|'select', props }`；`@search`/`@reset` 直接绑定 |
+| `ArtTableHeader` | `tables/art-table-header` | 可用 | `v-model:columns="columnChecks"`；`#left` 插槽放页面标题与主操作 |
+| `ArtTable` | `tables/art-table` | 可用 | 透传 `el-table` 属性；`useSlot` 列配同名 `#插槽名="{ row }"`；服务端分页绑 `:pagination` + `@pagination:size-change`/`@pagination:current-change`；插槽解构出的 `row` 未使用会触发 `vue/no-unused-vars` |
+| `ArtButtonTable` | `forms/art-button-table` | 可用 | 内置 `add/edit/delete/view/more` 图标按钮，emit `click` |
+| `ArtForm` | `forms/art-form` | 可用 | `items: FormItem[]`（`key/label/type/props/span`），`v-model` 绑表单模型 |
+| `ArtExcelExport` | `forms/art-excel-export` | 可用 | 简化契约用 `:headers="{ prop: label }"`；`:columns` 需要 `Record<string, ColumnConfig>` 结构 |
+| `ArtStatsCard` | `cards/art-stats-card` | 可用 | `title/count/icon/iconStyle/description`；`description` 为必填 |
+| `ArtRadarChart` | `charts/art-radar-chart` | 可用 | `indicator: { name, max }[]`、`data: { name, value: number[] }[]`；`height` 为**字符串** |
+| `ArtDualBarCompareChart` | `charts/art-dual-bar-compare-chart` | 可用 | 实际 props 为 **`positiveData`/`negativeData`/`xAxisData`**（`chart.ts` 内 JSDoc 仍写 topData/bottomData，以运行时类型为准，已记录） |
+| `ArtLineChartCard` | `cards/art-line-chart-card` | 可用 | 必填 `value/label/percentage/chartData: number[]`（趋势迷你折线数据） |
+| `ArtRingChart` | `charts/art-ring-chart` | 可用 | `data: { value, name }[]`；`height` 为字符串 |
+| `useTable` | `hooks/core/useTable.ts` | 可用 | 首个业务使用方；hooks **不在 auto-import 范围**，需显式 `import { useTable } from '@/hooks/core/useTable'` |
+| `useTableColumns` | `hooks/core/useTableColumns.ts` | 无需单独使用 | `useTable({ core: { columnsFactory } })` 已内部生成并返回 `columns`/`columnChecks`，列表页直接解构即可（独立使用仅适用于不经 useTable 的静态表） |
+| `ArtPageContent` / `ArtResultPage` / `ArtException` / `ArtTimelineListCard` / `ArtDataListCard` | `layouts/`、`views/`、`cards/` | 已注册可用 | `components.d.ts` 全量列出；本样例页未逐一渲染，T-303/T-306/T-309 使用时按需回归 |
+
+## 关键契约（供 T-214 / T-302~T-309 服务端接口对齐）
+
+1. **分页响应契约**：`useTable` 默认响应适配器接受 `{ records, total, current?, size? }`（`Api.Common.PaginatedResponse`）。实训域服务端列表接口统一返回该结构，字段名不得另起炉灶。
+2. **分页请求契约**：请求参数默认以 `current`（页码）/ `size`（每页条数）为键（`tableConfig.paginationKey`），与 `ArtTable` 的分页事件名对应。
+3. **列定义**：`columnsFactory: () => ColumnOption[]`；`useSlot: true` 的列必须有同名插槽；`fixed: 'right'` 用于操作列。
+4. **自动注册**：Art 组件由 `unplugin-vue-components` 自动注册，页面**不手写组件 import**；hooks 与工具函数仍需显式导入。
+5. **已发现的坑**：
+   - `ArtDualBarCompareChart` 文档与实现不一致（positiveData/negativeData 才是真名）；
+   - 图表类 `height` 是字符串属性；
+   - `searchParams` 若不解构使用，ESLint 会报未使用变量（按需解构）；
+   - 表格插槽解构 `{ row }` 未使用同样报错（操作列无参时直接写 `#operation`）。
