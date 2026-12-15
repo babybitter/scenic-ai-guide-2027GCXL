@@ -139,13 +139,15 @@ async function readCsv(filePath) {
 
 /**
  * @description 解析数据集里的北京时间为 UTC 纪元毫秒。
- * @param {string} value 形如 `2026-07-06 09:07:25` 的时间字符串。
+ * @param {string} value 形如 `2026-07-06 09:07:25` 的时间字符串；纯日期 `2026-07-06` 按当日零点。
  * @returns {number|null} UTC 毫秒时间戳，空值解析失败时为 `null`。
  */
 function parseBeijingMs(value) {
   const text = String(value || "").trim();
   if (!text) return null;
-  const normalized = text.includes("T") ? text : text.replace(" ", "T");
+  const normalized = /^\d{4}-\d{2}-\d{2}$/u.test(text)
+    ? `${text}T00:00:00`
+    : (text.includes("T") ? text : text.replace(" ", "T"));
   const parsed = Date.parse(`${normalized}+08:00`);
   return Number.isNaN(parsed) ? null : parsed;
 }
@@ -232,6 +234,8 @@ export async function importSimDataset({ datasetDir, sqlitePath, limitParticipan
   const { getDb } = await import(new URL("../../../db/database.mjs", import.meta.url).href);
   const { hashPassword } = await import(new URL("../../../db/password.mjs", import.meta.url).href);
   const db = getDb();
+  // 占位密码哈希与库无关，全部模拟账号复用同一次计算结果（T-112 Fix-3）。
+  const simPasswordHash = hashPassword(SIM_IMPORT_PASSWORD);
   const warnings = [];
   const summary = {};
 
@@ -260,6 +264,11 @@ export async function importSimDataset({ datasetDir, sqlitePath, limitParticipan
     `INSERT OR IGNORE INTO training_card_evidence (card_id, material_code, chunk_id, section_title,
       supports_json, snapshot_chunk_hash, is_valid)
      VALUES (@cardId, @materialCode, @chunkId, @sectionTitle, @supportsJson, NULL, 1)`
+  );
+  // training_card_evidence 无 UNIQUE 约束，INSERT OR IGNORE 不去重；
+  // 重复导入前先按 (card_id, material_code, chunk_id) 检查存在性，保证行数幂等（T-112 Fix-3）。
+  const evidenceExists = db.prepare(
+    "SELECT 1 FROM training_card_evidence WHERE card_id = ? AND material_code = ? AND chunk_id = ? LIMIT 1"
   );
   for (const version of versions) {
     insertBank.run({ bankId: SIM_BANK_ID, version, now });
@@ -318,6 +327,7 @@ export async function importSimDataset({ datasetDir, sqlitePath, limitParticipan
       warnings.push(`bank_evidence 引用了未知题卡 ${row.bank_version}:${row.card_id}，已跳过`);
       continue;
     }
+    if (evidenceExists.get(card.id, row.doc, row.chunk_id)) continue;
     insertEvidence.run({
       cardId: card.id,
       materialCode: row.doc,
@@ -343,7 +353,7 @@ export async function importSimDataset({ datasetDir, sqlitePath, limitParticipan
       insertAccount.run({
         id: row.pid,
         username: row.pid,
-        passwordHash: hashPassword(SIM_IMPORT_PASSWORD),
+        passwordHash: simPasswordHash,
         displayName: `模拟学员 ${row.pid}`,
         role: "trainee",
         createdAt: new Date().toISOString()
@@ -806,7 +816,7 @@ export async function importSimDataset({ datasetDir, sqlitePath, limitParticipan
       insertAccount.run({
         id: raterId,
         username: raterId,
-        passwordHash: hashPassword(SIM_IMPORT_PASSWORD),
+        passwordHash: simPasswordHash,
         displayName: `模拟评分人 ${raterId}`,
         role: "instructor",
         createdAt: new Date().toISOString()

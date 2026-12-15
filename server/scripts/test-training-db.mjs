@@ -4,6 +4,7 @@
  * `migrate()` 幂等、外键 RESTRICT/CASCADE 行为、评分唯一索引与既有导览表数据零影响。
  */
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 
 // 测试隔离铁律：先强制内存库，再导入数据库模块（严禁落盘正式 SQLite）。
 process.env.SQLITE_PATH = "";
@@ -151,6 +152,30 @@ check("评分唯一索引：(sheet_id, layer, COALESCE(rater_id,'')) 生效", ()
   db.prepare("DELETE FROM training_sessions WHERE id = ?").run(sessionId);
   db.prepare("DELETE FROM training_banks WHERE row_id = ?").run(bankId);
 });
+
+// —— T-112 Fix-3：模拟数据集重复导入幂等（证据不翻倍、密码哈希循环外复用） ——
+/**
+ * @description 在当前内存库上连跑两轮小规模模拟导入，断言证据行数严格不变。
+ * @returns {Promise<void>}
+ * @throws {*} 断言失败时原样抛出异常。
+ */
+async function checkSimImportIdempotency() {
+  const { importSimDataset } = await import("../src/domains/training/services/simImportService.mjs");
+  const datasetDir = resolve(import.meta.dirname, "../../simulation/out/topic");
+  const countEvidence = () =>
+    db.prepare("SELECT COUNT(*) AS n FROM training_card_evidence").get().n;
+  await importSimDataset({ datasetDir, limitParticipants: 5 });
+  const firstRun = countEvidence();
+  const summary = await importSimDataset({ datasetDir, limitParticipants: 5 });
+  const secondRun = countEvidence();
+  assert.ok(firstRun > 0, "首轮导入应写入题卡证据");
+  assert.equal(firstRun, secondRun, `重复导入后证据行数必须严格不变（首轮 ${firstRun}，二轮 ${secondRun}）`);
+  assert.equal(summary.summary.training_card_evidence_source > 0, true, "导入摘要应包含证据源行数");
+  console.log(`PASS  T-112 Fix-3：模拟数据集重复导入证据行数幂等（${firstRun} → ${secondRun}）`);
+  passed += 1;
+}
+
+await checkSimImportIdempotency();
 
 console.log(`${passed}/${passed} passed`);
 process.exit(0);
