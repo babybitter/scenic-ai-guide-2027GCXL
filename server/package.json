@@ -73,7 +73,8 @@
     "test:training:evaluate": "node scripts/test-training-evaluate.mjs",
     "test:training:score-api": "node scripts/test-training-score-api.mjs",
     "eval:training:scoring": "node scripts/eval-training-scoring.mjs",
-    "test:training:review": "node scripts/test-training-review.mjs"
+    "test:training:review": "node scripts/test-training-review.mjs",
+    "test:training:retrain": "node scripts/test-training-retrain.mjs"
   },
   "engines": {
     "node": ">=20"

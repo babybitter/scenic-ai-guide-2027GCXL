@@ -56,6 +56,7 @@ import {
 import { ingestEvents, getServerTime, getTimeline } from "./services/eventService.mjs";
 import { scoreSheet as autoScoreSheet } from "./services/scoring/scoreService.mjs";
 import { getReviewPack, submitRaterScore, finalizeSheetScore } from "./services/reviewService.mjs";
+import { createRetrainTask, startRetrainTask, getRetrainCompare } from "./services/retrainService.mjs";
 import { trainingEvents } from "./services/trainingEvents.mjs";
 
 // 交卷自动触发机器评分（T-214）：进程内事件总线，失败不阻断交卷流程。
@@ -648,6 +649,40 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
       created(res, submitRaterScore(Number(reviewSubmitMatch[1]), authPayload, body));
     } catch (error) {
       fail(res, error.statusCode || 500, error.code || "RATER_SUBMIT_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+
+  // ---- 复训任务（T-217）----
+  if (url.pathname === "/api/admin/training/retrain" && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.RETRAIN);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      created(res, createRetrainTask({ ...body, actor: authPayload }));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "RETRAIN_CREATE_FAILED", error.message);
+    }
+    return true;
+  }
+  const retrainItemMatch = url.pathname.match(/^\/api\/training\/retrain\/(\d+)\/start$/u);
+  if (retrainItemMatch && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+    if (!authPayload) return true;
+    try {
+      ok(res, startRetrainTask(Number(retrainItemMatch[1]), authPayload));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "RETRAIN_START_FAILED", error.message);
+    }
+    return true;
+  }
+  const retrainCompareMatch = url.pathname.match(/^\/api\/admin\/training\/retrain\/(\d+)\/compare$/u);
+  if (retrainCompareMatch && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.RETRAIN)) return true;
+    try {
+      ok(res, getRetrainCompare(Number(retrainCompareMatch[1])));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "RETRAIN_COMPARE_FAILED", error.message);
     }
     return true;
   }
