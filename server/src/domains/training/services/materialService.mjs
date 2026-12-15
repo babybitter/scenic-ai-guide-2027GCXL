@@ -331,25 +331,52 @@ export function resolveEvidenceChunk({ materialCode, chunkId, sectionTitle } = {
        ORDER BY rowid ASC`
     )
     .all(active.index_version, expectedDocumentId);
-  const normalizePath = (value) => String(value || "").split("/").map((item) => item.trim()).filter(Boolean).join("/");
-  const fullTitle = segments.join("/");
-  const candidates = [
-    // a) section_path 与完整章节路径或首个层级完全一致；
-    ...segments,
-    // b) 退化到整体标题。
-    fullTitle
-  ].filter(Boolean);
-  for (const segment of candidates) {
-    const matched = rows.find((row) => normalizePath(row.section_path) === normalizePath(segment))
-      || rows.find((row) => String(row.title || "").trim() === segment);
-    if (matched) return buildResolvedChunk(matched, "section_title");
+  // 变体展开顺序（确定性）：
+  // a) 原始段与整体标题 → b) 剥离括号后缀（"亲子家庭路线（4小时轻松游）" → "亲子家庭路线"）
+  // → c) 冒号前缀（"祥符禅寺：千年古刹的历史遗存" → "祥符禅寺"，对齐章节标题）。
+  const variants = [];
+  for (const segment of [...segments, segments.join("/")]) {
+    if (variantUnseen(variants, segment)) variants.push(segment);
+    const plain = segment.replace(/（[^）]*）$/u, "").trim();
+    if (plain && plain !== segment && variantUnseen(variants, plain)) variants.push(plain);
+    if (segment.includes("：")) {
+      const head = segment.split("：")[0].trim();
+      if (head && variantUnseen(variants, head)) variants.push(head);
+    }
   }
-  // c) 正文标题行匹配：章节正文回填了标题行（如"灵山大佛：世界最高…"）。
-  const contentMatched = rows.find((row) => {
-    const head = String(row.content || "").slice(0, 120);
-    return segments.some((segment) => head.startsWith(`${segment}：`) || head.startsWith(`${segment}:`));
-  });
-  return contentMatched ? buildResolvedChunk(contentMatched, "section_title") : null;
+  const normalizePath = (value) =>
+    String(value || "").split("/").map((item) => item.trim()).filter(Boolean).join("/");
+  const normalizeText = (value) => String(value || "").replace(/\s+/gu, "");
+  // 层 1/2：section_path 与 title 精确匹配（按变体顺序，取章节首条切片）。
+  for (const variant of variants) {
+    const norm = normalizePath(variant);
+    const byPath = rows.find((row) => normalizePath(row.section_path) === norm)
+      || rows.find((row) => normalizePath(row.title) === norm);
+    if (byPath) return buildResolvedChunk(byPath, "section_title");
+  }
+  // 层 3：正文首行匹配（T-106 起章节正文回填了标题行）。
+  for (const variant of variants) {
+    const norm = normalizeText(variant);
+    const byHead = rows.find((row) => normalizeText(String(row.content || "").slice(0, 120)).startsWith(norm));
+    if (byHead) return buildResolvedChunk(byHead, "section_title");
+  }
+  // 层 4：正文包含匹配（章节降级为章内子节，如"门票与优惠政策"在"实用游览贴士"章内）。
+  for (const variant of variants) {
+    const norm = normalizeText(variant);
+    const byContent = rows.find((row) => normalizeText(row.content).includes(norm));
+    if (byContent) return buildResolvedChunk(byContent, "section_title");
+  }
+  return null;
+}
+
+/**
+ * @description 判断变体是否尚未加入列表（保持匹配顺序确定性）。
+ * @param {string[]} variants 已收集的变体。
+ * @param {string} value 候选变体。
+ * @returns {boolean} 未加入过为 `true`。
+ */
+function variantUnseen(variants, value) {
+  return value && !variants.includes(value);
 }
 
 /**

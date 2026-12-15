@@ -9,6 +9,7 @@ import { fail, ok } from "../../http/response.mjs";
 import { readJson } from "../../http/request.mjs";
 import { TRAINING_PERMISSIONS, requireTrainingPermission } from "./permissions.mjs";
 import { listMaterialSources, registerMaterialSource } from "./services/materialService.mjs";
+import { importBankJson, listBanks, getBankDetail, exportBankJson } from "./services/bankService.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -58,7 +59,54 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     return true;
   }
 
-  // TODO(T-201+): 挂载题库、场次、答卷动作、事件、评分、复核、复训、KPI 等子路由。
+  // ---- 题库管理（T-201）：列表 / JSON 导入 / 详情 / 导出，要求题库维护权限 ----
+  if (url.pathname === "/api/admin/training/banks" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK)) return true;
+    const current = Number(url.searchParams.get("current") || 1);
+    const size = Number(url.searchParams.get("size") || 20);
+    ok(res, listBanks({ current, size, status: url.searchParams.get("status") || "" }));
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/banks/import" && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      const bank = body?.bank && typeof body.bank === "object" ? body.bank : body;
+      const result = importBankJson({ bank, actor: authPayload });
+      ok(res, result);
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "BANK_IMPORT_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+  const bankDetailMatch = url.pathname.match(/^\/api\/admin\/training\/banks\/(\d+)(\/export)?$/u);
+  if (bankDetailMatch) {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK)) return true;
+    const rowId = Number(bankDetailMatch[1]);
+    if (req.method === "GET" && bankDetailMatch[2] === "/export") {
+      const exported = exportBankJson(rowId);
+      if (!exported) {
+        fail(res, 404, "BANK_NOT_FOUND", "Training bank not found.");
+        return true;
+      }
+      ok(res, exported);
+      return true;
+    }
+    if (req.method === "GET") {
+      const detail = getBankDetail(rowId);
+      if (!detail) {
+        fail(res, 404, "BANK_NOT_FOUND", "Training bank not found.");
+        return true;
+      }
+      ok(res, detail);
+      return true;
+    }
+    fail(res, 405, "METHOD_NOT_ALLOWED", "Only GET is allowed for bank detail/export.");
+    return true;
+  }
+
+  // TODO(T-202+): 挂载题库版本流转、题卡 CRUD、场次、答卷动作、事件、评分、复核、复训、KPI 等子路由。
 
   // 命名空间内未匹配的路径统一返回 404，避免落入 serveStatic 返回 SPA 的 index.html。
   fail(res, 404, "TRAINING_ROUTE_NOT_FOUND", "Training resource not found.");

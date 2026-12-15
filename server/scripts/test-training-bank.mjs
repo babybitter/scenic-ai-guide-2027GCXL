@@ -1,0 +1,258 @@
+/**
+ * @fileoverview 题库 JSON 导入/导出克制测试（T-201）。
+ * @description 在内存库 + 随机端口 HTTP 服务上验证：
+ * ① 导入 `simulation/question_bank/lingshan_consult_bank.v1.0.0.json`（只读）得到 24 卡 46 证据，
+ *    来源甲 23 条漂移/缺失证据全部自动回链；
+ * ② 导入后 `validateBankEvidence` 46/46 全部有效；
+ * ③ 导出 → 清空 → 再导入往返无损（cardCode/paper/scenarioCode/expected 深度相等）；
+ * ④ 校验失败返回 422 与逐条错误且不写脏数据；学员访问返回 403；重复导入幂等。
+ *
+ * 运行前必须显式 `SQLITE_PATH=":memory:"`（app.mjs 会把空串回退为正式库路径）。
+ */
+process.env.SQLITE_PATH = ":memory:";
+process.env.ADMIN_PASSWORD = "admin123";
+process.env.JWT_SECRET = "training-bank-test-secret";
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const { startServer, stopServer, server } = await import("../src/app.mjs");
+const { createAdminUser } = await import("../src/services/userAdmin.mjs");
+const { getDb } = await import("../src/db/database.mjs");
+const { validateBankEvidence } = await import("../src/domains/training/services/materialService.mjs");
+
+let passed = 0;
+/**
+ * @description 执行断言并累计通过数。
+ * @param {string} name 测试名称。
+ * @param {() => Promise<void>|void} fn 断言回调。
+ * @returns {Promise<void>}
+ */
+async function check(name, fn) {
+  await fn();
+  passed += 1;
+  console.log(`PASS  ${name}`);
+}
+
+/**
+ * @description 通过登录接口获取令牌。
+ * @param {string} userName 用户名。
+ * @param {string} password 密码。
+ * @param {string} role 登录角色。
+ * @returns {Promise<string>} Bearer 令牌。
+ */
+async function login(userName, password, role) {
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: userName, password, role })
+  });
+  assert.equal(response.status, 200, `登录应成功：${userName} (${role})`);
+  return (await response.json()).data.token;
+}
+
+/**
+ * @description 携带令牌请求 JSON 接口。
+ * @param {string} method HTTP 方法。
+ * @param {string} path 请求路径。
+ * @param {string} token Bearer 令牌。
+ * @param {*} [body] 请求体对象。
+ * @returns {Promise<{status: number, body: *}>} 响应状态与 JSON 主体。
+ */
+async function request(method, path, token, body) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      authorization: token ? `Bearer ${token}` : "",
+      ...(body ? { "content-type": "application/json" } : {})
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let parsed = null;
+  try {
+    parsed = await response.json();
+  } catch {
+    parsed = null;
+  }
+  return { status: response.status, body: parsed };
+}
+
+const sourceBank = JSON.parse(
+  readFileSync(fileURLToPath(new URL("../../simulation/question_bank/lingshan_consult_bank.v1.0.0.json", import.meta.url)), "utf8")
+);
+
+await startServer({ host: "127.0.0.1", port: 0 });
+const baseUrl = `http://127.0.0.1:${server.address().port}`;
+createAdminUser({ username: "ins-t201", password: "Teach@12345", role: "instructor" });
+createAdminUser({ username: "tra-t201", password: "Learn@12345", role: "trainee" });
+
+try {
+  const adminToken = await login("admin", "admin123", "admin");
+  const instructorToken = await login("ins-t201", "Teach@12345", "instructor");
+  const traineeToken = await login("tra-t201", "Learn@12345", "trainee");
+
+  await check("学员导入题库返回 403", async () => {
+    const result = await request("POST", "/api/admin/training/banks/import", traineeToken, { bank: sourceBank });
+    assert.equal(result.status, 403);
+  });
+
+  await check("导入真实题库：24 卡 46 证据，来源甲 23 条全部回链", async () => {
+    const result = await request("POST", "/api/admin/training/banks/import", instructorToken, { bank: sourceBank });
+    assert.equal(result.status, 200, `导入应成功：${JSON.stringify(result.body?.error || {})}`);
+    const data = result.body.data;
+    assert.equal(data.cards, 24, `题卡应 24，实际 ${data.cards}`);
+    assert.equal(data.evidence, 46, `证据应 46，实际 ${data.evidence}`);
+    assert.equal(data.bankId, sourceBank.bank_id);
+    assert.equal(data.version, String(sourceBank.version));
+    assert.ok(data.bankRowId > 0);
+    // 来源甲 23 条证据全部发生回链（缺失 14 + 漂移 9）；来源乙 23 条 chunk_id 直连。
+    assert.equal(data.relinked.length, 23, `回链应 23 条，实际 ${data.relinked.length}`);
+    const drifted = data.relinked.filter((item) => item.from && item.from !== item.to);
+    assert.ok(drifted.length >= 8, `漂移回链（chunk_id 命中但章节不符）应 ≥8 条，实际 ${drifted.length}`);
+    assert.ok(data.warnings.some((line) => line.includes("漂移")), "应输出漂移回链警告");
+  });
+
+  await check("导入后 validateBankEvidence 46/46 全部有效", async () => {
+    const db = getDb();
+    const bank = db
+      .prepare("SELECT row_id FROM training_banks WHERE bank_id = ? AND version = ?")
+      .get(sourceBank.bank_id, String(sourceBank.version));
+    const result = validateBankEvidence(bank.row_id);
+    assert.equal(result.checked, 46);
+    assert.equal(result.valid, 46, `证据应全部有效，失效明细 ${JSON.stringify(result.invalid.slice(0, 3))}`);
+    assert.deepEqual(result.invalid, []);
+  });
+
+  await check("题库列表与详情接口返回分页记录与 24 张题卡", async () => {
+    const list = await request("GET", "/api/admin/training/banks?current=1&size=10", adminToken);
+    assert.equal(list.status, 200);
+    assert.ok(list.body.data.total >= 1);
+    const record = list.body.data.records.find((item) => item.bankId === sourceBank.bank_id);
+    assert.ok(record, "列表应包含导入题库");
+    assert.equal(record.status, "validated");
+    assert.equal(record.cardCount, 24);
+    assert.equal(record.validEvidenceCount, 46);
+    const detail = await request("GET", `/api/admin/training/banks/${record.rowId}`, adminToken);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.cards.length, 24);
+    const missing = await request("GET", "/api/admin/training/banks/999999", adminToken);
+    assert.equal(missing.status, 404);
+  });
+
+  await check("导出 → 清空 → 再导入往返无损（cardCode/paper/scenarioCode/expected 深度相等）", async () => {
+    const db = getDb();
+    const bankRow = db
+      .prepare("SELECT row_id FROM training_banks WHERE bank_id = ? AND version = ?")
+      .get(sourceBank.bank_id, String(sourceBank.version));
+    const exported = await request("GET", `/api/admin/training/banks/${bankRow.row_id}/export`, adminToken);
+    assert.equal(exported.status, 200);
+    const exportedBank = exported.body.data;
+    assert.equal(exportedBank.cards.length, 24);
+    assert.equal(exportedBank.cards.reduce((n, c) => n + (c.evidence?.length || 0), 0), 46);
+    // 导出结构与源 JSON 键一致（含 text 元数据还原）。
+    for (const key of ["bank_id", "version", "papers", "materials", "scenario_types", "dimensions", "rubric_items", "critical_error_types", "defaults", "cards"]) {
+      assert.ok(key in exportedBank, `导出应包含顶层键 ${key}`);
+    }
+    // 逐卡深度比较（4 个清单要求字段 + text 还原）；证据因回链存储真实 chunk_id，
+    // 断言 section/supports 无损，chunk_id 与回链结果一致。
+    const sourceById = new Map(sourceBank.cards.map((card) => [card.id, card]));
+    for (const card of exportedBank.cards) {
+      const source = sourceById.get(card.id);
+      assert.ok(source, `导出题卡 ${card.id} 应存在于源题库`);
+      assert.equal(card.paper, source.paper);
+      assert.equal(card.type, source.type);
+      assert.deepEqual(card.expected, source.expected, `题卡 ${card.id} expected 应深度相等`);
+      assert.deepEqual(card.text, source.text, `题卡 ${card.id} text 应无损还原`);
+      assert.deepEqual(card.visitor, source.visitor, `题卡 ${card.id} visitor 应无损还原`);
+      assert.equal(card.evidence.length, (source.evidence || []).length, `题卡 ${card.id} 证据数应一致`);
+      card.evidence.forEach((item, index) => {
+        const sourceItem = (source.evidence || [])[index];
+        assert.equal(item.doc, sourceItem.doc);
+        assert.equal(item.section, sourceItem.section ?? undefined, `题卡 ${card.id} 证据章节应无损还原`);
+        assert.deepEqual(item.supports, sourceItem.supports);
+      });
+    }
+    // 清空后用导出 JSON 再导入，再比较（回链后的 chunk_id 已是真实编号，二次导入应零漂移）。
+    const delCards = db.prepare("DELETE FROM training_cards WHERE bank_row_id = ?");
+    delCards.run(bankRow.row_id);
+    db.prepare("DELETE FROM training_banks WHERE row_id = ?").run(bankRow.row_id);
+    const reimport = await request("POST", "/api/admin/training/banks/import", adminToken, { bank: exportedBank });
+    assert.equal(reimport.status, 200, `再导入应成功：${JSON.stringify(reimport.body?.error || {})}`);
+    assert.equal(reimport.body.data.cards, 24);
+    assert.equal(reimport.body.data.evidence, 46);
+    assert.equal(reimport.body.data.relinked.length, 0, "回链后的真实 chunk_id 二次导入不应再触发漂移回链");
+    const again = validateBankEvidence(reimport.body.data.bankRowId);
+    assert.equal(again.valid, 46, "回链导出 JSON 再导入后证据应仍 46/46 有效");
+    const export2 = await request("GET", `/api/admin/training/banks/${reimport.body.data.bankRowId}/export`, adminToken);
+    assert.equal(export2.status, 200);
+    const exported2ById = new Map(export2.body.data.cards.map((card) => [card.id, card]));
+    for (const card of exportedBank.cards) {
+      assert.deepEqual(
+        exported2ById.get(card.id).evidence,
+        card.evidence,
+        `题卡 ${card.id} 证据（含回链后 chunk_id）二次往返应完全一致`
+      );
+    }
+  });
+
+  await check("校验失败返回 422 逐条错误且不写脏数据", async () => {
+    const db = getDb();
+    const before = db.prepare("SELECT COUNT(*) AS n FROM training_banks").get().n;
+    const broken = {
+      ...sourceBank,
+      version: "not-semver",
+      cards: sourceBank.cards.map((card, index) => (index === 0 ? { ...card, title: "" } : card))
+    };
+    const result = await request("POST", "/api/admin/training/banks/import", adminToken, { bank: broken });
+    assert.equal(result.status, 422, `非法版本号应 422，实际 ${result.status}`);
+    const errors = result.body.error.details || [];
+    assert.ok(errors.some((line) => line.includes("semver")), "错误列表应含 semver 项");
+    assert.ok(errors.some((line) => line.includes("title")), "错误列表应含 title 项");
+    const after = db.prepare("SELECT COUNT(*) AS n FROM training_banks").get().n;
+    assert.equal(before, after, "校验失败不得写入任何题库行");
+    // 证据不可解析也要 422。
+    const unresolvable = {
+      ...sourceBank,
+      bank_id: "lingshan_consult_bank",
+      version: "9.9.9",
+      cards: sourceBank.cards.map((card, index) => (index === 0
+        ? {
+            ...card,
+            evidence: [{ doc: "B", chunk_id: "chunk_spot_NOT_EXISTS", section: "不存在的章节", supports: [] }]
+          }
+        : card))
+    };
+    const result2 = await request("POST", "/api/admin/training/banks/import", adminToken, { bank: unresolvable });
+    assert.equal(result2.status, 422, "证据无法解析应 422");
+    assert.ok((result2.body.error.details || []).some((line) => line.includes("无法解析")), "错误列表应说明解析失败");
+    const count999 = db
+      .prepare("SELECT COUNT(*) AS n FROM training_banks WHERE bank_id = ? AND version = '9.9.9'")
+      .get(sourceBank.bank_id);
+    assert.equal(count999.n, 0, "解析失败不得写入题库行");
+  });
+
+  await check("重复导入幂等：题卡与证据行数不变", async () => {
+    const db = getDb();
+    const bankRow = db
+      .prepare("SELECT row_id FROM training_banks WHERE bank_id = ? AND version = ?")
+      .get(sourceBank.bank_id, String(sourceBank.version));
+    const before = {
+      cards: db.prepare("SELECT COUNT(*) AS n FROM training_cards WHERE bank_row_id = ?").get(bankRow.row_id).n,
+      evidence: db.prepare(
+        "SELECT COUNT(*) AS n FROM training_card_evidence e JOIN training_cards c ON c.id = e.card_id WHERE c.bank_row_id = ?"
+      ).get(bankRow.row_id).n
+    };
+    const again = await request("POST", "/api/admin/training/banks/import", adminToken, { bank: sourceBank });
+    assert.equal(again.status, 200);
+    assert.equal(again.body.data.cards, before.cards, "重复导入题卡数不得变化");
+    assert.equal(again.body.data.evidence, before.evidence, "重复导入证据数不得翻倍");
+    const audits = db.prepare("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE action = 'training.bank.import'").get().n;
+    assert.ok(audits >= 1, "导入应写入 training.bank.import 审计日志");
+  });
+
+  console.log(`${passed}/${passed} passed`);
+} finally {
+  await stopServer();
+}
+process.exit(0);
