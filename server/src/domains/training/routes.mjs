@@ -55,6 +55,7 @@ import {
 } from "./services/sheetActionService.mjs";
 import { ingestEvents, getServerTime, getTimeline } from "./services/eventService.mjs";
 import { scoreSheet as autoScoreSheet } from "./services/scoring/scoreService.mjs";
+import { getReviewPack, submitRaterScore, finalizeSheetScore } from "./services/reviewService.mjs";
 import { trainingEvents } from "./services/trainingEvents.mjs";
 
 // 交卷自动触发机器评分（T-214）：进程内事件总线，失败不阻断交卷流程。
@@ -548,6 +549,12 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
         "/control": () => controlSheet(sheetId, authPayload, body)
       };
       let handler = actionHandlers[subPath];
+      if (!handler && subPath === "/reviews" && req.method === "POST") {
+        handler = () => submitRaterScore(sheetId, authPayload, body);
+      }
+      if (!handler && subPath === "/finalize" && req.method === "POST") {
+        handler = () => finalizeSheetScore(sheetId, authPayload, body);
+      }
       if (!handler && subPath === "/events" && req.method === "POST") {
         // 行为事件批量上报：body 可为 { events: [...] } 或直接是事件数组。
         const rawEvents = Array.isArray(body?.events) ? body.events : body;
@@ -603,6 +610,44 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
       ok(res, updateScoringProfile(profileItemMatch[1], { ...body, actor: authPayload }));
     } catch (error) {
       fail(res, error.statusCode || 500, error.code || "PROFILE_UPDATE_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+
+  // ---- 复核与签发（T-216）----
+  const sheetReviewMatch = url.pathname.match(/^\/api\/admin\/training\/sheets\/(\d+)(\/review-pack|\/finalize)$/u);
+  if (sheetReviewMatch && req.method === "GET" && sheetReviewMatch[2] === "/review-pack") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION);
+    if (!authPayload) return true;
+    try {
+      ok(res, getReviewPack(Number(sheetReviewMatch[1]), authPayload, {
+        includeAllRaters: url.searchParams.get("includeAllRaters") === "true"
+      }));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "REVIEW_PACK_FAILED", error.message);
+    }
+    return true;
+  }
+  if (sheetReviewMatch && req.method === "POST" && sheetReviewMatch[2] === "/finalize") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      created(res, finalizeSheetScore(Number(sheetReviewMatch[1]), authPayload, body));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "FINALIZE_FAILED", error.message);
+    }
+    return true;
+  }
+  const reviewSubmitMatch = url.pathname.match(/^\/api\/training\/sheets\/(\d+)\/reviews$/u);
+  if (reviewSubmitMatch && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      created(res, submitRaterScore(Number(reviewSubmitMatch[1]), authPayload, body));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "RATER_SUBMIT_FAILED", error.message, error.details || null);
     }
     return true;
   }
