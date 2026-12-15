@@ -495,10 +495,10 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     }
     // 评分端点（T-214）：学员不可主动评分；查分走权限与泄分防护。
     if (subPath === "/score" && req.method === "POST") {
-      const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION);
+      const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE);
       if (!authPayload) return true;
       try {
-        const body = await readJson(req).catch(() => ({}));
+        const body = await readJson(req);
         created(res, await scoreSheet(sheetId, { recompute: body?.recompute === true }));
       } catch (error) {
         fail(res, error.statusCode || 500, error.code || "SCORE_FAILED", error.message);
@@ -568,7 +568,7 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
         ok(res, getTimeline(sheetId, authPayload, { afterSeq: url.searchParams.get("afterSeq") }));
         return true;
       }
-      const body = await readJson(req).catch(() => ({}));
+      const body = await readJson(req);
       const actionHandlers = {
         "/open": () => openSheet(sheetId, authPayload, body),
         "/question-end": () => markQuestionEnd(sheetId, authPayload),
@@ -603,20 +603,20 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     return true;
   }
 
-  // ---- 评分规则清单与评分方案（T-213）----
+  // ---- 评分规则清单与评分方案（T-213 / T-213 Fix-7：统一走 SCORE 权限）----
   if (url.pathname === "/api/admin/training/rules" && req.method === "GET") {
-    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE)) return true;
     ok(res, { rules: listRules() });
     return true;
   }
   if (url.pathname === "/api/admin/training/scoring-profiles" && req.method === "GET") {
-    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE)) return true;
     const profileId = url.searchParams.get("profileId") || "";
     ok(res, { profiles: profileId ? listScoringProfiles({ profileId }) : listScoringProfiles({ latestOnly: true }) });
     return true;
   }
   if (url.pathname === "/api/admin/training/scoring-profiles" && req.method === "POST") {
-    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT);
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE);
     if (!authPayload) return true;
     try {
       const body = await readJson(req);
@@ -628,13 +628,13 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
   }
   const profileItemMatch = url.pathname.match(/^\/api\/admin\/training\/scoring-profiles\/([A-Za-z0-9_-]+)$/u);
   if (profileItemMatch && req.method === "GET") {
-    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE)) return true;
     const version = Number(url.searchParams.get("version")) || undefined;
     ok(res, getScoringProfile(profileItemMatch[1], version));
     return true;
   }
   if (profileItemMatch && req.method === "PUT") {
-    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT);
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE);
     if (!authPayload) return true;
     try {
       const body = await readJson(req);
@@ -777,7 +777,7 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
 
   // ---- 评分试算预览（T-214）：纯内存不落库 ----
   if (url.pathname === "/api/training/score/preview" && req.method === "POST") {
-    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT);
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE);
     if (!authPayload) return true;
     try {
       const body = await readJson(req);
@@ -819,8 +819,6 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     });
     return true;
   }
-
-  // TODO(T-209+): 挂载录音、台词预合成、评分、复核、复训、KPI 等子路由。
 
   // 命名空间内未匹配的路径统一返回 404，避免落入 serveStatic 返回 SPA 的 index.html。
   fail(res, 404, "TRAINING_ROUTE_NOT_FOUND", "Training resource not found.");

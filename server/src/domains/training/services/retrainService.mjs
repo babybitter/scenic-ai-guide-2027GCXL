@@ -151,7 +151,21 @@ export function recommendRetrainCards(sourceSheetIds) {
  */
 export function createRetrainTask(input = {}) {
   const db = getDb();
-  const recommendation = recommendRetrainCards(input.sourceSheetIds || []);
+  const sourceSheetIds = Array.isArray(input.sourceSheetIds)
+    ? input.sourceSheetIds.map(Number).filter(Number.isFinite)
+    : (input.sourceSheetId != null && Number.isFinite(Number(input.sourceSheetId)) ? [Number(input.sourceSheetId)] : []);
+  let sourceSessionId = Number(input.sourceSessionId || 0);
+  let traineeId = String(input.traineeId || "").trim();
+  if (sourceSheetIds.length > 0 && (!sourceSessionId || !traineeId)) {
+    const firstSheet = db
+      .prepare("SELECT session_id, trainee_id FROM training_sheets WHERE id = ?")
+      .get(sourceSheetIds[0]);
+    if (firstSheet) {
+      if (!sourceSessionId) sourceSessionId = firstSheet.session_id;
+      if (!traineeId) traineeId = String(firstSheet.trainee_id || "");
+    }
+  }
+  const recommendation = recommendRetrainCards(sourceSheetIds);
   const now = Date.now();
   const taskIdHolder = { value: null };
   const apply = db.transaction(() => {
@@ -160,9 +174,9 @@ export function createRetrainTask(input = {}) {
         error_codes, scenario_codes, assigned_card_ids, focus, status, created_by, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
     ).run(
-      String(input.traineeId || ""),
-      Number(input.sourceSessionId || 0),
-      JSON.stringify(input.sourceSheetIds || []),
+      traineeId,
+      sourceSessionId,
+      JSON.stringify(sourceSheetIds),
       JSON.stringify(recommendation.errorCodes),
       JSON.stringify(recommendation.scenarioCodes),
       JSON.stringify(recommendation.recommendedCardIds),

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 
 // 测试隔离铁律：先强制内存库，再导入数据库模块（严禁落盘正式 SQLite）。
-process.env.SQLITE_PATH = "";
+process.env.SQLITE_PATH = ":memory:";
 
 const { getDb, migrate } = await import("../src/db/database.mjs");
 
