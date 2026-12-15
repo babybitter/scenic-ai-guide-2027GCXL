@@ -60,7 +60,8 @@
     "test:training:auth": "node scripts/test-training-auth.mjs",
     "test:training:materials": "node scripts/test-training-materials.mjs",
     "test:training:contracts": "node scripts/test-training-contracts.mjs",
-    "test:training:bank": "node scripts/test-training-bank.mjs"
+    "test:training:bank": "node scripts/test-training-bank.mjs",
+    "test:training:card": "node scripts/test-training-card.mjs"
   },
   "engines": {
     "node": ">=20"

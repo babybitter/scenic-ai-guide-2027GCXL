@@ -5,7 +5,7 @@
  * 各业务子模块（题库、场次、评分、复核、复训）按任务清单逐步挂载到本文件。
  */
 
-import { fail, ok } from "../../http/response.mjs";
+import { fail, ok, created } from "../../http/response.mjs";
 import { readJson } from "../../http/request.mjs";
 import { TRAINING_PERMISSIONS, requireTrainingPermission } from "./permissions.mjs";
 import { listMaterialSources, registerMaterialSource } from "./services/materialService.mjs";
@@ -20,6 +20,14 @@ import {
   cloneBankToNewVersion,
   diffBankVersions
 } from "./services/bankService.mjs";
+import {
+  listCards,
+  getCard,
+  createCard,
+  updateCard,
+  setCardStatus,
+  compareObjectFacts
+} from "./services/cardService.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -152,7 +160,78 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     return true;
   }
 
-  // TODO(T-202+): 挂载题库版本流转、题卡 CRUD、场次、答卷动作、事件、评分、复核、复训、KPI 等子路由。
+  // ---- 题卡 CRUD 与事实并排比较（T-203），要求题库维护权限 ----
+  if (url.pathname === "/api/admin/training/cards" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK)) return true;
+    ok(res, listCards({
+      bankRowId: url.searchParams.get("bankRowId") || "",
+      paper: url.searchParams.get("paper") || "",
+      scenarioCode: url.searchParams.get("scenarioCode") || "",
+      status: url.searchParams.get("status") || "",
+      keyword: url.searchParams.get("keyword") || "",
+      current: Number(url.searchParams.get("current") || 1),
+      size: Number(url.searchParams.get("size") || 20)
+    }));
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/cards" && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      created(res, createCard({ bankRowId: body?.bankRowId, card: body?.card, actor: authPayload }));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "CARD_CREATE_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/facts/compare" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK)) return true;
+    try {
+      const result = await compareObjectFacts({
+        object: url.searchParams.get("object"),
+        materials: url.searchParams.get("materials") || "A,B",
+        limit: Number(url.searchParams.get("limit") || 8)
+      });
+      ok(res, result);
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "FACTS_COMPARE_FAILED", error.message);
+    }
+    return true;
+  }
+  const cardItemMatch = url.pathname.match(/^\/api\/admin\/training\/cards\/(\d+)(\/status)?$/u);
+  if (cardItemMatch) {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK);
+    if (!authPayload) return true;
+    const cardId = Number(cardItemMatch[1]);
+    try {
+      if (req.method === "GET" && !cardItemMatch[2]) {
+        const detail = getCard(cardId);
+        if (!detail) {
+          fail(res, 404, "CARD_NOT_FOUND", "Training card not found.");
+          return true;
+        }
+        ok(res, detail);
+        return true;
+      }
+      if (req.method === "PUT" && !cardItemMatch[2]) {
+        const body = await readJson(req);
+        ok(res, updateCard(cardId, body?.card || body, authPayload));
+        return true;
+      }
+      if (req.method === "PATCH" && cardItemMatch[2] === "/status") {
+        const body = await readJson(req);
+        ok(res, setCardStatus(cardId, body?.status, authPayload));
+        return true;
+      }
+      fail(res, 405, "METHOD_NOT_ALLOWED", "Only GET/PUT/PATCH are allowed for card items.");
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "CARD_UPDATE_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+
+  // TODO(T-204+): 挂载题库版本流转、题卡 CRUD、场次、答卷动作、事件、评分、复核、复训、KPI 等子路由。
 
   // 命名空间内未匹配的路径统一返回 404，避免落入 serveStatic 返回 SPA 的 index.html。
   fail(res, 404, "TRAINING_ROUTE_NOT_FOUND", "Training resource not found.");
