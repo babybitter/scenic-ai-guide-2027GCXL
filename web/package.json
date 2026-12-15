@@ -11,6 +11,7 @@
     "build": "vue-tsc --noEmit && vite build && node scripts/archive-sourcemaps.mjs && node scripts/audit-static-assets.mjs --dist --prune-dist",
     "type-check": "vue-tsc --noEmit",
     "test": "tsx --test tests/map-guide/*.test.ts",
+    "test:training": "tsx --test tests/training/*.test.ts",
     "icons:auth:check": "tsx scripts/generate-auth-icons.ts --check",
     "bundle:report": "tsx scripts/report-main-bundle.ts",
     "assets:audit": "node scripts/audit-static-assets.mjs",
