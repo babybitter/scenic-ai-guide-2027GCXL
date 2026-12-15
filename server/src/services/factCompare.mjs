@@ -10,6 +10,10 @@
  * 事实结构：`{ entity, attribute, refinement, value, unit, normalizedValue, citation, source, clause }`。
  * 冲突判定：同一 `entity:attribute:refinement` 作用域内出现 ≥2 个不同取值，
  * 且取值来自 ≥2 个不同引用；同值同口径不构成冲突。
+ *
+ * 门控约定：`detectFactConflicts()` 默认仅扫描原 4 类导览冲突（open_time / performance_time /
+ * ticket / opening_status），`options.includeExtended === true` 时才扫描扩充 6 类，
+ * 确保导览问答零误报；题库编辑页 `compareMaterialFacts()` 恒扫描全部 10 类。
  */
 
 /**
@@ -161,31 +165,79 @@ function selectConflictResults(results, spotMatches) {
 }
 
 /**
+ * @description 归一化钟点字符串（"07:30" → "7:30"），避免小时前导零写法差异误报。
+ * @param {string} time 原始钟点（HH:MM）。
+ * @returns {string} 归一化后的钟点。
+ */
+function normalizeClockTime(time) {
+  const match = String(time || "").match(/^(\d{1,2}):(\d{2})$/u);
+  if (!match) return String(time || "");
+  return `${Number(match[1])}:${match[2]}`;
+}
+
+/**
  * @description 提取开放/闭馆语句中的营业时刻（自 retrieval.mjs 迁移）。
  * @param {object} result 检索结果。
  * @param {{inferScenicArea?: (query: string) => string|null}} helpers 抽取辅助。
- * @returns {Array<{scope: string, value: string, citation: string}>} 带实体与季节作用域的时刻事实。
+ * @returns {Array<object>} 带实体与季节作用域的时刻事实（完整结构，含 scope 兼容字段）。
  */
 function extractOpeningTimeFacts(result, helpers = {}) {
   const facts = [];
+  const citation = result.citation?.citationId || result.id;
+  const source = result.citation?.documentName || result.documentName || result.source || "";
   const clauses = String(result.content || "").split(/[。；;，,\n]+/u).map((item) => item.trim()).filter(Boolean);
   for (const rawClause of clauses) {
     const clause = rawClause.replace(/开园仪式|開園儀式/gu, "");
     if (!OPEN_TIME_TERMS.test(clause) || !OPENING_HOURS_FACT.test(clause)) continue;
     const condition = /(冬季|winter|겨울|冬期|ฤดูหนาว)/iu.test(clause) ? "winter" : "general";
-    const scope = `${resolveFactEntity(result, clause, helpers.inferScenicArea)}:${condition}`;
-    const citation = result.citation?.citationId || result.id;
+    const entity = resolveFactEntity(result, clause, helpers.inferScenicArea);
+    const scope = `${entity}:${condition}`;
     const ranges = [...clause.matchAll(/\b(\d{1,2}:\d{2})\s*(?:[-–—~～至到]|to)\s*(\d{1,2}:\d{2})\b/giu)];
     if (ranges.length > 0) {
-      for (const match of ranges) facts.push({ scope, value: `${match[1]}-${match[2]}`, citation });
+      for (const match of ranges) {
+        facts.push({
+          scope,
+          entity,
+          attribute: "open_time",
+          refinement: condition,
+          value: `${match[1]}-${match[2]}`,
+          unit: "",
+          normalizedValue: `${normalizeClockTime(match[1])}-${normalizeClockTime(match[2])}`,
+          citation,
+          source,
+          clause
+        });
+      }
       continue;
     }
     if (/(全天开放|全天開放|open\s+all\s+day)/iu.test(clause)) {
-      facts.push({ scope, value: "全天开放", citation });
+      facts.push({
+        scope,
+        entity,
+        attribute: "open_time",
+        refinement: condition,
+        value: "全天开放",
+        unit: "",
+        normalizedValue: "全天开放",
+        citation,
+        source,
+        clause
+      });
       continue;
     }
     for (const time of [...new Set(clause.match(/\b\d{1,2}:\d{2}\b/gu) || [])]) {
-      facts.push({ scope, value: time, citation });
+      facts.push({
+        scope,
+        entity,
+        attribute: "open_time",
+        refinement: condition,
+        value: time,
+        unit: "",
+        normalizedValue: normalizeClockTime(time),
+        citation,
+        source,
+        clause
+      });
     }
   }
   return facts;
@@ -195,17 +247,30 @@ function extractOpeningTimeFacts(result, helpers = {}) {
  * @description 提取按演出实体分组的场次时间事实（自 retrieval.mjs 迁移）。
  * @param {object} result 检索结果。
  * @param {{inferScenicArea?: (query: string) => string|null}} helpers 抽取辅助。
- * @returns {Array<{scope: string, value: string, citation: string}>} 演出时刻事实。
+ * @returns {Array<object>} 演出时刻事实（完整结构）。
  */
 function extractPerformanceTimeFacts(result, helpers = {}) {
   const facts = [];
+  const citation = result.citation?.citationId || result.id;
+  const source = result.citation?.documentName || result.documentName || result.source || "";
   const clauses = String(result.content || "").split(/[。；;\n]+/u).map((item) => item.trim()).filter(Boolean);
   for (const clause of clauses) {
     if (!/(演出|表演|场次|上演|show|performance|공연|การแสดง)/iu.test(clause)) continue;
-    const citation = result.citation?.citationId || result.id;
-    const scope = `${resolvePerformanceEntity(result, clause, helpers.inferScenicArea)}:performance`;
+    const entity = resolvePerformanceEntity(result, clause, helpers.inferScenicArea);
+    const scope = `${entity}:performance`;
     for (const time of [...new Set(clause.match(/\b\d{1,2}:\d{2}\b/gu) || [])]) {
-      facts.push({ scope, value: time, citation });
+      facts.push({
+        scope,
+        entity,
+        attribute: "performance_time",
+        refinement: "performance",
+        value: time,
+        unit: "",
+        normalizedValue: normalizeClockTime(time),
+        citation,
+        source,
+        clause
+      });
     }
   }
   return facts;
@@ -215,16 +280,32 @@ function extractPerformanceTimeFacts(result, helpers = {}) {
  * @description 按指定模式提取带实体作用域的事实（自 retrieval.mjs 迁移）。
  * @param {object} result 检索结果。
  * @param {RegExp} pattern 事实模式。
+ * @param {string} attribute 属性名（如 "opening_status"）。
  * @param {{inferScenicArea?: (query: string) => string|null}} helpers 抽取辅助。
- * @returns {Array<{scope: string, value: string, citation: string}>} 作用域事实。
+ * @returns {Array<object>} 作用域事实（完整结构；scope 保持与迁移前逐字节一致）。
  */
-function extractPatternFacts(result, pattern, helpers = {}) {
+function extractPatternFacts(result, pattern, attribute, helpers = {}) {
   const citation = result.citation?.citationId || result.id;
-  return [...new Set(String(result.content || "").match(pattern) || [])].map((value) => ({
-    scope: resolveFactEntity(result, String(result.content || ""), helpers.inferScenicArea),
-    value,
-    citation
-  }));
+  const source = result.citation?.documentName || result.documentName || result.source || "";
+  const content = String(result.content || "");
+  // 实体作用域沿用迁移前"按整篇正文解析"的口径，保证导览链路 scope 零漂移。
+  const entity = resolveFactEntity(result, content, helpers.inferScenicArea);
+  const clauses = content.split(/[。；;，,\n]+/u).map((item) => item.trim()).filter(Boolean);
+  return [...new Set(content.match(pattern) || [])].map((value) => {
+    const clause = clauses.find((item) => item.includes(value)) || content;
+    return {
+      scope: entity,
+      entity,
+      attribute,
+      refinement: "状态",
+      value,
+      unit: "",
+      normalizedValue: value,
+      citation,
+      source,
+      clause
+    };
+  });
 }
 
 /**
@@ -258,11 +339,12 @@ function priceCategory(value) {
  * @description 提取按票种类别归一化的价格事实（自 retrieval.mjs 迁移）。
  * @param {object} result 检索结果。
  * @param {{inferScenicArea?: (query: string) => string|null}} helpers 抽取辅助。
- * @returns {Array<{scope: string, value: string, citation: string}>} 按票种分类的价格事实。
+ * @returns {Array<object>} 按票种分类的价格事实（完整结构）。
  */
 function extractPriceFacts(result, helpers = {}) {
   const facts = [];
   const citation = result.citation?.citationId || result.id;
+  const source = result.citation?.documentName || result.documentName || result.source || "";
   const lines = String(result.content || "").split(/[\n。；;]/u).map((line) => line.trim()).filter(Boolean);
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
@@ -272,7 +354,19 @@ function extractPriceFacts(result, helpers = {}) {
       const labelContext = `${lines[index - 1] || ""} ${line.slice(0, match.index)}`.slice(-64);
       const category = priceCategory(labelContext);
       const entity = resolveFactEntity(result, labelContext, helpers.inferScenicArea);
-      facts.push({ scope: `${entity}:${category}`, value: match[0], citation });
+      const numeric = match[0].match(/(\d+(?:\.\d+)?)/);
+      facts.push({
+        scope: `${entity}:${category}`,
+        entity,
+        attribute: "ticket",
+        refinement: category,
+        value: match[0],
+        unit: "元",
+        normalizedValue: numeric ? String(Number(numeric[1])) : match[0],
+        citation,
+        source,
+        clause: line
+      });
     }
   }
   return facts;
@@ -303,7 +397,31 @@ function collectScopedConflicts(facts, field) {
 }
 
 /**
+ * @description 维度排除词：紧跟其后数值（如"宽 35m""直径 10 米""长 50米"）不是高度/重量类事实。
+ * @type {RegExp}
+ */
+const DIMENSION_EXCLUSION = /(?:宽|寬|直径|直徑|长|長|厚)\s*(?:约|約|为|是)?$/u;
+
+/**
+ * @description refine 判定的局部窗口长度：数值前邻近语境（字符数）。
+ * @type {number}
+ */
+const REFINEMENT_WINDOW = 12;
+
+/**
+ * @description 判断某处数值是否紧跟在维度排除词之后（应跳过抽取）。
+ * @param {string} clause 数值所在语句。
+ * @param {number} index 数值匹配的起始下标。
+ * @returns {boolean} 是否应排除。
+ */
+function isExcludedDimension(clause, index) {
+  return DIMENSION_EXCLUSION.test(clause.slice(Math.max(0, index - 8), index));
+}
+
+/**
  * @description 从单条检索结果中按扩展词典抽取数值类事实。
+ * 每个数值按其前邻近语境（12 字窗口）单独确定 refinement，
+ * 并把 "88米"/"88m"/"88.0米" 统一归一化到数值字符串，避免写法差异误报。
  * @param {object} result 检索结果。
  * @param {{inferScenicArea?: (query: string) => string|null}} helpers 抽取辅助。
  * @returns {Array<object>} 事实记录（结构见模块说明）。
@@ -311,23 +429,25 @@ function collectScopedConflicts(facts, field) {
 function extractNumericFacts(result, helpers = {}) {
   const facts = [];
   const citation = result.citation?.citationId || result.id;
+  const source = result.citation?.documentName || result.documentName || result.source || "";
   const clauses = String(result.content || "").split(/[。；;\n]+/u).map((item) => item.trim()).filter(Boolean);
   for (const clause of clauses) {
     for (const dictionary of Object.values(NUMERIC_ATTRIBUTE_DICTIONARY)) {
       if (!dictionary.context.test(clause)) continue;
       const entity = resolveFactEntity(result, clause, helpers.inferScenicArea);
-      const refinement = dictionary.refine(clause);
-      for (const match of [...new Set([...clause.matchAll(dictionary.value)].map((item) => item[0]))]) {
-        const numeric = match.match(/(\d+(?:\.\d+)?)/);
+      for (const match of clause.matchAll(dictionary.value)) {
+        if (isExcludedDimension(clause, match.index)) continue;
+        const numeric = match[0].match(/(\d+(?:\.\d+)?)/);
+        const window = clause.slice(Math.max(0, match.index - REFINEMENT_WINDOW), match.index);
         facts.push({
           entity,
           attribute: dictionary.field,
-          refinement,
-          value: match,
+          refinement: dictionary.refine(window, clause),
+          value: match[0],
           unit: dictionary.unit,
-          normalizedValue: numeric ? numeric[1] : match,
+          normalizedValue: numeric ? String(Number(numeric[1])) : match[0],
           citation,
-          source: result.citation?.documentName || result.documentName || result.source || "",
+          source,
           clause
         });
       }
@@ -412,10 +532,12 @@ export function extractFactsFromResults(results, options = {}) {
   const want = (attribute) => !wanted || wanted.includes(attribute);
   const facts = [];
   for (const result of results || []) {
-    if (want("open_time")) facts.push(...extractOpeningTimeFacts(result, helpers).map((fact) => ({ ...fact, attribute: "open_time" })));
-    if (want("performance_time")) facts.push(...extractPerformanceTimeFacts(result, helpers).map((fact) => ({ ...fact, attribute: "performance_time" })));
-    if (want("ticket")) facts.push(...extractPriceFacts(result, helpers).map((fact) => ({ ...fact, attribute: "ticket" })));
-    if (want("opening_status")) facts.push(...extractPatternFacts(result, OPENING_STATUS_PATTERN, helpers).map((fact) => ({ ...fact, attribute: "opening_status" })));
+    // 原 4 类抽取器现返回完整事实结构（含 entity/refinement/normalizedValue/clause），
+    // 与扩展 6 类一致，供 compareFacts/collectAttributeConflicts 直接使用。
+    if (want("open_time")) facts.push(...extractOpeningTimeFacts(result, helpers));
+    if (want("performance_time")) facts.push(...extractPerformanceTimeFacts(result, helpers));
+    if (want("ticket")) facts.push(...extractPriceFacts(result, helpers));
+    if (want("opening_status")) facts.push(...extractPatternFacts(result, OPENING_STATUS_PATTERN, "opening_status", helpers));
     if (want("height") || want("weight") || want("count") || want("capacity")) {
       const numeric = extractNumericFacts(result, helpers);
       facts.push(...numeric.filter((fact) => want(fact.attribute)));
@@ -464,39 +586,55 @@ function collectAttributeConflicts(facts) {
 
 /**
  * @description 比较两组事实，输出并排明细与冲突判定。
- * 取值按 `normalizedValue` 比较：数值比数值、材质/规则比规范化文本；
- * 同值同口径不构成冲突。
+ * 同一侧同一作用域的多个取值按 key 聚合为集合（valuesA / valuesB），
+ * 冲突判定比较两侧 `normalizedValue` 集合：集合不一致（含"仅交集相同但一侧有额外取值"）即判冲突；
+ * 同值同口径不构成冲突。`valueA`/`valueB` 保留为两侧首个展示值（向后兼容）。
  * @param {Array<object>} factsA 一侧事实（如来源甲）。
  * @param {Array<object>} factsB 另一侧事实（如来源乙）。
  * @returns {Array<{field: string, entity: string, valueA: string|null, valueB: string|null,
- *   citationA: string|null, citationB: string|null, conflict: boolean}>} 并排比较明细。
+ *   valuesA: string[], valuesB: string[], citationA: string|null, citationB: string|null,
+ *   conflict: boolean}>} 并排比较明细。
  */
 export function compareFacts(factsA, factsB) {
   const keyOf = (fact) => `${fact.entity}:${fact.attribute}:${fact.refinement}`;
-  const indexA = new Map();
-  const indexB = new Map();
-  for (const fact of factsA || []) {
-    const key = keyOf(fact);
-    if (!indexA.has(key)) indexA.set(key, fact);
-  }
-  for (const fact of factsB || []) {
-    const key = keyOf(fact);
-    if (!indexB.has(key)) indexB.set(key, fact);
-  }
+  const collect = (facts) => {
+    const index = new Map();
+    for (const fact of facts || []) {
+      const key = keyOf(fact);
+      const group = index.get(key) || { entries: [], normalized: new Set(), attribute: fact.attribute, refinement: fact.refinement, entity: fact.entity };
+      if (!group.normalized.has(fact.normalizedValue)) {
+        group.normalized.add(fact.normalizedValue);
+        group.entries.push(fact);
+      }
+      index.set(key, group);
+    }
+    return index;
+  };
+  const indexA = collect(factsA);
+  const indexB = collect(factsB);
   const keys = [...new Set([...indexA.keys(), ...indexB.keys()])];
   return keys.map((key) => {
     const a = indexA.get(key) || null;
     const b = indexB.get(key) || null;
-    const normalizedA = a?.normalizedValue ?? null;
-    const normalizedB = b?.normalizedValue ?? null;
+    const valuesA = a ? a.entries.map((entry) => entry.value) : [];
+    const valuesB = b ? b.entries.map((entry) => entry.value) : [];
+    const normalizedA = a ? a.normalized : new Set();
+    const normalizedB = b ? b.normalized : new Set();
+    // 两侧集合不一致即冲突：含一侧多出不同取值的情况（如 [88米,79米] vs [88米]）。
+    const conflict = Boolean(
+      a && b
+      && (normalizedA.size !== normalizedB.size || [...normalizedA].some((value) => !normalizedB.has(value)))
+    );
     return {
       field: a ? `${a.attribute}:${a.refinement}` : `${b.attribute}:${b.refinement}`,
       entity: a?.entity || b?.entity || "",
-      valueA: a?.value ?? null,
-      valueB: b?.value ?? null,
-      citationA: a?.citation ?? null,
-      citationB: b?.citation ?? null,
-      conflict: Boolean(a && b && normalizedA !== normalizedB)
+      valueA: valuesA[0] ?? null,
+      valueB: valuesB[0] ?? null,
+      valuesA,
+      valuesB,
+      citationA: a?.entries[0]?.citation ?? null,
+      citationB: b?.entries[0]?.citation ?? null,
+      conflict
     };
   });
 }
@@ -520,13 +658,16 @@ export function compareMaterialFacts(resultsA, resultsB, options = {}) {
 }
 
 /**
- * @description 检测检索候选中的事实冲突（原 4 类 + 扩充 6 类）。
- * 原 4 类（open_time / performance_time / ticket / opening_status）行为与返回值结构
- * 与迁移前完全一致；扩充 6 类始终扫描，与意图无关。
+ * @description 检测检索候选中的事实冲突。
+ * 默认仅执行原 4 类导览冲突（open_time / performance_time / ticket / opening_status），
+ * 行为与返回值结构与迁移前完全一致，确保导览问答零误报；
+ * `options.includeExtended === true` 时才扫描扩充 6 类（height/weight/count/capacity/material/rule）。
+ * 题库编辑页请使用 `compareMaterialFacts()`（恒扫描全部 10 类）。
  * @param {object[]} results 检索候选。
  * @param {Array<{intent: string}>} [intents=[]] 查询意图。
  * @param {object} [context={}] 上下文（spotMatches）。
  * @param {object} [options={}] 选项。
+ * @param {boolean} [options.includeExtended=false] 是否扫描扩充 6 类属性。
  * @param {(query: string) => string|null} [options.inferScenicArea] 景区推断回调。
  * @returns {Array<{field: string, values: string[], citations: string[]}>} 冲突摘要。
  */
@@ -553,17 +694,19 @@ export function detectFactConflicts(results, intents = [], context = {}, options
     ));
   }
   conflicts.push(...collectScopedConflicts(
-    selected.flatMap((result) => extractPatternFacts(result, OPENING_STATUS_PATTERN, helpers)),
+    selected.flatMap((result) => extractPatternFacts(result, OPENING_STATUS_PATTERN, "opening_status", helpers)),
     "opening_status"
   ));
-  const attributeFacts = extractFactsFromResults(selected, {
-    attributes: ["height", "weight", "count", "capacity", "material", "rule"],
-    inferScenicArea: options.inferScenicArea
-  });
-  conflicts.push(...collectAttributeConflicts(attributeFacts).map((conflict) => ({
-    field: conflict.field,
-    values: conflict.values,
-    citations: conflict.citations
-  })));
+  if (options.includeExtended === true) {
+    const attributeFacts = extractFactsFromResults(selected, {
+      attributes: ["height", "weight", "count", "capacity", "material", "rule"],
+      inferScenicArea: options.inferScenicArea
+    });
+    conflicts.push(...collectAttributeConflicts(attributeFacts).map((conflict) => ({
+      field: conflict.field,
+      values: conflict.values,
+      citations: conflict.citations
+    })));
+  }
   return conflicts;
 }
