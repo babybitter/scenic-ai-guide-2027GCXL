@@ -1,62 +1,141 @@
 /**
- * @fileoverview 复训任务推荐、生成与首测/复训对比服务（T-217）。
+ * @fileoverview 复训任务推荐、生成、查询与首测/复训对比服务（T-217，T-213 Fix-3 修复）。
  * @description
- * - `recommendRetrainCards(sourceSheetIds)`：读取终评的 critical_codes / process_codes
- *   与 retrain_json，从已发布题库中推荐同类场景且未重复的题卡；
+ * - `recommendRetrainCards(sourceSheetIds)`：读取终评的 critical_codes / process_codes、
+ *   来源答卷场景与 `retrain_json` 建议，按错误代码 → 场景映射推荐同类已发布题卡
+ *   （排除来源卡；排除后为空则回退同类已发布题卡兜底，确保推荐非空）；
  * - `createRetrainTask(...)`：写入 training_retrain_tasks（状态 pending）+ 审计日志；
- * - `startRetrainTask(taskId, traineePayload)`：校验归属 → 调 createSession（mode='retrain',
- *   purpose='retest', cardIds=指派题卡）→ 任务置 in_progress；
- * - `getRetrainCompare(taskId)`：汇总首测与复训的总分、关键错误数、十项子项通过率对比。
+ * - `startRetrainTask(taskId, traineePayload)`：校验归属与 `pending` 状态（已启动/已完成 409）
+ *   → 调 createSession（mode='retrain', purpose='retest', cardIds=指派题卡）
+ *   → 把复训场次答卷 ID 写入 `result_sheet_ids` → 任务置 in_progress；
+ * - `syncRetrainTaskOnSigned(sheetId)`：监听 `review.signed`，当复训场次全部答卷签发后
+ *   自动把任务置 `completed`（闭环回写）；
+ * - `listRetrainTasks(filters)` / `getRetrainTaskDetail(taskId)`：管理端查询接口数据源；
+ * - `getRetrainCompare(taskId)`：汇总首测与复训的总分、均分、关键错误数、十项子项通过率
+ *   （items_json 经统一 `normalizeScoreItems()` 兼容扁平与嵌套两种落库格式）。
  */
 import { getDb } from "../../../db/database.mjs";
 import { createSession } from "./sessionService.mjs";
 import { recordAdminAudit } from "../../../services/adminAudit.mjs";
+import { trainingEvents } from "./trainingEvents.mjs";
+import { normalizeScoreItems, ITEM_KEYS } from "./scoreItems.mjs";
 
 /**
- * @description 读取终评的关键错误与流程缺陷代码，推荐同类场景题卡。
+ * @description 关键/流程错误代码 → 复训场景映射（T-213 Fix-3）。
+ * @type {Readonly<Record<string, ReadonlyArray<string>>>}
+ */
+const ERROR_CODE_SCENARIOS = Object.freeze({
+  "CE-03": Object.freeze(["source_conflict"]),
+  "CE-04": Object.freeze(["info_gap", "route_constraint"]),
+  "CE-06": Object.freeze(["info_gap", "route_constraint"]),
+  "CE-01": Object.freeze(["fact_clarify", "source_conflict"]),
+  "CE-02": Object.freeze(["fact_clarify", "source_conflict"]),
+  "CE-07": Object.freeze(["fact_clarify", "source_conflict"])
+});
+
+/**
+ * @description 兜底推荐上限（确保推荐集非空的最终回退）。
+ * @type {number}
+ */
+const FALLBACK_RECOMMEND_LIMIT = 8;
+
+/**
+ * @description 查询已发布题库中指定场景的候选题卡。
+ * @param {object} db 数据库实例。
+ * @param {string[]} scenarioCodes 场景列表（可为空）。
+ * @param {Set<string>} excludeCardCodes 需排除的来源卡编码。
+ * @param {{allowSourceCards?: boolean, limit?: number}} [options] 是否豁免排除与截断。
+ * @returns {Array<object>} 候选题卡行。
+ */
+function queryPublishedCards(db, scenarioCodes, excludeCardCodes, options = {}) {
+  const clauses = ["b.status = 'published'", "c.status != 'disabled'"];
+  const params = [];
+  if (scenarioCodes.length > 0) {
+    clauses.push(`c.scenario_code IN (${scenarioCodes.map(() => "?").join(",")})`);
+    params.push(...scenarioCodes);
+  }
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.card_code, c.scenario_code, c.title
+       FROM training_cards c
+       JOIN training_banks b ON b.row_id = c.bank_row_id
+       WHERE ${clauses.join(" AND ")}
+       ORDER BY c.card_code ASC`
+    )
+    .all(...params);
+  const filtered = options.allowSourceCards
+    ? rows
+    : rows.filter((card) => !excludeCardCodes.has(card.card_code));
+  const limit = Number(options.limit);
+  return Number.isFinite(limit) && limit > 0 ? filtered.slice(0, limit) : filtered;
+}
+
+/**
+ * @description 读取终评的关键错误、流程缺陷、来源场景与 retrain_json 推荐卡，推荐同类场景题卡。
  * @param {number[]} sourceSheetIds 来源答卷 ID 列表。
  * @returns {{scenarioCodes: string[], errorCodes: string[], recommendedCardIds: number[],
- *   focus: string}} 推荐结果。
+ *   recommendedCardCodes: string[], focus: string}} 推荐结果。
  */
 export function recommendRetrainCards(sourceSheetIds) {
   const db = getDb();
   const errorCodes = new Set();
   const scenarioCodes = new Set();
+  const retrainCardCodes = new Set();
   for (const sheetId of sourceSheetIds) {
     const finalScore = db
       .prepare("SELECT * FROM training_scores WHERE sheet_id = ? AND layer = 'final' ORDER BY id DESC LIMIT 1")
       .get(Number(sheetId));
-    if (!finalScore) continue;
-    for (const code of (finalScore.critical_codes || "").split("|").filter(Boolean)) errorCodes.add(code);
-    for (const code of (finalScore.process_codes || "").split("|").filter(Boolean)) errorCodes.add(code);
-    const sheet = db.prepare("SELECT card_snapshot_json FROM training_sheets WHERE id = ?").get(Number(sheetId));
+    if (finalScore) {
+      for (const code of (finalScore.critical_codes || "").split("|").filter(Boolean)) errorCodes.add(code);
+      for (const code of (finalScore.process_codes || "").split("|").filter(Boolean)) errorCodes.add(code);
+      // 合并评分引擎 retrain_json 的建议（errorType → 场景映射、cardCodes → 直接候选）。
+      let retrainJson = null;
+      try {
+        retrainJson = JSON.parse(finalScore.retrain_json || "null");
+      } catch {
+        retrainJson = null;
+      }
+      for (const suggestion of Array.isArray(retrainJson?.suggestions) ? retrainJson.suggestions : []) {
+        for (const scenario of ERROR_CODE_SCENARIOS[suggestion?.errorType] || []) scenarioCodes.add(scenario);
+        for (const code of Array.isArray(suggestion?.cardCodes) ? suggestion.cardCodes : []) retrainCardCodes.add(String(code));
+      }
+    }
+    const sheet = db.prepare("SELECT card_code, card_snapshot_json FROM training_sheets WHERE id = ?").get(Number(sheetId));
     if (sheet) {
       const snapshot = JSON.parse(sheet.card_snapshot_json || "{}");
       if (snapshot.scenarioCode) scenarioCodes.add(snapshot.scenarioCode);
     }
   }
-  // 从已发布题库推荐同类场景且未重复的题卡（排除来源卡）。
+  for (const code of errorCodes) {
+    for (const scenario of ERROR_CODE_SCENARIOS[code] || []) scenarioCodes.add(scenario);
+  }
   const sourceCardCodes = new Set();
   for (const sheetId of sourceSheetIds) {
     const sheet = db.prepare("SELECT card_code FROM training_sheets WHERE id = ?").get(Number(sheetId));
     if (sheet) sourceCardCodes.add(sheet.card_code);
   }
-  const recommended = db
-    .prepare(
-      `SELECT c.id, c.card_code, c.scenario_code, c.title
-       FROM training_cards c
-       JOIN training_banks b ON b.row_id = c.bank_row_id
-       WHERE b.status = 'published'
-         AND c.status != 'disabled'
-         AND c.scenario_code IN (${[...scenarioCodes].map(() => "?").join(",") || "''"})
-       ORDER BY c.card_code ASC`
-    )
-    .all(...scenarioCodes)
-    .filter((card) => !sourceCardCodes.has(card.card_code));
+  // 1) 同类场景（排除来源卡）∪ retrain_json 点名卡。
+  const recommended = queryPublishedCards(db, [...scenarioCodes], sourceCardCodes);
+  const pickedCodes = new Set(recommended.map((card) => card.card_code));
+  if (retrainCardCodes.size > 0) {
+    const namedCards = queryPublishedCards(db, [], new Set())
+      .filter((card) => retrainCardCodes.has(card.card_code) && !sourceCardCodes.has(card.card_code) && !pickedCodes.has(card.card_code));
+    recommended.push(...namedCards);
+    for (const card of namedCards) pickedCodes.add(card.card_code);
+  }
+  // 2) 排除来源卡后为空 → 回退同类已发布题卡（不排除来源卡）。
+  if (recommended.length === 0) {
+    recommended.push(...queryPublishedCards(db, [...scenarioCodes], sourceCardCodes, { allowSourceCards: true }));
+  }
+  // 3) 仍为空 → 任意已发布题卡兜底，确保推荐集非空。
+  if (recommended.length === 0) {
+    recommended.push(...queryPublishedCards(db, [], new Set(), { allowSourceCards: true, limit: FALLBACK_RECOMMEND_LIMIT }));
+  }
   return {
     scenarioCodes: [...scenarioCodes],
     errorCodes: [...errorCodes],
     recommendedCardIds: recommended.map((card) => card.id),
+    recommendedCardCodes: recommended.map((card) => card.card_code),
     focus: errorCodes.size > 0 ? `针对 ${[...errorCodes].join("、")} 进行复训` : ""
   };
 }
@@ -107,11 +186,11 @@ export function createRetrainTask(input = {}) {
 }
 
 /**
- * @description 学员启动复训任务（校验归属 → 创建复训场次 → 任务置 in_progress）。
+ * @description 学员启动复训任务（校验归属与 pending 状态 → 创建复训场次 → 回写答卷与 in_progress）。
  * @param {number} taskId 任务 ID。
  * @param {{uid?: string, role?: string}} authPayload 令牌载荷。
- * @returns {{sessionId: number, taskId: number, sheets: number}} 启动结果。
- * @throws {Error & {statusCode: 403|404}} 任务不存在或越权。
+ * @returns {{sessionId: number, taskId: number, sheets: number, retrainSheetIds: number[]}} 启动结果。
+ * @throws {Error & {statusCode: 403|404|409}} 任务不存在/越权/重复启动。
  */
 export function startRetrainTask(taskId, authPayload) {
   const db = getDb();
@@ -129,6 +208,13 @@ export function startRetrainTask(taskId, authPayload) {
     error.code = "TASK_FORBIDDEN";
     throw error;
   }
+  // T-213 Fix-3：已启动/已完成的任务拒绝重复启动。
+  if (task.status !== "pending") {
+    const error = new Error(`复训任务当前状态为 ${task.status}，不能重复启动。`);
+    error.statusCode = 409;
+    error.code = "TASK_ALREADY_STARTED";
+    throw error;
+  }
   const assignedCardIds = JSON.parse(task.assigned_card_ids || "[]");
   const session = createSession({
     title: `复训 ${task.id}`,
@@ -142,12 +228,173 @@ export function startRetrainTask(taskId, authPayload) {
     cardIds: assignedCardIds,
     actor: authPayload
   });
-  db.prepare("UPDATE training_retrain_tasks SET status = 'in_progress' WHERE id = ?").run(task.id);
-  return { sessionId: session.sessionId, taskId: task.id, sheets: session.sheets };
+  // T-213 Fix-3：把复训场次答卷 ID 回写 result_sheet_ids（签发完成时据此判定闭环）。
+  const retrainSheetIds = db
+    .prepare("SELECT id FROM training_sheets WHERE session_id = ? ORDER BY slot ASC")
+    .all(session.sessionId)
+    .map((row) => Number(row.id));
+  db.prepare(
+    "UPDATE training_retrain_tasks SET status = 'in_progress', result_sheet_ids = ? WHERE id = ?"
+  ).run(JSON.stringify(retrainSheetIds), task.id);
+  return { sessionId: session.sessionId, taskId: task.id, sheets: session.sheets, retrainSheetIds };
 }
 
 /**
- * @description 首测与复训对比（总分、关键错误数、十项子项通过率）。
+ * @description 复训任务签发闭环同步（T-213 Fix-3）：`review.signed` 事件监听入口。
+ * 当任务关联的复训场次全部答卷均已签发（存在 final 层评分）时，任务置 `completed`。
+ * @param {number|string} sheetId 刚签发的答卷 ID。
+ * @returns {{sheetId: number, updatedTasks: Array<{taskId: number, status: string}>}|null} 同步结果。
+ */
+export function syncRetrainTaskOnSigned(sheetId) {
+  const numericId = Number(sheetId);
+  if (!Number.isFinite(numericId)) return null;
+  const db = getDb();
+  const openTasks = db
+    .prepare("SELECT * FROM training_retrain_tasks WHERE status IN ('pending', 'in_progress')")
+    .all();
+  const updatedTasks = [];
+  for (const task of openTasks) {
+    let sheetIds = [];
+    try {
+      sheetIds = JSON.parse(task.result_sheet_ids || "[]").map(Number).filter(Number.isFinite);
+    } catch {
+      sheetIds = [];
+    }
+    if (!sheetIds.includes(numericId)) continue;
+    const allSigned = sheetIds.length > 0
+      && sheetIds.every((id) => db
+        .prepare("SELECT 1 AS ok FROM training_scores WHERE sheet_id = ? AND layer = 'final' LIMIT 1")
+        .get(id));
+    if (allSigned) {
+      db.prepare("UPDATE training_retrain_tasks SET status = 'completed', completed_at = ? WHERE id = ?")
+        .run(Date.now(), task.id);
+      updatedTasks.push({ taskId: task.id, status: "completed" });
+    }
+  }
+  return { sheetId: numericId, updatedTasks };
+}
+
+// T-213 Fix-3：签发事件驱动复训任务自动闭环（失败不影响签发主流程）。
+trainingEvents.on("review.signed", (payload) => {
+  try {
+    syncRetrainTaskOnSigned(payload?.sheetId);
+  } catch (error) {
+    console.error(`[training] retrain sync failed for sheet ${payload?.sheetId}: ${error?.message || error}`);
+  }
+});
+
+/**
+ * @description 复训任务分页列表（T-213 Fix-3 补齐 `GET /api/admin/training/retrain`）。
+ * @param {{current?: number, size?: number, status?: string, traineeId?: string|number}} [filters] 筛选。
+ * @returns {{records: Array<object>, total: number, current: number, size: number}} 分页列表。
+ */
+export function listRetrainTasks({ current = 1, size = 20, status = "", traineeId = "" } = {}) {
+  const db = getDb();
+  const pageNum = Math.max(1, Number(current) || 1);
+  const sizeNum = Math.min(200, Math.max(1, Number(size) || 20));
+  const where = ["1 = 1"];
+  const params = [];
+  if (status) {
+    where.push("t.status = ?");
+    params.push(String(status));
+  }
+  if (traineeId) {
+    where.push("t.trainee_id = ?");
+    params.push(String(traineeId));
+  }
+  const whereSql = where.join(" AND ");
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM training_retrain_tasks t WHERE ${whereSql}`).get(...params).n;
+  const rows = db
+    .prepare(
+      `SELECT t.id AS taskId, t.trainee_id AS traineeId, t.status, t.focus, t.error_codes,
+         t.scenario_codes, t.assigned_card_ids, t.source_session_id AS sourceSessionId,
+         t.result_sheet_ids, t.created_at, t.completed_at
+       FROM training_retrain_tasks t
+       WHERE ${whereSql}
+       ORDER BY t.created_at DESC, t.id DESC
+       LIMIT ? OFFSET ?`
+    )
+    .all(...params, sizeNum, (pageNum - 1) * sizeNum);
+  const records = rows.map((row) => {
+    let resultSheetIds = [];
+    try {
+      resultSheetIds = JSON.parse(row.result_sheet_ids || "[]");
+    } catch {
+      resultSheetIds = [];
+    }
+    const signedCount = resultSheetIds.filter((id) => db
+      .prepare("SELECT 1 AS ok FROM training_scores WHERE sheet_id = ? AND layer = 'final' LIMIT 1")
+      .get(Number(id))).length;
+    return {
+      taskId: row.taskId,
+      traineeId: row.traineeId,
+      status: row.status,
+      focus: row.focus,
+      errorCodes: JSON.parse(row.error_codes || "[]"),
+      scenarioCodes: JSON.parse(row.scenario_codes || "[]"),
+      assignedCardCount: JSON.parse(row.assigned_card_ids || "[]").length,
+      sourceSessionId: row.sourceSessionId,
+      retrainSheetCount: resultSheetIds.length,
+      signedSheetCount: signedCount,
+      createdAt: row.created_at,
+      completedAt: row.completed_at
+    };
+  });
+  return { records, total, current: pageNum, size: sizeNum };
+}
+
+/**
+ * @description 复训任务详情（T-213 Fix-3 补齐 `GET /api/admin/training/retrain/:id`）。
+ * @param {number} taskId 任务 ID。
+ * @returns {object} 任务详情（含首测/复训答卷摘要）。
+ * @throws {Error & {statusCode: 404}} 任务不存在。
+ */
+export function getRetrainTaskDetail(taskId) {
+  const db = getDb();
+  const task = db.prepare("SELECT * FROM training_retrain_tasks WHERE id = ?").get(Number(taskId));
+  if (!task) {
+    const error = new Error("Retrain task not found.");
+    error.statusCode = 404;
+    error.code = "TASK_NOT_FOUND";
+    throw error;
+  }
+  const sheetBrief = (sheetId) => {
+    const row = db
+      .prepare(
+        `SELECT s.id AS sheetId, s.card_code AS cardCode, s.state, s.trainee_id AS traineeId,
+           (SELECT f.total FROM training_scores f WHERE f.sheet_id = s.id AND f.layer = 'final'
+             ORDER BY f.id DESC LIMIT 1) AS finalTotal
+         FROM training_sheets s WHERE s.id = ?`
+      )
+      .get(Number(sheetId));
+    return row || null;
+  };
+  const parseIds = (json) => {
+    try {
+      return JSON.parse(json || "[]");
+    } catch {
+      return [];
+    }
+  };
+  return {
+    taskId: task.id,
+    traineeId: task.trainee_id,
+    status: task.status,
+    focus: task.focus,
+    errorCodes: JSON.parse(task.error_codes || "[]"),
+    scenarioCodes: JSON.parse(task.scenario_codes || "[]"),
+    assignedCardIds: JSON.parse(task.assigned_card_ids || "[]"),
+    sourceSessionId: task.source_session_id,
+    dueAt: task.due_at,
+    createdAt: task.created_at,
+    completedAt: task.completed_at,
+    sourceSheets: parseIds(task.source_sheet_ids).map(sheetBrief).filter(Boolean),
+    retrainSheets: parseIds(task.result_sheet_ids).map(sheetBrief).filter(Boolean)
+  };
+}
+
+/**
+ * @description 首测与复训对比（总分、均分、关键错误数、十项子项通过率；兼容两种 items_json 格式）。
  * @param {number} taskId 任务 ID。
  * @returns {object} 对比数据。
  */
@@ -163,20 +410,28 @@ export function getRetrainCompare(taskId) {
   const sourceSheetIds = JSON.parse(task.source_sheet_ids || "[]");
   const resultSheetIds = JSON.parse(task.result_sheet_ids || "[]");
   const getScoreSummary = (sheetIds) => {
-    const summary = { totalScore: 0, criticalCount: 0, items: {} };
-    for (const key of ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]) summary.items[key] = { pass: 0, total: 0 };
+    const summary = { sheets: 0, totalScore: 0, avgScore: 0, criticalCount: 0, items: {} };
+    for (const key of ITEM_KEYS) summary.items[key] = { pass: 0, total: 0, rate: 0 };
     for (const sheetId of sheetIds) {
       const finalScore = db
         .prepare("SELECT * FROM training_scores WHERE sheet_id = ? AND layer = 'final' ORDER BY id DESC LIMIT 1")
         .get(Number(sheetId));
       if (!finalScore) continue;
+      summary.sheets += 1;
       summary.totalScore += finalScore.total;
       summary.criticalCount += (finalScore.critical_codes || "").split("|").filter(Boolean).length;
-      const items = JSON.parse(finalScore.items_json || "{}");
-      for (const key of ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]) {
+      // T-213 Fix-3：统一解析（兼容模拟导入扁平 0/1 与嵌套 {pass:true} 两种格式）。
+      const items = normalizeScoreItems(finalScore.items_json);
+      for (const key of ITEM_KEYS) {
         summary.items[key].total += 1;
-        if (items[key]?.pass) summary.items[key].pass += 1;
+        if (items[key]?.pass === true) summary.items[key].pass += 1;
       }
+    }
+    summary.avgScore = summary.sheets > 0 ? Math.round((summary.totalScore / summary.sheets) * 100) / 100 : 0;
+    for (const key of ITEM_KEYS) {
+      summary.items[key].rate = summary.items[key].total > 0
+        ? Math.round((summary.items[key].pass / summary.items[key].total) * 100) / 100
+        : 0;
     }
     return summary;
   };

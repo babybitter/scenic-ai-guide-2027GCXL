@@ -1,6 +1,8 @@
 /**
- * @fileoverview 复训任务克制测试（T-217）。
- * @description 验证：CE-03 推荐冲突卡、复训创建、学员启动、签发后对比数据。
+ * @fileoverview 复训任务克制测试（T-217 + T-213 Fix-3）。
+ * @description 验证：CE-03 推荐冲突卡且推荐集非空、复训创建、学员启动（学员 B 越权 403、
+ * 重复启动 409）、管理端列表/详情接口、复训答卷 /submit + /finalize 后任务自动
+ * `completed` 且 compare.retest.totalScore > 0。
  */
 process.env.SQLITE_PATH = ":memory:";
 process.env.ADMIN_PASSWORD = "admin123";
@@ -33,11 +35,13 @@ await startServer({ host: "127.0.0.1", port: 0 });
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
 createAdminUser({ username: "ins-t217", password: "Teach@12345", role: "instructor" });
 const tra = createAdminUser({ username: "tra-t217", password: "Learn@12345", role: "trainee" });
+const traB = createAdminUser({ username: "trab-t217", password: "Learn@12345", role: "trainee" });
 
 try {
   const adminToken = await login("admin", "admin123", "admin");
   const instructorToken = await login("ins-t217", "Teach@12345", "instructor");
   const traToken = await login("tra-t217", "Learn@12345", "trainee");
+  const traBToken = await login("trab-t217", "Learn@12345", "trainee");
 
   const imported = await request("POST", "/api/admin/training/banks/import", adminToken, { bank: sourceBank });
   assert.equal(imported.status, 200);
@@ -84,38 +88,80 @@ try {
   });
 
   let taskId;
-  await check("学员启动复训任务 → 创建复训场次", async () => {
+  await check("管理端列表/详情接口可见任务；学员 B 启动学员 A 任务返回 403", async () => {
     const task = db.prepare("SELECT id FROM training_retrain_tasks ORDER BY id DESC LIMIT 1").get();
     taskId = task.id;
+    // 列表（T-213 Fix-3）：分页结构 + 本任务可见。
+    const list = await request("GET", "/api/admin/training/retrain?status=pending", instructorToken);
+    assert.equal(list.status, 200, `列表应 200：${JSON.stringify(list.body?.error || {})}`);
+    assert.equal(list.body.data.size, 20);
+    assert.ok(list.body.data.total >= 1, "待处理任务应至少 1 条");
+    const listed = list.body.data.records.find((row) => row.taskId === taskId);
+    assert.ok(listed, "列表应包含刚创建的任务");
+    assert.equal(listed.status, "pending");
+    // 详情（T-213 Fix-3）。
+    const detail = await request("GET", `/api/admin/training/retrain/${taskId}`, instructorToken);
+    assert.equal(detail.status, 200, `详情应 200：${JSON.stringify(detail.body?.error || {})}`);
+    assert.equal(detail.body.data.taskId, taskId);
+    assert.equal(detail.body.data.traineeId, String(tra.id));
+    assert.ok(Array.isArray(detail.body.data.assignedCardIds) && detail.body.data.assignedCardIds.length > 0);
+    // 学员 B 启动学员 A 的任务 → 403。
+    const forbidden = await request("POST", `/api/training/retrain/${taskId}/start`, traBToken);
+    assert.equal(forbidden.status, 403, `学员 B 启动应 403：${JSON.stringify(forbidden.body?.error || {})}`);
+    assert.equal(forbidden.body.error.code, "TASK_FORBIDDEN");
+  });
+
+  await check("学员启动复训任务 → 创建复训场次并回写 result_sheet_ids；重复启动 409", async () => {
     const start = await request("POST", `/api/training/retrain/${taskId}/start`, traToken);
     assert.equal(start.status, 200, `启动应 200：${JSON.stringify(start.body?.error || {})}`);
     assert.ok(start.body.data.sessionId > 0, "应创建复训场次");
-    const taskStatus = db.prepare("SELECT status FROM training_retrain_tasks WHERE id = ?").get(taskId);
-    assert.equal(taskStatus.status, "in_progress");
+    assert.ok(Array.isArray(start.body.data.retrainSheetIds) && start.body.data.retrainSheetIds.length > 0, "启动应回写复训答卷 ID");
+    const taskRow = db.prepare("SELECT status, result_sheet_ids FROM training_retrain_tasks WHERE id = ?").get(taskId);
+    assert.equal(taskRow.status, "in_progress");
+    assert.deepEqual(JSON.parse(taskRow.result_sheet_ids || "[]"), start.body.data.retrainSheetIds, "result_sheet_ids 应与启动回写一致");
+    const repeat = await request("POST", `/api/training/retrain/${taskId}/start`, traToken);
+    assert.equal(repeat.status, 409, "重复启动应 409");
+    assert.equal(repeat.body.error.code, "TASK_ALREADY_STARTED");
   });
 
-  await check("复训答卷签发后 getRetrainCompare 输出首测/复训对比", async () => {
-    // 复训场次答卷交卷
+  await check("复训答卷 /submit + /finalize 后任务自动 completed 且 compare.retest.totalScore > 0", async () => {
+    // 复训场次答卷全部交卷。
     const mySheets = (await request("GET", "/api/training/my-sheets", traToken)).body.data.records;
     const retrainSheets = mySheets.filter((s) => s.sessionMode === "retrain" || s.sessionTitle?.includes("复训"));
-    for (const sheet of retrainSheets.slice(0, 2)) {
+    assert.ok(retrainSheets.length > 0, "应存在复训答卷");
+    for (const sheet of retrainSheets) {
       for (const [path, body] of [["/open", {}], ["/question-end", {}], ["/first-answer", { text: "改进" }], ["/draft-confirm", { text: "确认" }], ["/final-reply", { text: "最终。" }]]) {
         await request("POST", `/api/training/sheets/${sheet.id}${path}`, traToken, body);
       }
       await request("POST", `/api/training/sheets/${sheet.id}/submit`, traToken);
     }
-    for (let i = 0; i < 20; i++) {
-      const task = db.prepare("SELECT source_sheet_ids, result_sheet_ids FROM training_retrain_tasks WHERE id = ?").get(taskId);
-      const allSheetIds = [...JSON.parse(task.source_sheet_ids || "[]"), ...JSON.parse(task.result_sheet_ids || "[]")];
-      const n = allSheetIds.length > 0 ? db.prepare("SELECT COUNT(*) AS n FROM training_scores WHERE layer = 'machine' AND sheet_id IN (" + allSheetIds.map(() => "?").join(",") + ")").get(...allSheetIds) : { n: 0 };
-      if (n.n >= 2) break;
+    // 等机器评分全部完成。
+    for (let i = 0; i < 30; i++) {
+      const task = db.prepare("SELECT result_sheet_ids FROM training_retrain_tasks WHERE id = ?").get(taskId);
+      const ids = JSON.parse(task.result_sheet_ids || "[]");
+      const n = ids.length > 0 ? db.prepare(`SELECT COUNT(*) AS n FROM training_scores WHERE layer = 'machine' AND sheet_id IN (${ids.map(() => "?").join(",")})`).get(...ids) : { n: 0 };
+      if (n.n >= ids.length) break;
       await new Promise(r => setTimeout(r, 100));
     }
-    // 首测/复训对比
+    // 逐张签发（触发 review.signed → 任务自动 completed）。
+    for (const sheet of retrainSheets) {
+      const fin = await request("POST", `/api/training/sheets/${sheet.id}/finalize`, instructorToken, {
+        items: Object.fromEntries(["F1","F2","C1","C2","V1","V2","B1","B2","G1","G2"].map(k => [k, { pass: true }])),
+        total: 9, criticalCodes: [], reasonCodes: []
+      });
+      assert.equal(fin.status, 200, `复训答卷签发应 200：${JSON.stringify(fin.body?.error || {})}`);
+    }
+    const taskRow = db.prepare("SELECT status, completed_at FROM training_retrain_tasks WHERE id = ?").get(taskId);
+    assert.equal(taskRow.status, "completed", "全部复训答卷签发后任务应自动 completed");
+    assert.ok(taskRow.completed_at > 0, "completed_at 应回写");
+    // 首测/复训对比：retest.totalScore > 0。
     const compare = await request("GET", `/api/admin/training/retrain/${taskId}/compare`, instructorToken);
     assert.equal(compare.status, 200, `对比应 200：${JSON.stringify(compare.body?.error || {})}`);
     assert.ok(compare.body.data.pre, "应包含首测数据");
     assert.ok(compare.body.data.retest, "应包含复训数据");
+    assert.ok(compare.body.data.retest.totalScore > 0, `复测总分应 > 0，实际 ${compare.body.data.retest.totalScore}`);
+    assert.ok(compare.body.data.retest.sheets > 0, "复测已签发答卷数应 > 0");
+    assert.ok(compare.body.data.retest.avgScore > 0, "复测均分应 > 0");
   });
 
   console.log(`${passed}/${passed} passed`);

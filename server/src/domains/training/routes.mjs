@@ -62,7 +62,7 @@ import { listRules } from "./services/scoring/registry.mjs";
 import { scoreSheet, getMachineScore, previewScore } from "./services/scoring/scoreService.mjs";
 import { listScoringProfiles, getScoringProfile, createScoringProfile, updateScoringProfile } from "./services/scoring/profileService.mjs";
 import { getReviewPack, submitRaterScore, finalizeSheetScore, listPendingReviews } from "./services/reviewService.mjs";
-import { createRetrainTask, startRetrainTask, getRetrainCompare } from "./services/retrainService.mjs";
+import { createRetrainTask, startRetrainTask, getRetrainCompare, listRetrainTasks, getRetrainTaskDetail } from "./services/retrainService.mjs";
 import { getKpiOverview, getKpiTrend, getKpiGroupCompare, listKpiDrillSheets } from "./services/kpiService.mjs";
 import { trainingEvents } from "./services/trainingEvents.mjs";
 
@@ -672,7 +672,29 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
   }
   // （T-213 Fix-2）评分人提交评分已剥离至上方专用处理器（SCORE 权限），此处不再重复挂载。
 
-  // ---- 复训任务（T-217）----
+  // ---- 复训任务（T-217 / T-213 Fix-3）：列表与详情查询（RETRAIN 权限）----
+  if (url.pathname === "/api/admin/training/retrain" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.RETRAIN)) return true;
+    ok(res, listRetrainTasks({
+      status: url.searchParams.get("status") || "",
+      traineeId: url.searchParams.get("traineeId") || "",
+      current: Number(url.searchParams.get("current") || 1),
+      size: Number(url.searchParams.get("size") || 20)
+    }));
+    return true;
+  }
+  const retrainDetailMatch = url.pathname.match(/^\/api\/admin\/training\/retrain\/(\d+)$/u);
+  if (retrainDetailMatch && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.RETRAIN)) return true;
+    try {
+      ok(res, getRetrainTaskDetail(Number(retrainDetailMatch[1])));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "RETRAIN_DETAIL_FAILED", error.message);
+    }
+    return true;
+  }
+
+  // ---- 复训任务（T-217）：创建 / 启动 / 首复对比 ----
   if (url.pathname === "/api/admin/training/retrain" && req.method === "POST") {
     const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.RETRAIN);
     if (!authPayload) return true;
