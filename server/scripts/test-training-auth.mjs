@@ -146,6 +146,46 @@ try {
     assert.equal(hasTrainingPermission("visitor", TRAINING_PERMISSIONS.PRACTICE), false, "游客角色无实训权限");
   });
 
+  await check("禁用 instructor 或清空 trainee 权限后实训权限即时失效（T-112 Fix-2）", async () => {
+    const { listRoles, updateRole, updateRolePermissions } = await import("../src/services/roleAdmin.mjs");
+    const { hasTrainingPermission, TRAINING_PERMISSIONS } = await import(
+      "../src/domains/training/permissions.mjs"
+    );
+    const instructorRole = listRoles({ roleCode: "instructor" })[0];
+    const traineeRole = listRoles({ roleCode: "trainee" })[0];
+    const instructorName = `t_ins3_${Date.now()}`;
+    const traineeName = `t_tra3_${Date.now()}`;
+    const { createAdminUser } = await import("../src/services/userAdmin.mjs");
+    createAdminUser({ username: instructorName, password: "Teach@12345", role: "instructor" });
+    createAdminUser({ username: traineeName, password: "Learn@12345", role: "trainee" });
+    const instructorToken = await login(instructorName, "Teach@12345", "instructor");
+    try {
+      // ① 禁用 instructor：verifyToken（INNER JOIN enabled=1）在 401 层即拒绝令牌；
+      //    若令牌仍有效，requireTrainingPermission 必须给出 403 —— 两层任一拒绝均算即时生效。
+      updateRole(instructorRole.roleId, { enabled: false });
+      assert.equal(hasTrainingPermission("instructor", TRAINING_PERMISSIONS.BANK), false,
+        "禁用 instructor 后不得再拥有题库权限");
+      const materials = await request("GET", "/api/admin/training/materials", instructorToken);
+      assert.ok([401, 403].includes(materials.status),
+        `禁用 instructor 后调用资料接口应 401/403，实际 ${materials.status}`);
+      // ② 清空 trainee 权限（角色仍启用，令牌有效）：演练权限立即失效，管理接口 403。
+      updateRolePermissions(traineeRole.roleId, []);
+      assert.equal(hasTrainingPermission("trainee", TRAINING_PERMISSIONS.PRACTICE), false,
+        "清空 trainee 权限后不得再拥有演练权限");
+      const traineeToken = await login(traineeName, "Learn@12345", "trainee");
+      const traineeMaterials = await request("GET", "/api/admin/training/materials", traineeToken);
+      assert.equal(traineeMaterials.status, 403, "清空 trainee 权限后调用管理端实训接口应 403");
+    } finally {
+      // 测试结束前恢复内置角色状态，避免影响后续用例与基线数据。
+      updateRole(instructorRole.roleId, { enabled: true });
+      updateRolePermissions(instructorRole.roleId, ["/admin/training", "/training"]);
+      updateRolePermissions(traineeRole.roleId, ["/training"]);
+    }
+    // 恢复后权限回到原矩阵。
+    assert.equal(hasTrainingPermission("instructor", TRAINING_PERMISSIONS.BANK), true, "恢复后 instructor 应重新拥有题库权限");
+    assert.equal(hasTrainingPermission("trainee", TRAINING_PERMISSIONS.PRACTICE), true, "恢复后 trainee 应重新拥有演练权限");
+  });
+
   await check("instructor / trainee 为不可删除的内置角色", async () => {
     const { listRoles, deleteRole } = await import("../src/services/roleAdmin.mjs");
     const instructorRole = listRoles({ roleCode: "instructor" })[0];
