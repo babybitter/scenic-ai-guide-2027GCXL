@@ -15,6 +15,7 @@
  * - 证据 `chunk_id` 统一存不含版本前缀的原始切片编号并记录 `snapshot_chunk_hash`。
  */
 import { getDb } from "../../../db/database.mjs";
+import { createHash } from "node:crypto";
 import { recordAdminAudit } from "../../../services/adminAudit.mjs";
 import {
   ensureDefaultMaterialSources,
@@ -567,4 +568,373 @@ export function exportBankJson(rowId) {
  */
 export function verifyImportedBank(rowId) {
   return validateBankEvidence(Number(rowId));
+}
+
+/**
+ * @description 题库版本合法状态机（T-202）。
+ * `draft → validated → published → archived`；回退/跳步一律拒绝。
+ * @type {Readonly<Record<string, string>>}
+ */
+const BANK_TRANSITIONS = Object.freeze({
+  validate: { draft: "validated", validated: "validated" },
+  publish: { validated: "published" },
+  archive: { published: "archived" }
+});
+
+/**
+ * @description 递归规范化对象键序（用于确定性内容哈希）。
+ * @param {*} value 任意 JSON 值。
+ * @returns {*} 键序排序后的值。
+ */
+function canonicalize(value) {
+  if (Array.isArray(value)) return value.map((item) => canonicalize(item));
+  if (value && typeof value === "object") {
+    const result = {};
+    for (const key of Object.keys(value).sort()) result[key] = canonicalize(value[key]);
+    return result;
+  }
+  return value;
+}
+
+/**
+ * @description 读取题库行或抛 404。
+ * @param {object} db 数据库实例。
+ * @param {number} rowId 题库行 ID。
+ * @returns {{row_id: number, bank_id: string, version: string, status: string, papers_json: string,
+ *   materials_json: string, content_hash: string|null, published_at: number|null}} 题库行。
+ */
+function requireBankRow(db, rowId) {
+  const bank = db.prepare("SELECT * FROM training_banks WHERE row_id = ?").get(Number(rowId));
+  if (!bank) {
+    const error = new Error("Training bank not found.");
+    error.statusCode = 404;
+    error.code = "BANK_NOT_FOUND";
+    throw error;
+  }
+  return bank;
+}
+
+/**
+ * @description 断言题库尚未发布/归档（题卡可编辑）；已发布/归档抛 409 BANK_IMMUTABLE。
+ * @param {number} rowId 题库行 ID。
+ * @returns {{row_id: number, bank_id: string, version: string, status: string}} 题库行。
+ * @throws {Error & {statusCode: 409, code: "BANK_IMMUTABLE"}} 已发布或已归档时抛出。
+ */
+export function assertBankMutable(rowId) {
+  const db = getDb();
+  const bank = requireBankRow(db, rowId);
+  if (bank.status === "published" || bank.status === "archived") {
+    const error = new Error(`题库 ${bank.bank_id}@${bank.version} 已${bank.status === "published" ? "发布" : "归档"}，题卡不可修改；请克隆新版本后再编辑。`);
+    error.statusCode = 409;
+    error.code = "BANK_IMMUTABLE";
+    throw error;
+  }
+  return bank;
+}
+
+/**
+ * @description 执行题库状态流转（含 409 非法跳转守卫）。
+ * @param {object} db 数据库实例。
+ * @param {number} rowId 题库行 ID。
+ * @param {"validate"|"publish"|"archive"} action 动作。
+ * @returns {{row_id: number, status: string}} 目标行与目标状态。
+ * @throws {Error & {statusCode: 409, code: "INVALID_BANK_TRANSITION"}} 非法跳转时抛出。
+ */
+function transitionBank(db, rowId, action) {
+  const bank = requireBankRow(db, rowId);
+  const rule = BANK_TRANSITIONS[action];
+  const next = rule[bank.status];
+  if (!next) {
+    const error = new Error(
+      `题库 ${bank.bank_id}@${bank.version} 状态为 ${bank.status}，不允许执行 ${action}（合法链路 draft → validated → published → archived）`
+    );
+    error.statusCode = 409;
+    error.code = "INVALID_BANK_TRANSITION";
+    throw error;
+  }
+  db.prepare("UPDATE training_banks SET status = ? WHERE row_id = ?").run(next, bank.row_id);
+  return { row_id: bank.row_id, status: next };
+}
+
+/**
+ * @description 快照两份登记资料当前的索引版本与内容哈希到 materials_json（发布时调用）。
+ * 文档级 content_hash 为空时（生成器不填），用该文档全部激活切片哈希聚合出确定性指纹。
+ * @param {object} db 数据库实例。
+ * @param {number} rowId 题库行 ID。
+ * @returns {object} 快照对象（A/B → index_version + content_hash）。
+ */
+function snapshotMaterialVersions(db, rowId) {
+  requireBankRow(db, rowId);
+  const bundle = getDb()
+    .prepare("SELECT materials_json FROM training_banks WHERE row_id = ?")
+    .get(rowId);
+  const snapshots = {};
+  for (const row of db
+    .prepare(
+      `SELECT s.code, d.index_version, d.content_hash
+       FROM training_material_sources s
+       JOIN knowledge_documents d ON d.id = s.document_id`
+    )
+    .all()) {
+    let contentHash = row.content_hash;
+    if (!contentHash) {
+      const chunkHashes = db
+        .prepare(
+          "SELECT content_hash FROM knowledge_chunks WHERE document_id = ? AND index_version = ? ORDER BY id ASC"
+        )
+        .all(row.code ? requireDocumentIdByCode(row.code) : "", row.index_version)
+        .map((item) => item.content_hash || "");
+      contentHash = createHash("sha256").update(chunkHashes.join("|")).digest("hex");
+    }
+    snapshots[row.code] = { index_version: row.index_version, content_hash: contentHash };
+  }
+  db.prepare("UPDATE training_banks SET materials_json = ? WHERE row_id = ?").run(
+    JSON.stringify({ ...JSON.parse(bundle?.materials_json || "{}"), snapshots }),
+    rowId
+  );
+  return snapshots;
+}
+
+/**
+ * @description 按资料代号查询登记的文档 ID。
+ * @param {string} code 资料代号。
+ * @returns {string|null} 文档 ID。
+ */
+function requireDocumentIdByCode(code) {
+  const row = getDb()
+    .prepare("SELECT document_id FROM training_material_sources WHERE code = ?")
+    .get(String(code || ""));
+  return row ? row.document_id : null;
+}
+
+/**
+ * @description 校验题库版本（draft/validated → validated）：复查证据有效性并流转状态。
+ * @param {number} rowId 题库行 ID。
+ * @param {{uid?: string, role?: string}} [actor] 操作人。
+ * @returns {{rowId: number, status: string, evidence: {checked: number, valid: number, invalid: Array<object>}}} 结果。
+ * @throws {Error & {statusCode: 404|409}} 题库不存在或非法跳转时抛出。
+ */
+export function validateBankVersion(rowId, actor = {}) {
+  const db = getDb();
+  const result = transitionBank(db, rowId, "validate");
+  const evidence = validateBankEvidence(result.row_id);
+  recordAdminAudit({
+    actorId: actor.uid ? String(actor.uid) : "",
+    actorRole: actor.role ? String(actor.role) : "",
+    action: "training.bank.validate",
+    targetType: "training_bank",
+    targetId: String(result.row_id),
+    status: "success",
+    details: { checked: evidence.checked, valid: evidence.valid, invalid: evidence.invalid.length }
+  });
+  return { rowId: result.row_id, status: result.status, evidence };
+}
+
+/**
+ * @description 发布题库版本：复查证据（无效 422）→ 计算规范化内容 SHA-256 → 快照资料版本 → 状态 published。
+ * @param {number} rowId 题库行 ID。
+ * @param {{uid?: string, role?: string}} [actor] 操作人。
+ * @returns {{rowId: number, status: string, contentHash: string, publishedAt: number,
+ *   snapshots: object}} 发布结果。
+ * @throws {Error & {statusCode: 409, code: "INVALID_BANK_TRANSITION"}} 未验证即发布等非法跳转。
+ * @throws {Error & {statusCode: 422, code: "EVIDENCE_INVALID"}} 存在无效证据时抛出。
+ */
+export function publishBankVersion(rowId, actor = {}) {
+  const db = getDb();
+  const target = transitionBank(db, rowId, "publish");
+  const evidence = validateBankEvidence(target.row_id);
+  if (evidence.invalid.length > 0) {
+    // 发布前证据复查未通过：回滚状态到 validated 并拒绝发布。
+    db.prepare("UPDATE training_banks SET status = 'validated' WHERE row_id = ?").run(target.row_id);
+    const error = new Error(`证据复查未通过（${evidence.invalid.length} 条失效），拒绝发布。`);
+    error.statusCode = 422;
+    error.code = "EVIDENCE_INVALID";
+    error.details = evidence.invalid;
+    throw error;
+  }
+  const exported = exportBankJson(target.row_id);
+  // 按 card_code 排序，仅对题卡集合计算规范化 JSON 的 SHA-256（方案 2.1.3：
+  // 不含自增主键/时间戳/版本号，确保相同题卡内容重算哈希一致）。
+  const cardsSorted = [...(exported?.cards || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const canonical = canonicalize(cardsSorted.map(({ id, ...rest }) => ({ cardCode: id, ...rest })));
+  const contentHash = createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+  const publishedAt = Date.now();
+  const snapshots = snapshotMaterialVersions(db, target.row_id);
+  db.prepare("UPDATE training_banks SET content_hash = ?, published_at = ? WHERE row_id = ?")
+    .run(contentHash, publishedAt, target.row_id);
+  recordAdminAudit({
+    actorId: actor.uid ? String(actor.uid) : "",
+    actorRole: actor.role ? String(actor.role) : "",
+    action: "training.bank.publish",
+    targetType: "training_bank",
+    targetId: String(target.row_id),
+    status: "success",
+    details: { contentHash, snapshots, cards: cardsSorted.length }
+  });
+  return { rowId: target.row_id, status: "published", contentHash, publishedAt, snapshots };
+}
+
+/**
+ * @description 归档题库版本（published → archived）。
+ * @param {number} rowId 题库行 ID。
+ * @param {{uid?: string, role?: string}} [actor] 操作人。
+ * @returns {{rowId: number, status: string}} 结果。
+ * @throws {Error & {statusCode: 409}} 未发布即归档时抛出。
+ */
+export function archiveBankVersion(rowId, actor = {}) {
+  const db = getDb();
+  const result = transitionBank(db, rowId, "archive");
+  recordAdminAudit({
+    actorId: actor.uid ? String(actor.uid) : "",
+    actorRole: actor.role ? String(actor.role) : "",
+    action: "training.bank.archive",
+    targetType: "training_bank",
+    targetId: String(result.row_id),
+    status: "success",
+    details: {}
+  });
+  return { rowId: result.row_id, status: result.status };
+}
+
+/**
+ * @description 克隆题库为新版本（新行状态 draft，题卡与证据原样复制）。
+ * @param {number} rowId 源题库行 ID。
+ * @param {string} nextVersion 新版本号（semver）。
+ * @param {string} [changelog] 变更说明。
+ * @param {{uid?: string, role?: string}} [actor] 操作人。
+ * @returns {{sourceRowId: number, newRowId: number, bankId: string, version: string}} 克隆结果。
+ * @throws {Error & {statusCode: 400, code: "BANK_VERSION_INVALID"}} 版本号不合法。
+ * @throws {Error & {statusCode: 409, code: "BANK_VERSION_EXISTS"}} 新版本已存在。
+ */
+export function cloneBankToNewVersion(rowId, nextVersion, changelog = "", actor = {}) {
+  const db = getDb();
+  const source = requireBankRow(db, rowId);
+  const version = String(nextVersion || "").trim();
+  if (!SEMVER_PATTERN.test(version)) {
+    const error = new Error(`新版本号「${nextVersion}」不符合 semver（x.y.z）`);
+    error.statusCode = 400;
+    error.code = "BANK_VERSION_INVALID";
+    throw error;
+  }
+  const exists = db
+    .prepare("SELECT row_id FROM training_banks WHERE bank_id = ? AND version = ?")
+    .get(source.bank_id, version);
+  if (exists) {
+    const error = new Error(`题库 ${source.bank_id}@${version} 已存在，不能重复克隆。`);
+    error.statusCode = 409;
+    error.code = "BANK_VERSION_EXISTS";
+    throw error;
+  }
+  const now = Date.now();
+  const insertBank = db.prepare(
+    `INSERT INTO training_banks (bank_id, version, status, content_hash, papers_json,
+      materials_json, default_profile_id, changelog, created_by, published_at, created_at)
+     VALUES (@bankId, @version, 'draft', NULL, @papersJson, @materialsJson, @defaultProfileId,
+       @changelog, @createdBy, NULL, @now)`
+  );
+  const insertCard = db.prepare(
+    `INSERT INTO training_cards (bank_row_id, card_code, card_version, paper, scenario_code,
+      title, difficulty, is_time_sensitive, is_safety, visitor_json, follow_ups_json,
+      open_materials_json, target_object, expected_json, critical_error_codes_json,
+      time_limits_json, instructor_note, status, created_at, updated_at)
+     SELECT @newRowId, card_code, card_version, paper, scenario_code, title, difficulty,
+      is_time_sensitive, is_safety, visitor_json, follow_ups_json, open_materials_json,
+      target_object, expected_json, critical_error_codes_json, time_limits_json, instructor_note,
+      status, @now, @now
+     FROM training_cards WHERE bank_row_id = @sourceRowId ORDER BY id ASC`
+  );
+  const insertEvidence = db.prepare(
+    `INSERT INTO training_card_evidence (card_id, material_code, chunk_id, section_title,
+      supports_json, snapshot_chunk_hash, is_valid)
+     SELECT new_cards.new_id, material_code, chunk_id, section_title, supports_json,
+       snapshot_chunk_hash, is_valid
+     FROM training_card_evidence e
+     JOIN (
+       SELECT old.id AS old_id, new.id AS new_id
+       FROM training_cards old
+       JOIN training_cards new ON new.bank_row_id = @newRowId AND new.card_code = old.card_code
+       WHERE old.bank_row_id = @sourceRowId
+     ) new_cards ON new_cards.old_id = e.card_id
+     ORDER BY e.id ASC`
+  );
+  const newRowIdHolder = { value: null };
+  const applyClone = db.transaction(() => {
+    const result = insertBank.run({
+      bankId: source.bank_id,
+      version,
+      papersJson: source.papers_json,
+      materialsJson: source.materials_json,
+      defaultProfileId: source.default_profile_id,
+      changelog: String(changelog || "").trim() || `克隆自 ${source.version}`,
+      createdBy: actor.uid ? String(actor.uid) : source.created_by,
+      now
+    });
+    newRowIdHolder.value = Number(result.lastInsertRowid);
+    insertCard.run({ newRowId: newRowIdHolder.value, sourceRowId: source.row_id, now });
+    insertEvidence.run({ newRowId: newRowIdHolder.value, sourceRowId: source.row_id });
+  });
+  applyClone();
+  recordAdminAudit({
+    actorId: actor.uid ? String(actor.uid) : "",
+    actorRole: actor.role ? String(actor.role) : "",
+    action: "training.bank.clone",
+    targetType: "training_bank",
+    targetId: String(newRowIdHolder.value),
+    status: "success",
+    details: { sourceRowId: source.row_id, from: source.version, to: version }
+  });
+  return {
+    sourceRowId: source.row_id,
+    newRowId: newRowIdHolder.value,
+    bankId: source.bank_id,
+    version
+  };
+}
+
+/**
+ * @description 对比两个题库版本的题卡差异（新增/删除/变更，含变更字段名）。
+ * @param {number} fromRowId 基线版本行 ID。
+ * @param {number} toRowId 目标版本行 ID。
+ * @returns {{from: {bankId: string, version: string}, to: {bankId: string, version: string},
+ *   added: Array<object>, removed: Array<object>, changed: Array<{cardCode: string, fields: string[]}>}} 差异。
+ */
+export function diffBankVersions(fromRowId, toRowId) {
+  const db = getDb();
+  const fromBank = requireBankRow(db, fromRowId);
+  const toBank = requireBankRow(db, toRowId);
+  const fromCards = new Map(
+    db.prepare("SELECT card_code, expected_json, paper, scenario_code, title FROM training_cards WHERE bank_row_id = ?")
+      .all(fromBank.row_id).map((card) => [card.card_code, card])
+  );
+  const toCards = new Map(
+    db.prepare("SELECT card_code, expected_json, paper, scenario_code, title FROM training_cards WHERE bank_row_id = ?")
+      .all(toBank.row_id).map((card) => [card.card_code, card])
+  );
+  const added = [];
+  const removed = [];
+  const changed = [];
+  for (const [code, card] of toCards) {
+    if (!fromCards.has(code)) {
+      added.push({ cardCode: code, paper: card.paper, scenarioCode: card.scenario_code, title: card.title });
+      continue;
+    }
+    const before = fromCards.get(code);
+    const fields = [];
+    for (const key of ["paper", "scenario_code", "title", "expected_json"]) {
+      if (String(before[key]) !== String(card[key])) fields.push(key.replace(/_json$/, ""));
+    }
+    if (fields.length > 0) changed.push({ cardCode: code, fields });
+  }
+  for (const [code, card] of fromCards) {
+    if (!toCards.has(code)) {
+      removed.push({ cardCode: code, paper: card.paper, scenarioCode: card.scenario_code, title: card.title });
+    }
+  }
+  return {
+    from: { bankId: fromBank.bank_id, version: fromBank.version },
+    to: { bankId: toBank.bank_id, version: toBank.version },
+    added,
+    removed,
+    changed
+  };
 }

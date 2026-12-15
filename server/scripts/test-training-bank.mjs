@@ -251,6 +251,128 @@ try {
     assert.ok(audits >= 1, "导入应写入 training.bank.import 审计日志");
   });
 
+  // —— T-202：题库版本状态流转、发布哈希快照与不可变约束 ——
+
+  let publishedRowId = null;
+  let clonedRowId = null;
+
+  await check("draft 直接发布返回 409，validate 后状态流转为 validated", async () => {
+    const db = getDb();
+    const bankRow = db
+      .prepare("SELECT row_id, status FROM training_banks WHERE bank_id = ? AND version = ?")
+      .get(sourceBank.bank_id, String(sourceBank.version));
+    // 克隆产生一个 draft 副本用于流转测试。
+    const clone = await request("POST", `/api/admin/training/banks/${bankRow.row_id}/clone`, adminToken, {
+      nextVersion: "1.0.1",
+      changelog: "T-202 流转测试副本"
+    });
+    assert.equal(clone.status, 200, `克隆应成功：${JSON.stringify(clone.body?.error || {})}`);
+    clonedRowId = clone.body.data.newRowId;
+    assert.equal(clone.body.data.version, "1.0.1");
+    // draft 直接 publish → 409。
+    const earlyPublish = await request("POST", `/api/admin/training/banks/${clonedRowId}/publish`, adminToken);
+    assert.equal(earlyPublish.status, 409, "draft 直接发布应 409 INVALID_BANK_TRANSITION");
+    assert.equal(earlyPublish.body.error.code, "INVALID_BANK_TRANSITION");
+    // validate → validated（重复 validate 幂等）。
+    const validate = await request("POST", `/api/admin/training/banks/${clonedRowId}/validate`, adminToken);
+    assert.equal(validate.status, 200);
+    assert.equal(validate.body.data.status, "validated");
+    assert.equal(validate.body.data.evidence.valid, 46, "克隆副本证据复查应全部有效");
+    const repeat = await request("POST", `/api/admin/training/banks/${clonedRowId}/validate`, adminToken);
+    assert.equal(repeat.status, 200, "重复 validate 应幂等");
+  });
+
+  await check("发布后 content_hash 为 64 位小写 hex 且资料版本快照落盘，重复发布 409", async () => {
+    const publish = await request("POST", `/api/admin/training/banks/${clonedRowId}/publish`, adminToken);
+    assert.equal(publish.status, 200, `发布应成功：${JSON.stringify(publish.body?.error || {})}`);
+    assert.equal(publish.body.data.status, "published");
+    assert.match(publish.body.data.contentHash, /^[a-f0-9]{64}$/u, "content_hash 应为 64 位小写 hex");
+    assert.ok(publish.body.data.snapshots.A?.index_version, "资料快照应包含来源甲索引版本");
+    assert.ok(publish.body.data.snapshots.B?.content_hash, "资料快照应包含来源乙内容哈希");
+    publishedRowId = clonedRowId;
+    const db = getDb();
+    const row = db.prepare("SELECT content_hash, published_at FROM training_banks WHERE row_id = ?").get(clonedRowId);
+    assert.equal(row.content_hash, publish.body.data.contentHash);
+    assert.ok(row.published_at > 0);
+    // 确定性：重复发布被拒（published → publish 409），哈希不变。
+    const repeat = await request("POST", `/api/admin/training/banks/${clonedRowId}/publish`, adminToken);
+    assert.equal(repeat.status, 409, "已发布题库再次发布应 409");
+    // 相同内容重算哈希一致（克隆一份同内容版本验证确定性）。
+    const clone2 = await request("POST", `/api/admin/training/banks/${publishedRowId}/clone`, adminToken, {
+      nextVersion: "1.0.2"
+    });
+    assert.equal(clone2.status, 200);
+    await request("POST", `/api/admin/training/banks/${clone2.body.data.newRowId}/validate`, adminToken);
+    const publish2 = await request("POST", `/api/admin/training/banks/${clone2.body.data.newRowId}/publish`, adminToken);
+    assert.equal(publish2.status, 200);
+    assert.equal(publish2.body.data.contentHash, publish.body.data.contentHash, "相同内容的哈希必须一致");
+  });
+
+  await check("已发布题库写保护：题卡修改被 409 BANK_IMMUTABLE 拒绝", async () => {
+    const { assertBankMutable } = await import("../src/domains/training/services/bankService.mjs");
+    assert.throws(
+      () => assertBankMutable(publishedRowId),
+      (error) => error.statusCode === 409 && error.code === "BANK_IMMUTABLE",
+      "已发布题库不得修改题卡"
+    );
+    // 对照：draft 克隆副本可编辑。
+    const draftClone = await request("POST", `/api/admin/training/banks/${publishedRowId}/clone`, adminToken, {
+      nextVersion: "1.0.3"
+    });
+    assert.equal(draftClone.status, 200);
+    assert.doesNotThrow(() => assertBankMutable(draftClone.body.data.newRowId), "draft 题库应可编辑");
+  });
+
+  await check("archive published → archived；归档后写保护仍生效", async () => {
+    const archive = await request("POST", `/api/admin/training/banks/${publishedRowId}/archive`, adminToken);
+    assert.equal(archive.status, 200);
+    assert.equal(archive.body.data.status, "archived");
+    const { assertBankMutable } = await import("../src/domains/training/services/bankService.mjs");
+    assert.throws(
+      () => assertBankMutable(publishedRowId),
+      (error) => error.code === "BANK_IMMUTABLE",
+      "已归档题库不得修改题卡"
+    );
+  });
+
+  await check("diffBankVersions 准确检出新增/删除/变更字段", async () => {
+    const db = getDb();
+    // 克隆已归档版本为草稿并改一张卡。
+    const clone3 = await request("POST", `/api/admin/training/banks/${publishedRowId}/clone`, adminToken, {
+      nextVersion: "1.0.4",
+      changelog: "diff 测试"
+    });
+    assert.equal(clone3.status, 200);
+    const newRowId = clone3.body.data.newRowId;
+    db.prepare(
+      "UPDATE training_cards SET title = ?, expected_json = ? WHERE bank_row_id = ? AND card_code = 'FC-01'"
+    ).run("FC-01 修改后标题", JSON.stringify({ facts: [], scope_note: "diff", conflict: [], missing: "", pending: null, transfer: null, text: null }), newRowId);
+    const diff = await request(
+      "GET",
+      `/api/admin/training/banks/diff?from=${publishedRowId}&to=${newRowId}`,
+      adminToken
+    );
+    assert.equal(diff.status, 200);
+    assert.equal(diff.body.data.from.version, "1.0.1");
+    assert.equal(diff.body.data.to.version, "1.0.4");
+    assert.deepEqual(diff.body.data.added, []);
+    assert.deepEqual(diff.body.data.removed, []);
+    assert.equal(diff.body.data.changed.length, 1);
+    assert.equal(diff.body.data.changed[0].cardCode, "FC-01");
+    assert.deepEqual(diff.body.data.changed[0].fields.sort(), ["expected", "title"]);
+    // 缺参 400。
+    const missing = await request("GET", "/api/admin/training/banks/diff", adminToken);
+    assert.equal(missing.status, 400);
+    // 未知题库 404。
+    const unknown = await request("GET", "/api/admin/training/banks/diff?from=999999&to=999998", adminToken);
+    assert.equal(unknown.status, 404);
+    // 流转/发布/归档/克隆审计日志齐备。
+    const audits = db.prepare(
+      "SELECT COUNT(DISTINCT action) AS n FROM admin_audit_logs WHERE action LIKE 'training.bank.%'"
+    ).get().n;
+    assert.ok(audits >= 5, `题库审计动作应 ≥5 种，实际 ${audits}`);
+  });
+
   console.log(`${passed}/${passed} passed`);
 } finally {
   await stopServer();

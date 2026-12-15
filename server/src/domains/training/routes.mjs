@@ -9,7 +9,17 @@ import { fail, ok } from "../../http/response.mjs";
 import { readJson } from "../../http/request.mjs";
 import { TRAINING_PERMISSIONS, requireTrainingPermission } from "./permissions.mjs";
 import { listMaterialSources, registerMaterialSource } from "./services/materialService.mjs";
-import { importBankJson, listBanks, getBankDetail, exportBankJson } from "./services/bankService.mjs";
+import {
+  importBankJson,
+  listBanks,
+  getBankDetail,
+  exportBankJson,
+  validateBankVersion,
+  publishBankVersion,
+  archiveBankVersion,
+  cloneBankToNewVersion,
+  diffBankVersions
+} from "./services/bankService.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -56,6 +66,42 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
       return true;
     }
     fail(res, 405, "METHOD_NOT_ALLOWED", "Only GET and POST are allowed for training materials.");
+    return true;
+  }
+
+  // ---- 题库版本流转（T-202）：校验/发布/归档/克隆/差异对比，要求题库维护权限 ----
+  const bankVersionAction = url.pathname.match(/^\/api\/admin\/training\/banks\/(\d+)\/(validate|publish|archive|clone)$/u);
+  if (bankVersionAction && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK);
+    if (!authPayload) return true;
+    const rowId = Number(bankVersionAction[1]);
+    const action = bankVersionAction[2];
+    try {
+      const body = action === "clone" ? await readJson(req) : {};
+      let result;
+      if (action === "validate") result = validateBankVersion(rowId, authPayload);
+      else if (action === "publish") result = publishBankVersion(rowId, authPayload);
+      else if (action === "archive") result = archiveBankVersion(rowId, authPayload);
+      else result = cloneBankToNewVersion(rowId, body?.nextVersion, body?.changelog, authPayload);
+      ok(res, result);
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "BANK_ACTION_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+  if (url.pathname === "/api/admin/training/banks/diff" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK)) return true;
+    const from = Number(url.searchParams.get("from"));
+    const to = Number(url.searchParams.get("to"));
+    if (!from || !to) {
+      fail(res, 400, "BANK_DIFF_PARAMS_REQUIRED", "Query params `from` and `to` are required.");
+      return true;
+    }
+    try {
+      ok(res, diffBankVersions(from, to));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "BANK_DIFF_FAILED", error.message);
+    }
     return true;
   }
 
