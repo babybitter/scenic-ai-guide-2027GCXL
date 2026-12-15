@@ -295,6 +295,27 @@ const catalog = {
     '服務品質報告',
     'サービス品質レポート'
   ],
+  navTraining: ['实训考核', 'Training', '실습 평가', '實訓考核', '実習評価'],
+  navTrainingCards: ['题卡管理', 'Question Cards', '문제 카드 관리', '題卡管理', '問題カード管理'],
+  navTrainingVersions: ['题库版本', 'Bank Versions', '문제은행 버전', '題庫版本', '問題バンク版'],
+  navTrainingProfiles: ['评分方案', 'Scoring Profiles', '채점 기준', '評分方案', '採点基準'],
+  navTrainingSessions: ['实训监控', 'Sessions', '실습 모니터링', '實訓監控', '実習モニター'],
+  navTrainingMonitor: [
+    '场次实时监控',
+    'Live Monitor',
+    '실시간 모니터링',
+    '場次即時監控',
+    'リアルタイム監視'
+  ],
+  navTrainingReview: ['三栏复核', 'Review Workbench', '복수 채점', '三欄複核', '3ペイン採点'],
+  navTrainingReplay: ['过程回放', 'Session Replay', '과정 재생', '過程回放', 'プロセス再生'],
+  navTrainingRetrain: ['复训任务', 'Retrain Tasks', '재교육 과제', '複訓任務', '再訓練タスク'],
+  navTrainingKpi: ['KPI 看板', 'KPI Dashboard', 'KPI 대시보드', 'KPI 看板', 'KPI ダッシュボード'],
+  navTrainingLobby: ['实训大厅', 'Training Lobby', '실습 로비', '實訓大廳', '実習ロビー'],
+  navTrainingSheet: ['情景演练', 'Consultation Drill', '상황 연습', '情景演練', 'シナリオ演習'],
+  navTrainingResult: ['考核结果', 'Assessment Result', '평가 결과', '考核結果', '評価結果'],
+  roleInstructor: ['教员', 'Instructor', '교관', '教員', '講師'],
+  roleTrainee: ['学员', 'Trainee', '교육생', '學員', '受講生'],
 
   refresh: ['刷新', 'Refresh', '새로고침', '重新整理', '更新'],
   search: ['查询', 'Search', '검색', '查詢', '検索'],

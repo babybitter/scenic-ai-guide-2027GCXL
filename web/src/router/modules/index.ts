@@ -12,6 +12,7 @@ import {
   systemRoutes
 } from './admin'
 import { helpRoutes } from './help'
+import { trainingAdminRoutes, trainingTraineeRoutes } from './training'
 
 /**
  * @description 参与动态注册的业务路由列表。
@@ -24,5 +25,7 @@ export const routeModules: AppRouteRecord[] = [
   analyticsRoutes,
   operationRoutes,
   systemRoutes,
+  trainingAdminRoutes,
+  trainingTraineeRoutes,
   ...helpRoutes
 ]
