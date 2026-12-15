@@ -6,6 +6,9 @@
  */
 
 import { fail, ok } from "../../http/response.mjs";
+import { readJson } from "../../http/request.mjs";
+import { TRAINING_PERMISSIONS, requireTrainingPermission } from "./permissions.mjs";
+import { listMaterialSources, registerMaterialSource } from "./services/materialService.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -22,11 +25,39 @@ const TRAINING_API_VERSION = "0.1.0";
  * @returns {Promise<boolean>} 请求已由本域处理（含 404 兜底）时为 `true`，否则 `false`。
  */
 export async function handleTrainingRoute(req, res, url, ctx = {}) {
-  // TODO(T-201+): 挂载题库、场次、答卷动作、事件、评分、复核、复训、KPI 等子路由。
   if (url.pathname === "/api/training/health" && req.method === "GET") {
     ok(res, { domain: "training", status: "ok", version: TRAINING_API_VERSION });
     return true;
   }
+
+  // ---- 资料来源登记（T-107）：查询与登记来源甲/乙，要求题库维护权限 ----
+  if (url.pathname === "/api/admin/training/materials") {
+    if (req.method === "GET") {
+      if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK)) return true;
+      ok(res, { materials: listMaterialSources() });
+      return true;
+    }
+    if (req.method === "POST") {
+      if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.BANK)) return true;
+      const body = await readJson(req);
+      try {
+        const result = registerMaterialSource({
+          code: body?.code,
+          title: body?.title,
+          documentId: body?.documentId,
+          remark: body?.remark
+        });
+        ok(res, result);
+      } catch (error) {
+        fail(res, error.statusCode || 500, error.code || "MATERIAL_REGISTER_FAILED", error.message);
+      }
+      return true;
+    }
+    fail(res, 405, "METHOD_NOT_ALLOWED", "Only GET and POST are allowed for training materials.");
+    return true;
+  }
+
+  // TODO(T-201+): 挂载题库、场次、答卷动作、事件、评分、复核、复训、KPI 等子路由。
 
   // 命名空间内未匹配的路径统一返回 404，避免落入 serveStatic 返回 SPA 的 index.html。
   fail(res, 404, "TRAINING_ROUTE_NOT_FOUND", "Training resource not found.");
