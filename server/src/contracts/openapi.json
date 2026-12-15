@@ -809,9 +809,9 @@
         }
       }
     },
-    "/api/training/demo-ticket": {
+    "/api/admin/training/demo-ticket": {
       "post": {
-        "summary": "签发一次性演示票据（60 秒有效，单次使用）",
+        "summary": "签发一次性演示票据（60 秒有效，单次使用，仅教员/管理员）",
         "tags": [
           "training"
         ]
@@ -1235,7 +1235,7 @@
     },
     "/api/training/demo-ticket/redeem": {
       "post": {
-        "summary": "一次性演示票据换取短期令牌（60 秒有效，T-313 预留）",
+        "summary": "一次性演示票据换取短期学员令牌（60 秒有效，单次核销）",
         "tags": [
           "training"
         ],

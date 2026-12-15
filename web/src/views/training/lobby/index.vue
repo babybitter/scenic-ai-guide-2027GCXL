@@ -2,12 +2,22 @@
   <div v-loading="loading" class="training-lobby-page">
     <div class="lobby-header">
       <div>
-        <h1 class="text-xl font-semibold">{{ $t('app.navTrainingLobby') }}</h1>
+        <div class="flex items-center gap-2">
+          <h1 class="text-xl font-semibold">{{ $t('app.navTrainingLobby') }}</h1>
+          <ElTag v-if="isDemoSession" type="warning" size="small" effect="dark">
+            演示学员视图（仅当前标签页有效）
+          </ElTag>
+        </div>
         <p class="mt-1 text-xs text-gray-500">
           欢迎参加景区游客咨询岗情景演练考核，所有计时与成绩均以服务端封存记录为准。
         </p>
       </div>
-      <ElButton size="small" plain :loading="loading" @click="loadData">刷新任务</ElButton>
+      <div class="flex items-center gap-2">
+        <ElButton v-if="isDemoSession" size="small" type="warning" plain @click="exitDemoSession">
+          退出演示视图
+        </ElButton>
+        <ElButton size="small" plain :loading="loading" @click="loadData">刷新任务</ElButton>
+      </div>
     </div>
 
     <div class="grid grid-cols-1 gap-3 mb-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -138,12 +148,13 @@
 
 <script setup lang="ts">
   import { computed, onMounted, ref } from 'vue'
-  import { useRouter } from 'vue-router'
+  import { useRoute, useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import {
     fetchMyRetrainTasks,
     fetchMyTrainingSessions,
     fetchMyTrainingSheets,
+    redeemTrainingDemoTicket,
     startMyRetrainTask,
     type TrainingRetrainTaskRow,
     type TrainingTraineeSessionRow,
@@ -158,8 +169,10 @@
     cancelled: '已取消'
   }
 
+  const route = useRoute()
   const router = useRouter()
   const loading = ref(false)
+  const isDemoSession = ref(false)
   const startingTaskId = ref<number | null>(null)
   const sessions = ref<TrainingTraineeSessionRow[]>([])
   const sheets = ref<TrainingTraineeSheetRow[]>([])
@@ -227,8 +240,43 @@
     }
   }
 
-  onMounted(() => {
-    void loadData()
+  async function bootstrapDemoTicket() {
+    const rawTicket = route.query.ticket
+    const ticket = Array.isArray(rawTicket) ? rawTicket[0] : rawTicket
+    if (ticket && String(ticket).trim()) {
+      try {
+        const redeemed = await redeemTrainingDemoTicket(String(ticket).trim())
+        sessionStorage.setItem('training_demo_token', redeemed.token)
+        isDemoSession.value = true
+        ElMessage.success(`已进入学员 ${redeemed.user?.userName || ''} 的独立演示视图`)
+      } catch {
+        ElMessage.error('一次性演示票据无效、已过期或已被使用')
+      } finally {
+        const nextQuery = { ...route.query }
+        delete nextQuery.ticket
+        router.replace({ path: route.path, query: nextQuery }).catch(() => {})
+      }
+    } else {
+      isDemoSession.value = Boolean(
+        typeof sessionStorage !== 'undefined' && sessionStorage.getItem('training_demo_token')
+      )
+    }
+  }
+
+  function exitDemoSession() {
+    sessionStorage.removeItem('training_demo_token')
+    isDemoSession.value = false
+    ElMessage.info('已清除当前标签页的演示学员令牌')
+    if (window.opener) {
+      window.close()
+    } else {
+      void loadData()
+    }
+  }
+
+  onMounted(async () => {
+    await bootstrapDemoTicket()
+    await loadData()
   })
 </script>
 

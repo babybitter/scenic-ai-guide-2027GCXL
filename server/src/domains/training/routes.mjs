@@ -64,6 +64,7 @@ import { listScoringProfiles, getScoringProfile, createScoringProfile, updateSco
 import { getReviewPack, submitRaterScore, finalizeSheetScore, listPendingReviews } from "./services/reviewService.mjs";
 import { createRetrainTask, startRetrainTask, getRetrainCompare, listRetrainTasks, listTraineeRetrainTasks, getRetrainTaskDetail } from "./services/retrainService.mjs";
 import { getKpiOverview, getKpiTrend, getKpiGroupCompare, listKpiDrillSheets } from "./services/kpiService.mjs";
+import { issueDemoTicket, redeemDemoTicket } from "./services/demoTicketService.mjs";
 import { trainingEvents } from "./services/trainingEvents.mjs";
 
 // 交卷自动触发机器评分（T-214）：进程内事件总线，失败不阻断交卷流程。
@@ -827,6 +828,32 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
         submittedCount: detail.sheets.filter((sheet) => sheet.state === "SUBMITTED").length
       }
     });
+    return true;
+  }
+
+  // ---- 一次性演示票据（T-313）：教员签发 60 秒一次性票据，新标签页换取仅限该学员的短期令牌 ----
+  if (url.pathname === "/api/admin/training/demo-ticket" && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      created(res, issueDemoTicket({
+        traineeId: body?.traineeId,
+        sessionId: body?.sessionId ?? null,
+        actor: authPayload
+      }));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "DEMO_TICKET_ISSUE_FAILED", error.message);
+    }
+    return true;
+  }
+  if (url.pathname === "/api/training/demo-ticket/redeem" && req.method === "POST") {
+    try {
+      const body = await readJson(req);
+      ok(res, redeemDemoTicket({ ticket: body?.ticket }));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "DEMO_TICKET_REDEEM_FAILED", error.message);
+    }
     return true;
   }
 
