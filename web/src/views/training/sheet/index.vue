@@ -106,6 +106,7 @@
           :sheet-id="sheetId"
           :state="view.state"
           :submitting="acting"
+          @input-start="handleTextInputStart"
           @submit="handleFirstAnswer"
         />
 
@@ -139,6 +140,8 @@
           :sheet-id="sheetId"
           :state="view.state"
           :retrieval-count="view.retrievalCount"
+          @material-open="handleMaterialOpen"
+          @evidence-select="handleEvidenceSelect"
         />
 
         <DisposePanel
@@ -185,6 +188,13 @@
     getTrainingBearerToken,
     type SseClientHandle
   } from '@/utils/training/sseClient'
+  import { createClockSync, type ClockSyncHandle } from '@/utils/training/clockSync'
+  import {
+    createBrowserCollectorTransport,
+    createCollector,
+    type CollectorHandle,
+    type TextInputSession
+  } from '@/utils/training/collector'
   import { useUserStore } from '@/store/modules/user'
   import AvatarStage from '@/components/training/AvatarStage.vue'
   import SheetTimer from '@/components/training/SheetTimer.vue'
@@ -208,9 +218,14 @@
   const clarifyInput = ref('')
   const sseStatus = ref<'connecting' | 'open' | 'reconnecting' | 'closed'>('connecting')
 
-  // 服务端时钟偏移（T-312 升级为 5 次中位数 clockSync.ts）
+  // 服务端 5 次采样中位数时钟同步与行为采集 SDK（T-312）
   const serverOffsetMs = ref(0)
   const serverNowMs = ref(Date.now())
+  let clockSync: ClockSyncHandle | null = null
+  let collector: CollectorHandle | null = null
+  let activeTextSession: TextInputSession | null = null
+  let lastActivityMs = Date.now()
+  let idleReported = false
   let clockTimer: ReturnType<typeof setInterval> | null = null
   let sseHandle: SseClientHandle | null = null
 
@@ -243,15 +258,58 @@
   }
 
   async function syncClockOnce() {
-    try {
-      const t0 = Date.now()
-      const res = await fetchTrainingServerTime()
-      const t1 = Date.now()
-      const rtt = t1 - t0
-      serverOffsetMs.value = res.serverNowMs - (t0 + Math.round(rtt / 2))
-      serverNowMs.value = Date.now() + serverOffsetMs.value
-    } catch {
-      // 保留当前偏移
+    if (!clockSync) {
+      clockSync = createClockSync({
+        fetchServerTime: fetchTrainingServerTime
+      })
+    }
+    const state = await clockSync.sync()
+    serverOffsetMs.value = state.offsetMs
+    serverNowMs.value = clockSync.getServerNowMs()
+  }
+
+  function markActivity() {
+    lastActivityMs = Date.now()
+    idleReported = false
+  }
+
+  function handleTextInputStart() {
+    markActivity()
+    if (!activeTextSession && collector) {
+      activeTextSession = collector.trackTextInputStart('FIRST_ANSWER')
+    }
+  }
+
+  function handleMaterialOpen(materialCode: string) {
+    markActivity()
+    collector?.emit({
+      type: 'MAT_OPEN',
+      actor: 'trainee',
+      modality: 'none',
+      target: materialCode,
+      payload: { materialCode }
+    })
+  }
+
+  function handleEvidenceSelect(chunk: { chunkId: string; materialCode: string; title?: string }) {
+    markActivity()
+    collector?.emit({
+      type: 'EVID_SELECT',
+      actor: 'trainee',
+      modality: 'none',
+      target: chunk.chunkId,
+      payload: { chunkId: chunk.chunkId, materialCode: chunk.materialCode, title: chunk.title }
+    })
+  }
+
+  const onVisibilityAttention = () => {
+    if (!collector || !view.value || ['SUBMITTED', 'ABORTED'].includes(view.value.state)) return
+    if (document.visibilityState === 'hidden') {
+      collector.emit({ type: 'TAB_BLUR', actor: 'trainee', modality: 'none', target: 'window' })
+      void collector.flush()
+    } else {
+      markActivity()
+      collector.emit({ type: 'TAB_FOCUS', actor: 'trainee', modality: 'none', target: 'window' })
     }
   }
 
@@ -296,6 +354,12 @@
     asrConfidence?: number | null
   }) {
     if (!view.value || view.value.state !== 'AWAIT_FIRST_ANSWER') return
+    markActivity()
+    if (activeTextSession) {
+      activeTextSession.noteLength(payload.text.length)
+      activeTextSession.finishAndEmit('FIRST_ANSWER', payload.modality)
+      activeTextSession = null
+    }
     acting.value = true
     try {
       const res = await submitTrainingFirstAnswer(sheetId.value, {
@@ -506,15 +570,42 @@
         }
       },
       onResync: () => {
+        void collector?.reconcile(collector.getLastServerSeq())
         void refreshView(true)
       }
     })
   }
 
+  function initCollector() {
+    collector?.destroy()
+    const token = getTrainingBearerToken(() => userStore.accessToken)
+    collector = createCollector({
+      sheetId: sheetId.value,
+      eventsUrl: `/api/training/sheets/${sheetId.value}/events`,
+      getAuthToken: () => token,
+      getClockOffsetMs: () => clockSync?.getOffsetMs() ?? serverOffsetMs.value,
+      getQuestionEndAt: () => view.value?.questionEndAt ?? null,
+      transport: createBrowserCollectorTransport(() => token)
+    })
+  }
+
   onMounted(async () => {
     await syncClockOnce()
+    initCollector()
+    markActivity()
+    document.addEventListener('visibilitychange', onVisibilityAttention)
     clockTimer = setInterval(() => {
-      serverNowMs.value = Date.now() + serverOffsetMs.value
+      serverNowMs.value = clockSync ? clockSync.getServerNowMs() : Date.now() + serverOffsetMs.value
+      if (
+        collector &&
+        view.value &&
+        !['INIT', 'SUBMITTED', 'ABORTED'].includes(view.value.state) &&
+        !idleReported &&
+        Date.now() - lastActivityMs >= 15_000
+      ) {
+        idleReported = true
+        collector.emit({ type: 'IDLE_15S', actor: 'trainee', modality: 'none', target: 'sheet' })
+      }
     }, 500)
     await refreshView()
     connectStream()
@@ -525,10 +616,14 @@
   })
 
   onBeforeUnmount(() => {
+    document.removeEventListener('visibilitychange', onVisibilityAttention)
     if (clockTimer) {
       clearInterval(clockTimer)
       clockTimer = null
     }
+    void collector?.flush()
+    collector?.destroy()
+    collector = null
     sseHandle?.close()
     sseHandle = null
   })
