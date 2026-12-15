@@ -54,18 +54,6 @@ import {
   controlSheet
 } from "./services/sheetActionService.mjs";
 import { ingestEvents, getServerTime, getTimeline } from "./services/eventService.mjs";
-import { scoreSheet as autoScoreSheet } from "./services/scoring/scoreService.mjs";
-import { getReviewPack, submitRaterScore, finalizeSheetScore } from "./services/reviewService.mjs";
-import { createRetrainTask, startRetrainTask, getRetrainCompare } from "./services/retrainService.mjs";
-import { getKpiOverview, getKpiTrend, getKpiGroupCompare, listKpiDrillSheets } from "./services/kpiService.mjs";
-import { trainingEvents } from "./services/trainingEvents.mjs";
-
-// 交卷自动触发机器评分（T-214）：进程内事件总线，失败不阻断交卷流程。
-trainingEvents.on("sheet.submitted", (payload) => {
-  autoScoreSheet(payload?.sheetId).catch((error) => {
-    console.error(`[training] auto score failed for sheet ${payload?.sheetId}: ${error?.message || error}`);
-  });
-});
 import { loadSheetForActor } from "./services/sheetActionService.mjs";
 import { subscribe, unsubscribe, getRingBufferAfter } from "./services/eventBroker.mjs";
 import { uploadRecording, readRecordingBytes } from "./services/recordingService.mjs";
@@ -73,6 +61,17 @@ import { getScriptNodeAudio } from "./services/ttsCacheService.mjs";
 import { listRules } from "./services/scoring/registry.mjs";
 import { scoreSheet, getMachineScore, previewScore } from "./services/scoring/scoreService.mjs";
 import { listScoringProfiles, getScoringProfile, createScoringProfile, updateScoringProfile } from "./services/scoring/profileService.mjs";
+import { getReviewPack, submitRaterScore, finalizeSheetScore, listPendingReviews } from "./services/reviewService.mjs";
+import { createRetrainTask, startRetrainTask, getRetrainCompare } from "./services/retrainService.mjs";
+import { getKpiOverview, getKpiTrend, getKpiGroupCompare, listKpiDrillSheets } from "./services/kpiService.mjs";
+import { trainingEvents } from "./services/trainingEvents.mjs";
+
+// 交卷自动触发机器评分（T-214）：进程内事件总线，失败不阻断交卷流程。
+trainingEvents.on("sheet.submitted", (payload) => {
+  scoreSheet(payload?.sheetId).catch((error) => {
+    console.error(`[training] auto score failed for sheet ${payload?.sheetId}: ${error?.message || error}`);
+  });
+});
 
 /**
  * @description 实训域接口版本号。
@@ -386,6 +385,42 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     return true;
   }
 
+  // ---- 双人评分提交与终评签发（T-216 / T-213 Fix-2）：从 sheetRoute 剥离，
+  // 统一走 SCORE 评分权限与 readJson 统一错误处理，严禁落入学员 PRACTICE 分支。 ----
+  const reviewActionMatch = url.pathname.match(/^\/api\/training\/sheets\/(\d+)(\/reviews|\/finalize)$/u);
+  if (reviewActionMatch && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE);
+    if (!authPayload) return true;
+    const sheetId = Number(reviewActionMatch[1]);
+    const action = reviewActionMatch[2];
+    try {
+      const body = await readJson(req);
+      if (action === "/reviews") ok(res, submitRaterScore(sheetId, authPayload, body));
+      else ok(res, finalizeSheetScore(sheetId, authPayload, body));
+    } catch (error) {
+      fail(
+        res,
+        error.statusCode || 500,
+        error.code || (action === "/reviews" ? "RATER_SUBMIT_FAILED" : "FINALIZE_FAILED"),
+        error.message,
+        error.details || null
+      );
+    }
+    return true;
+  }
+
+  // ---- 待复核/已签发答卷分页列表（T-213 Fix-2 补齐 `GET /api/admin/training/reviews`）----
+  if (url.pathname === "/api/admin/training/reviews" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE)) return true;
+    ok(res, listPendingReviews({
+      sessionId: url.searchParams.get("sessionId") || "",
+      status: url.searchParams.get("status") || "",
+      current: Number(url.searchParams.get("current") || 1),
+      size: Number(url.searchParams.get("size") || 20)
+    }));
+    return true;
+  }
+
   // ---- 答卷动作与状态机（T-206）：学员演练动作 + 教员控制 ----
   const sheetRoute = url.pathname.match(/^\/api\/training\/sheets\/(\d+)((\/[A-Za-z0-9_:\-]+)+)?$/u);
   if (sheetRoute) {
@@ -551,12 +586,6 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
         "/control": () => controlSheet(sheetId, authPayload, body)
       };
       let handler = actionHandlers[subPath];
-      if (!handler && subPath === "/reviews" && req.method === "POST") {
-        handler = () => submitRaterScore(sheetId, authPayload, body);
-      }
-      if (!handler && subPath === "/finalize" && req.method === "POST") {
-        handler = () => finalizeSheetScore(sheetId, authPayload, body);
-      }
       if (!handler && subPath === "/events" && req.method === "POST") {
         // 行为事件批量上报：body 可为 { events: [...] } 或直接是事件数组。
         const rawEvents = Array.isArray(body?.events) ? body.events : body;
@@ -641,18 +670,7 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     }
     return true;
   }
-  const reviewSubmitMatch = url.pathname.match(/^\/api\/training\/sheets\/(\d+)\/reviews$/u);
-  if (reviewSubmitMatch && req.method === "POST") {
-    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION);
-    if (!authPayload) return true;
-    try {
-      const body = await readJson(req);
-      created(res, submitRaterScore(Number(reviewSubmitMatch[1]), authPayload, body));
-    } catch (error) {
-      fail(res, error.statusCode || 500, error.code || "RATER_SUBMIT_FAILED", error.message, error.details || null);
-    }
-    return true;
-  }
+  // （T-213 Fix-2）评分人提交评分已剥离至上方专用处理器（SCORE 权限），此处不再重复挂载。
 
   // ---- 复训任务（T-217）----
   if (url.pathname === "/api/admin/training/retrain" && req.method === "POST") {

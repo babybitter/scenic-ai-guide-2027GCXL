@@ -1,11 +1,14 @@
 /**
- * @fileoverview 双人独立评分与终评签发克制测试（T-216）。
+ * @fileoverview 双人独立评分与终评签发克制测试（T-216 + T-213 Fix-2）。
  * @description 在内存库 + 随机端口 HTTP 服务上验证：
- * ① 评分人 a/b 独立提交互不可见（双盲隔离），教员可见全部；
+ * ① 评分人 a/b 独立提交，双方提交齐全后互见 2 条（双盲解除），教员裁定视角可见全部；
  * ② 改动机器建议子项不填理由 → 422 REASON_REQUIRED；
  * ③ 同一评分人重复提交 → 409；
- * ④ 签发后再提交评分或再签发均 → 409；
- * ⑤ admin_audit_logs 可查到签发记录。
+ * ④ `n_disputed_items` 与另一评分人十项逐项差异计数准确；
+ * ⑤ 签发后再提交评分（含未提交过的第三人 raterC → 409 SHEET_FINALIZED）或再签发均 → 409；
+ * ⑥ 签发前学员越权提交评分 → 403（SCORE 权限）；
+ * ⑦ `GET /api/admin/training/reviews` 待复核分页正确（pending/signed 过滤）；
+ * ⑧ `admin_audit_logs` 可查到签发记录且改动子项列表真实；`trainingEvents` 收到 `review.signed`。
  *
  * 运行前必须显式 `SQLITE_PATH=":memory:"`。
  */
@@ -21,6 +24,7 @@ import { fileURLToPath } from "node:url";
 const { startServer, stopServer, server } = await import("../src/app.mjs");
 const { createAdminUser } = await import("../src/services/userAdmin.mjs");
 const { getDb } = await import("../src/db/database.mjs");
+const { trainingEvents } = await import("../src/domains/training/services/trainingEvents.mjs");
 
 let passed = 0;
 /**
@@ -100,6 +104,7 @@ const baseUrl = `http://127.0.0.1:${server.address().port}`;
 createAdminUser({ username: "ins-t216", password: "Teach@12345", role: "instructor" });
 const raterA = createAdminUser({ username: "ra-t216", password: "Rate@12345", role: "instructor" });
 const raterB = createAdminUser({ username: "rb-t216", password: "Rate@12345", role: "instructor" });
+const raterC = createAdminUser({ username: "rc-t216", password: "Rate@12345", role: "instructor" });
 const traineeA = createAdminUser({ username: "tra-t216", password: "Learn@12345", role: "trainee" });
 
 try {
@@ -107,6 +112,7 @@ try {
   const instructorToken = await login("ins-t216", "Teach@12345", "instructor");
   const raterAToken = await login("ra-t216", "Rate@12345", "instructor");
   const raterBToken = await login("rb-t216", "Rate@12345", "instructor");
+  const raterCToken = await login("rc-t216", "Rate@12345", "instructor");
   const traineeAToken = await login("tra-t216", "Learn@12345", "trainee");
 
   const imported = await request("POST", "/api/admin/training/banks/import", adminToken, { bank: sourceBank });
@@ -166,21 +172,42 @@ try {
     assert.equal(packInstructor.body.data.raters.length, 1, "教员裁定视角应看到 a 的明细");
   });
 
-  await check("评分人 b 提交后双盲解除，双方可见对方", async () => {
+  await check("评分人 b 提交后双盲解除（各自可见 2 条）且 n_disputed_items 准确", async () => {
     const machineRowB = db.prepare("SELECT items_json FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheetId);
     const machineItemsB = JSON.parse(machineRowB.items_json || "{}");
+    // b 与机器仅在 F1 一项上翻面（改动必填理由），其余与机器一致 → 与 a 的差异应恰为 1。
     const raterBItems = {};
     for (const key of ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]) {
-      raterBItems[key] = machineItemsB[key]?.pass === true
-        ? { pass: true }
-        : { pass: false, reason: "不同意机器判定" };
+      raterBItems[key] = machineItemsB[key]?.pass === true ? { pass: true } : { pass: false, reason: "不同意机器判定" };
     }
+    raterBItems.F1 = { pass: !(machineItemsB.F1?.pass !== false), reason: "分歧测试：b 对 F1 持不同意见" };
     const submitB = await request("POST", `/api/training/sheets/${sheetId}/reviews`, raterBToken, {
       role: "b", items: raterBItems, total: 9
     });
-    assert.equal(submitB.status, 200);
+    assert.equal(submitB.status, 200, `评分人 b 提交应 200：${JSON.stringify(submitB.body?.error || {})}`);
+    assert.equal(submitB.body.data.nDisputedItems, 1, "b 与 a 应恰有 1 项分歧（F1）");
     const packB = await request("GET", `/api/admin/training/sheets/${sheetId}/review-pack`, raterBToken);
-    assert.equal(packB.body.data.raters.length, 1, "b 提交后应能看到 a 的明细");
+    assert.equal(packB.body.data.raters.length, 2, "双人提交齐全后 b 应看到 2 条评分记录");
+    assert.ok(packB.body.data.raters.some((r) => r.raterId === String(raterA.id)), "b 应能看到 a 的明细");
+    const packA = await request("GET", `/api/admin/training/sheets/${sheetId}/review-pack`, raterAToken);
+    assert.equal(packA.body.data.raters.length, 2, "双人提交齐全后 a 应看到 2 条评分记录");
+    const bRow = db.prepare("SELECT n_disputed_items, review_time_ms FROM training_scores WHERE sheet_id = ? AND layer = 'rater' AND rater_role = 'b'").get(sheetId);
+    assert.equal(bRow.n_disputed_items, 1, "落库 n_disputed_items 应为 1");
+    assert.ok(Number.isFinite(Number(bRow.review_time_ms)) && Number(bRow.review_time_ms) >= 0, "review_time_ms 应落库");
+    // 未带豁免的教员在双人齐全后也应可见 2 条。
+    const packInstructor2 = await request("GET", `/api/admin/training/sheets/${sheetId}/review-pack`, instructorToken);
+    assert.equal(packInstructor2.body.data.raters.length, 2);
+  });
+
+  await check("学员越权提交评分 → 403（SCORE 权限，T-213 Fix-2 路由剥离）", async () => {
+    const forbidden = await request("POST", `/api/training/sheets/${sheetId}/reviews`, traineeAToken, {
+      role: "a", items: allPassItems(), total: 10
+    });
+    assert.equal(forbidden.status, 403, "学员不得提交人工评分");
+    const forbiddenFinalize = await request("POST", `/api/training/sheets/${sheetId}/finalize`, traineeAToken, {
+      items: allPassItems(), total: 10
+    });
+    assert.equal(forbiddenFinalize.status, 403, "学员不得签发终评");
   });
 
   await check("改动机器建议子项不填理由 → 422 REASON_REQUIRED", async () => {
@@ -227,7 +254,22 @@ try {
     assert.equal(dup.body.error.code, "RATER_ALREADY_SUBMITTED");
   });
 
-  await check("教员签发终评：成功 + 审计 + 再签发 409", async () => {
+  await check("GET /api/admin/training/reviews 待复核分页正确（pending/signed 过滤）", async () => {
+    // 此前会话内 sheetId 与 sheet2Id 均已交卷；sheetId 即将签发 → 先断 pending 全量。
+    const pendingAll = await request("GET", `/api/admin/training/reviews?sessionId=${session.body.data.sessionId}&status=pending&current=1&size=1`, instructorToken);
+    assert.equal(pendingAll.status, 200);
+    assert.equal(pendingAll.body.data.size, 1);
+    assert.equal(pendingAll.body.data.records.length, 1, "size=1 应只返回 1 条");
+    assert.ok(pendingAll.body.data.total >= 2, "该场次应有 ≥2 份待复核答卷");
+    assert.ok(pendingAll.body.data.records.every((row) => row.finalized === false), "pending 列表不应含已签发答卷");
+    const traineeList = await request("GET", "/api/admin/training/reviews", traineeAToken);
+    assert.equal(traineeList.status, 403, "学员无 SCORE 权限");
+  });
+
+  await check("教员签发终评：成功 + 审计（真实改动子项）+ review.signed + 再签发/新评分人 409", async () => {
+    let signedEvent = null;
+    const onSigned = (payload) => { signedEvent = payload; };
+    trainingEvents.on("review.signed", onSigned);
     const finalize = await request("POST", `/api/training/sheets/${sheetId}/finalize`, instructorToken, {
       items: allPassItems({ G2: { pass: false, reason: "缺收束" } }),
       total: 9,
@@ -235,22 +277,45 @@ try {
       reviewOutcome: "manual_full"
     });
     assert.equal(finalize.status, 200, `签发应 200：${JSON.stringify(finalize.body?.error || {})}`);
-    assert.equal(finalize.body.data.sheetPass, true, "无关键错误 + 9 分 ≥ 8 → sheetPass");
+    assert.equal(finalize.body.data.sheetPass, true, "无关键错误 + G1 达标 + 9 分 ≥ 方案及格线 → sheetPass");
+    assert.equal(finalize.body.data.passTotalMin, 8, "及格线应取自默认评分方案");
     assert.ok(finalize.body.data.signedBy, "应记录签发人");
-    // 审计日志。
-    const audit = db.prepare("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE action = 'training.sheet.finalize'").get();
-    assert.ok(audit.n >= 1, "签发应写入审计日志");
+    assert.ok(signedEvent, "trainingEvents 应收到 review.signed 事件");
+    assert.equal(signedEvent.sheetId, sheetId);
+    assert.equal(signedEvent.finalScore, 9);
+    // 审计日志：真实改动子项列表（与机器建议对比）。
+    const auditRow = db
+      .prepare("SELECT details FROM admin_audit_logs WHERE action = 'training.sheet.finalize' ORDER BY id DESC LIMIT 1")
+      .get();
+    const auditDetails = JSON.parse(auditRow.details || "{}");
+    assert.ok(Array.isArray(auditDetails.changedItems), "审计应记录改动子项编码列表");
+    assert.equal(auditDetails.nItemsChanged, auditDetails.changedItems.length, "nItemsChanged 应等于真实改动子项数");
+    // 期望改动子项 = 终评（全通过除 G2=false）与机器建议逐项对比的差异集合（动态计算，不硬编码）。
+    const machineForDiff = JSON.parse(db.prepare("SELECT items_json FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheetId).items_json || "{}");
+    const finalPassByKey = { G2: false };
+    const expectedChangedExact = ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]
+      .filter((key) => Boolean(machineForDiff[key]?.pass) !== (finalPassByKey[key] ?? true))
+      .sort();
+    assert.deepEqual([...auditDetails.changedItems].sort(), expectedChangedExact, `改动子项应精确匹配：${JSON.stringify(expectedChangedExact)}`);
     // 再签发 409。
     const refinalize = await request("POST", `/api/training/sheets/${sheetId}/finalize`, instructorToken, {
       items: allPassItems(), total: 10
     });
     assert.equal(refinalize.status, 409);
     assert.equal(refinalize.body.error.code, "ALREADY_FINALIZED");
-    // 签发后再提交评分 409。
-    const resubmit = await request("POST", `/api/training/sheets/${sheetId}/reviews`, raterAToken, {
-      role: "b", items: allPassItems(), total: 10
+    // 已签发后再提交评分：用未提交过的第三名评分人 raterC → 409 SHEET_FINALIZED。
+    const resubmitC = await request("POST", `/api/training/sheets/${sheetId}/reviews`, raterCToken, {
+      role: "a", items: allPassItems(), total: 10
     });
-    assert.equal(resubmit.status, 409, "已签发答卷再提交评分应 409");
+    assert.equal(resubmitC.status, 409, "已签发答卷新评分人提交应 409");
+    assert.equal(resubmitC.body.error.code, "SHEET_FINALIZED");
+    // 已签发后 review-pack 自动解除双盲（isFinalized → 全量）。
+    const packAfter = await request("GET", `/api/admin/training/sheets/${sheetId}/review-pack`, raterAToken);
+    assert.equal(packAfter.body.data.raters.length, 2, "签发后双盲自动解除");
+    assert.ok(packAfter.body.data.final, "签发后应含 final 终评");
+    // signed 过滤。
+    const signedList = await request("GET", `/api/admin/training/reviews?sessionId=${session.body.data.sessionId}&status=signed`, instructorToken);
+    assert.ok(signedList.body.data.records.some((row) => row.sheetId === sheetId && row.finalized === true), "signed 列表应含已签发答卷");
   });
 
   console.log(`${passed}/${passed} passed`);
