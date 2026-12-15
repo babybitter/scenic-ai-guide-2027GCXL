@@ -6,7 +6,7 @@
  */
 
 import { fail, ok, created } from "../../http/response.mjs";
-import { readJson } from "../../http/request.mjs";
+import { getBearerToken, readJson, readMultipartForm } from "../../http/request.mjs";
 import { initSseResponse, writeSseFrame } from "../../http/sse.mjs";
 import { TRAINING_PERMISSIONS, requireTrainingPermission } from "./permissions.mjs";
 import { listMaterialSources, registerMaterialSource } from "./services/materialService.mjs";
@@ -56,6 +56,8 @@ import {
 import { ingestEvents, getServerTime, getTimeline } from "./services/eventService.mjs";
 import { loadSheetForActor } from "./services/sheetActionService.mjs";
 import { subscribe, unsubscribe, getRingBufferAfter } from "./services/eventBroker.mjs";
+import { uploadRecording, readRecordingBytes } from "./services/recordingService.mjs";
+import { getScriptNodeAudio } from "./services/ttsCacheService.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -370,7 +372,7 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
   }
 
   // ---- 答卷动作与状态机（T-206）：学员演练动作 + 教员控制 ----
-  const sheetRoute = url.pathname.match(/^\/api\/training\/sheets\/(\d+)(\/[a-z-]+)?$/u);
+  const sheetRoute = url.pathname.match(/^\/api\/training\/sheets\/(\d+)((\/[A-Za-z0-9_:\-]+)+)?$/u);
   if (sheetRoute) {
     const sheetId = Number(sheetRoute[1]);
     const subPath = sheetRoute[2] || "";
@@ -397,6 +399,74 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
           questionEndAt: sheet.question_end_at
         }
       });
+      return true;
+    }
+    // 录音上传/受控读取（T-209）与脚本音频（T-210）。
+    if (subPath === "/audio" && req.method === "POST") {
+      const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+      if (!authPayload) return true;
+      try {
+        const form = await readMultipartForm(req, 12 * 1024 * 1024);
+        const audioFile = form.files?.audio || form.files?.file || Object.values(form.files || {})[0];
+        const result = await uploadRecording({
+          sheetId,
+          authPayload,
+          file: audioFile,
+          fields: form.fields
+        });
+        created(res, result);
+      } catch (error) {
+        fail(res, error.statusCode || 500, error.code || "AUDIO_UPLOAD_FAILED", error.message, error.details || null);
+      }
+      return true;
+    }
+    const audioReadMatch = subPath.match(/^\/audio\/(\d+)$/u);
+    if (audioReadMatch && req.method === "GET") {
+      const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+      if (!authPayload) return true;
+      try {
+        const result = await readRecordingBytes({
+          sheetId,
+          recordingId: Number(audioReadMatch[1]),
+          authPayload,
+          rangeHeader: req.headers.range || null
+        });
+        res.writeHead(result.status, result.headers);
+        res.end(result.body);
+      } catch (error) {
+        if (error.statusCode === 416 && error.details?.["content-range"]) {
+          res.writeHead(416, { "content-range": error.details["content-range"] });
+          res.end();
+          return true;
+        }
+        fail(res, error.statusCode || 500, error.code || "AUDIO_READ_FAILED", error.message);
+      }
+      return true;
+    }
+    const scriptAudioMatch = subPath.match(/^\/script-audio\/([A-Za-z0-9_:-]+)$/u);
+    if (scriptAudioMatch && req.method === "GET") {
+      const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+      if (!authPayload) return true;
+      try {
+        const audio = await getScriptNodeAudio({
+          sheetId,
+          nodeId: scriptAudioMatch[1],
+          authPayload,
+          options: {
+            voice: url.searchParams.get("voice") || "",
+            speed: Number(url.searchParams.get("speed") || 1)
+          }
+        });
+        res.writeHead(200, {
+          "content-type": audio.mimeType,
+          "content-length": String(audio.body.length),
+          "x-tts-hash": audio.hash,
+          "cache-control": "private, max-age=86400"
+        });
+        res.end(audio.body);
+      } catch (error) {
+        fail(res, error.statusCode || 500, error.code || "SCRIPT_AUDIO_FAILED", error.message);
+      }
       return true;
     }
     if (req.method === "GET" && !subPath) {
