@@ -148,6 +148,13 @@ import { getActiveKnowledgeVersion } from "./knowledgeBuild.mjs";
 import { config } from "../config.mjs";
 import { createRetrievalTraceId, recordRetrievalTrace } from "./retrievalTrace.mjs";
 import { detectOutOfScope } from "./guardrails.mjs";
+import {
+  detectFactConflicts,
+  compareMaterialFacts as compareMaterialFactsImpl,
+  extractFactsFromResults,
+  OPEN_TIME_TERMS,
+  OPENING_HOURS_FACT
+} from "./factCompare.mjs";
 import { buildQueryPlan } from "./retrieval/query.mjs";
 import { buildBm25Index, searchBm25 } from "./retrieval/bm25.mjs";
 import { maximalMarginalRelevance, reciprocalRankFusion } from "./retrieval/fusion.mjs";
@@ -438,20 +445,6 @@ const stopWords = new Set([
  * @type {Set<string>} 不足以进行景点局部匹配的通用灵山名称。
  */
 const genericSpotTokens = new Set(["灵山", "靈山", "霊山", "lingshan", "링산", "หลิงซาน"]);
-
-/**
- * @description
- * 景区或景点营业时间相关的多语言词汇。
- * @type {RegExp} 景区或景点营业时间相关的多语言词汇。
- */
-const OPEN_TIME_TERMS = /(开放时间|開放時間|营业时间|營業時間|运营时间|運營時間|开园|開園|闭园|閉園|闭馆|閉館|开放|開放|全天开放|opening\s*hours?|open(?:ing)?|clos(?:e|es|ing)|운영\s*시간|개장|폐장|営業時間|開園|閉園|เวลาเปิด|เวลาปิด)/iu;
-
-/**
- * @description
- * 可确认正在描述营业时段而非“建成开放”等历史事件的模式。
- * @type {RegExp} 可确认正在描述营业时段而非“建成开放”等历史事件的模式。
- */
-const OPENING_HOURS_FACT = /(?:\d{1,2}:\d{2}\s*(?:[-–—~～至到]|to)\s*\d{1,2}:\d{2}\s*(?:开放|開放|营业|營業|运营|運營|open)?|(?:开放时间|開放時間|营业时间|營業時間|运营时间|運營時間|开园|開園|闭园|閉園|闭馆|閉館|opening\s*hours?|closes?|closing|운영\s*시간|개장|폐장|営業時間|開園|閉園|เวลาเปิด|เวลาปิด)[^。；;\n]{0,32}\d{1,2}:\d{2}|全天开放|全天開放|open\s+all\s+day)/iu;
 
 /**
  * @description
@@ -1816,229 +1809,36 @@ function createCitation(chunk, spot) {
  * const conflicts = detectConflictingFacts(results, [{ intent: "ticket", preferredTerms: [], preferredDocuments: [] }]);
  */
 export function detectConflictingFacts(results, intents = [], context = {}) {
-  const conflicts = [];
-  const selected = selectConflictResults(results, context.spotMatches || []);
-  if (intents.some((intent) => intent.intent === "open_time")) {
-    conflicts.push(...collectScopedConflicts(
-      selected.flatMap((result) => extractOpeningTimeFacts(result)),
-      "time"
-    ));
-  }
-  if (intents.some((intent) => intent.intent === "performance_time")) {
-    conflicts.push(...collectScopedConflicts(
-      selected.flatMap((result) => extractPerformanceTimeFacts(result)),
-      "time"
-    ));
-  }
-  if (intents.some((intent) => intent.intent === "ticket")) {
-    conflicts.push(...collectScopedConflicts(
-      selected.flatMap((result) => extractPriceFacts(result)),
-      "price"
-    ));
-  }
-  conflicts.push(...collectScopedConflicts(
-    selected.flatMap((result) => extractPatternFacts(
-      result,
-      /(?:临时闭园|临时关闭|暂停开放|暂停营业|正常开放|恢复开放|闭馆)/gu
-    )),
-    "opening_status"
-  ));
-  return conflicts;
+  // 冲突抽取与比对逻辑统一收敛在 factCompare.mjs（含扩充的 6 类属性词典）；
+  // 本入口保留原签名与原 4 类导览冲突行为，仅做委托。
+  return detectFactConflicts(results, intents, context, {
+    inferScenicArea: (clause) => inferScenicAreaFromQuery(clause)
+  });
 }
 
 /**
  * @description
- * 选择与明确景点命中一致的事实冲突候选。
- * @param {object[]} results 候选结果。
- * @param {SpotMatch[]} spotMatches 景点命中。
- * @returns {object[]} 与明确景点一致的冲突候选。
+ * 题库编辑页"事实并排比较"入口：对两份资料分别抽取事实并比较（见 factCompare.mjs）。
+ * @param {object[]} resultsA 来源甲的检索候选。
+ * @param {object[]} resultsB 来源乙的检索候选。
+ * @param {object} [options={}] 抽取选项。
+ * @returns {{factsA: object[], factsB: object[], comparison: Array<object>, conflicts: Array<object>}} 比较结果。
  */
-function selectConflictResults(results, spotMatches) {
-  const ids = new Set(spotMatches.map((spot) => spot.id));
-  if (ids.size === 0) return results.slice(0, 8);
-  const exact = results.filter((result) => ids.has(result.scenicSpotId));
-  return (exact.length > 0 ? exact : results).slice(0, 8);
+export function compareMaterialFacts(resultsA, resultsB, options = {}) {
+  return compareMaterialFactsImpl(resultsA, resultsB, {
+    ...options,
+    inferScenicArea: options.inferScenicArea || ((clause) => inferScenicAreaFromQuery(clause))
+  });
 }
 
-/**
- * @description
- * 提取开放/闭馆语句中的营业时刻，忽略演出时间、建议入园时间和开园仪式。
- * @param {object} result 检索结果。
- * @returns {Array<{scope: string, value: string, citation: string}>} 带实体与季节作用域的时刻事实。
- */
-function extractOpeningTimeFacts(result) {
-  const facts = [];
-  const clauses = String(result.content || "").split(/[。；;，,\n]+/u).map((item) => item.trim()).filter(Boolean);
-  for (const rawClause of clauses) {
-    const clause = rawClause.replace(/开园仪式|開園儀式/gu, "");
-    if (!OPEN_TIME_TERMS.test(clause) || !OPENING_HOURS_FACT.test(clause)) continue;
-    const condition = /(冬季|winter|겨울|冬期|ฤดูหนาว)/iu.test(clause) ? "winter" : "general";
-    const scope = `${resolveFactEntity(result, clause)}:${condition}`;
-    const citation = result.citation?.citationId || result.id;
-    const ranges = [...clause.matchAll(/\b(\d{1,2}:\d{2})\s*(?:[-–—~～至到]|to)\s*(\d{1,2}:\d{2})\b/giu)];
-    if (ranges.length > 0) {
-      for (const match of ranges) facts.push({ scope, value: `${match[1]}-${match[2]}`, citation });
-      continue;
-    }
-    if (/(全天开放|全天開放|open\s+all\s+day)/iu.test(clause)) {
-      facts.push({ scope, value: "全天开放", citation });
-      continue;
-    }
-    for (const time of [...new Set(clause.match(/\b\d{1,2}:\d{2}\b/gu) || [])]) {
-      facts.push({ scope, value: time, citation });
-    }
-  }
-  return facts;
-}
 
-/**
- * @description
- * 提取按演出实体分组的场次时间事实。
- * @param {object} result 检索结果。
- * @returns {Array<{scope: string, value: string, citation: string}>} 演出时刻事实。
- */
-function extractPerformanceTimeFacts(result) {
-  const facts = [];
-  const clauses = String(result.content || "").split(/[。；;\n]+/u).map((item) => item.trim()).filter(Boolean);
-  for (const clause of clauses) {
-    if (!/(演出|表演|场次|上演|show|performance|공연|การแสดง)/iu.test(clause)) continue;
-    const citation = result.citation?.citationId || result.id;
-    const scope = `${resolvePerformanceEntity(result, clause)}:performance`;
-    for (const time of [...new Set(clause.match(/\b\d{1,2}:\d{2}\b/gu) || [])]) {
-      facts.push({ scope, value: time, citation });
-    }
-  }
-  return facts;
-}
 
-/**
- * @description
- * 从检索结果和语句中确定演出实体作用域。
- * @param {object} result 检索结果。
- * @param {string} clause 演出语句。
- * @returns {string} 演出实体作用域。
- */
-function resolvePerformanceEntity(result, clause) {
-  const namedEvents = [
-    [/(九龙灌浴|九龍灌浴)/u, "九龙灌浴"],
-    [/(灵山吉祥颂|靈山吉祥頌|吉祥颂|吉祥頌)/u, "灵山吉祥颂"],
-    [/(禅行|禪行)/u, "禅行"],
-    [/(水上禅舞|水上禪舞)/u, "水上禅舞"],
-    [/(开园仪式|開園儀式)/u, "开园仪式"]
-  ];
-  const named = namedEvents.find(([pattern]) => pattern.test(clause));
-  if (named) return `event:${named[1]}`;
-  return resolveFactEntity(result, clause);
-}
 
-/**
- * @description
- * 按指定模式提取带实体作用域的事实。
- * @param {object} result 检索结果。
- * @param {RegExp} pattern 事实模式。
- * @returns {Array<{scope: string, value: string, citation: string}>} 作用域事实。
- */
-function extractPatternFacts(result, pattern) {
-  const citation = result.citation?.citationId || result.id;
-  return [...new Set(String(result.content || "").match(pattern) || [])].map((value) => ({
-    scope: resolveFactEntity(result, String(result.content || "")),
-    value,
-    citation
-  }));
-}
 
-/**
- * @description
- * 提取按票种类别归一化的价格事实。
- * @param {object} result 检索结果。
- * @returns {Array<{scope: string, value: string, citation: string}>} 按票种分类的价格事实。
- */
-function extractPriceFacts(result) {
-  const facts = [];
-  const citation = result.citation?.citationId || result.id;
-  const lines = String(result.content || "").split(/[\n。；;]/u).map((line) => line.trim()).filter(Boolean);
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    const matches = [...line.matchAll(/\b\d+(?:\.\d+)?\s*元\b/gu)];
-    if (matches.length === 0) continue;
-    for (const match of matches) {
-      const labelContext = `${lines[index - 1] || ""} ${line.slice(0, match.index)}`.slice(-64);
-      const category = priceCategory(labelContext);
-      const entity = resolveFactEntity(result, labelContext);
-      facts.push({ scope: `${entity}:${category}`, value: match[0], citation });
-    }
-  }
-  return facts;
-}
 
-/**
- * @description
- * 将价格邻近标签归一化为稳定票种类别。
- * @param {string} value 价格邻近标签。
- * @returns {string} 稳定票种类别。
- */
-function priceCategory(value) {
-  const categories = [
-    ["adult", /(成人|adult)/giu],
-    ["concession", /(半价|半價|优惠|優惠|学生|學生|concession|student|割引)/giu],
-    ["free", /(免票|免费|免費|free)/giu],
-    ["bundle", /(联票|聯票|套票|package|bundle)/giu],
-    ["shuttle", /(观光车|觀光車|接驳|接駁|shuttle)/giu],
-    ["dining", /(素斋|素齋|餐饮|餐飲|套餐|自助|面|麵|dining|buffet)/giu]
-  ];
-  let selected = "general";
-  let selectedIndex = -1;
-  for (const [category, pattern] of categories) {
-    for (const match of String(value || "").matchAll(pattern)) {
-      if (match.index > selectedIndex) {
-        selected = category;
-        selectedIndex = match.index;
-      }
-    }
-  }
-  return selected;
-}
 
-/**
- * @description
- * 根据检索结果和事实语句生成实体作用域键。
- * @param {object} result 检索结果。
- * @param {string} clause 事实所在语句。
- * @returns {string} 实体作用域键。
- */
-function resolveFactEntity(result, clause) {
-  const explicitArea = inferScenicAreaFromQuery(clause);
-  if (explicitArea) return `area:${explicitArea}`;
-  if (/(景区|景區|园区|園區|scenic\s*area|tourist\s*area|관광지|観光地|เขตท่องเที่ยว)/iu.test(clause)) {
-    return `area:${result.scenicArea || "global"}`;
-  }
-  return `entity:${result.scenicSpotId || result.scenicSpotName || result.scenicArea || "global"}`;
-}
 
-/**
- * @description
- * 汇总同一实体作用域内取值不一致的事实。
- * @param {Array<{scope: string, value: string, citation: string}>} facts 事实记录。
- * @param {string} field 字段名。
- * @returns {Array<{field: string, values: string[], citations: string[]}>} 冲突摘要。
- */
-function collectScopedConflicts(facts, field) {
-  const groups = new Map();
-  for (const fact of facts) {
-    const group = groups.get(fact.scope) || new Map();
-    const citations = group.get(fact.value) || [];
-    citations.push(fact.citation);
-    group.set(fact.value, citations);
-    groups.set(fact.scope, group);
-  }
-  const conflicts = [];
-  for (const values of groups.values()) {
-    const citations = [...new Set([...values.values()].flat())];
-    if (values.size <= 1 || citations.length <= 1) continue;
-    conflicts.push({ field, values: [...values.keys()], citations });
-  }
-  return conflicts;
-}
+
 
 /**
  * @description
