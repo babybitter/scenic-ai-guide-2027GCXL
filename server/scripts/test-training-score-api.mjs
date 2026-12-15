@@ -1,0 +1,228 @@
+/**
+ * @fileoverview 评分 REST 接口克制测试（T-214）。
+ * @description 在内存库 + 随机端口 HTTP 服务上验证：
+ * ① 交卷自动触发 machine 评分（进程内事件总线联动）；
+ * ② 连续两次 POST /score 返回同一条记录且表中仅 1 行（幂等）；
+ * ③ score/preview 不写数据库；单次评分 HTTP 耗时 < 100ms；
+ * ④ 结业测未签发前学员 GET /score 返回 403（防泄分）；教员可查；
+ * ⑤ 评分落库后 eventBroker 推送 score 帧（通过 SSE 客户端验证）。
+ *
+ * 运行前必须显式 `SQLITE_PATH=":memory:"`。
+ */
+process.env.SQLITE_PATH = ":memory:";
+process.env.ADMIN_PASSWORD = "admin123";
+process.env.JWT_SECRET = "training-score-api-test-secret";
+process.env.TRAINING_EVENT_LOG_DIR = "off";
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { performance } from "node:perf_hooks";
+
+const { startServer, stopServer, server } = await import("../src/app.mjs");
+const { createAdminUser } = await import("../src/services/userAdmin.mjs");
+const { getDb } = await import("../src/db/database.mjs");
+
+let passed = 0;
+/**
+ * @description 执行断言并累计通过数。
+ * @param {string} name 测试名称。
+ * @param {() => Promise<void>|void} fn 断言回调。
+ * @returns {Promise<void>}
+ */
+async function check(name, fn) {
+  await fn();
+  passed += 1;
+  console.log(`PASS  ${name}`);
+}
+
+/**
+ * @description 通过登录接口获取令牌。
+ * @param {string} userName 用户名。
+ * @param {string} password 密码。
+ * @param {string} role 登录角色。
+ * @returns {Promise<string>} Bearer 令牌。
+ */
+async function login(userName, password, role) {
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: userName, password, role })
+  });
+  assert.equal(response.status, 200);
+  return (await response.json()).data.token;
+}
+
+/**
+ * @description 携带令牌请求 JSON 接口。
+ * @param {string} method HTTP 方法。
+ * @param {string} path 请求路径。
+ * @param {string} token Bearer 令牌。
+ * @param {*} [body] 请求体。
+ * @returns {Promise<{status: number, body: *}>} 响应。
+ */
+async function request(method, path, token, body) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      authorization: token ? `Bearer ${token}` : "",
+      ...(body ? { "content-type": "application/json" } : {})
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let parsed = null;
+  try {
+    parsed = await response.json();
+  } catch {
+    parsed = null;
+  }
+  return { status: response.status, body: parsed };
+}
+
+/**
+ * @description 把答卷驱动到已交卷（完整七步演练的最短路径）。
+ * @param {number} sheetId 答卷 ID。
+ * @param {string} token 学员令牌。
+ * @param {string} finalText 最终答复。
+ * @returns {Promise<void>}
+ */
+async function driveToSubmitted(sheetId, token, finalText) {
+  await request("POST", `/api/training/sheets/${sheetId}/open`, token);
+  await request("POST", `/api/training/sheets/${sheetId}/question-end`, token);
+  await request("POST", `/api/training/sheets/${sheetId}/first-answer`, token, { text: "首答内容。" });
+  await request("POST", `/api/training/sheets/${sheetId}/draft-confirm`, token, { text: "确认稿内容。" });
+  await request("POST", `/api/training/sheets/${sheetId}/final-reply`, token, { text: finalText });
+  const submit = await request("POST", `/api/training/sheets/${sheetId}/submit`, token);
+  assert.equal(submit.status, 200, `交卷应成功：${JSON.stringify(submit.body?.error || {})}`);
+}
+
+const sourceBank = JSON.parse(
+  readFileSync(fileURLToPath(new URL("../../simulation/question_bank/lingshan_consult_bank.v1.0.0.json", import.meta.url)), "utf8")
+);
+
+await startServer({ host: "127.0.0.1", port: 0 });
+const baseUrl = `http://127.0.0.1:${server.address().port}`;
+createAdminUser({ username: "ins-t214", password: "Teach@12345", role: "instructor" });
+const traineeA = createAdminUser({ username: "traA-t214", password: "Learn@12345", role: "trainee" });
+const traineeB = createAdminUser({ username: "traB-t214", password: "Learn@12345", role: "trainee" });
+
+try {
+  const adminToken = await login("admin", "admin123", "admin");
+  const instructorToken = await login("ins-t214", "Teach@12345", "instructor");
+  const traineeAToken = await login("traA-t214", "Learn@12345", "trainee");
+  const traineeBToken = await login("traB-t214", "Learn@12345", "trainee");
+
+  const imported = await request("POST", "/api/admin/training/banks/import", adminToken, { bank: sourceBank });
+  assert.equal(imported.status, 200);
+  const publishedClone = await request("POST", `/api/admin/training/banks/${imported.body.data.bankRowId}/clone`, adminToken, { nextVersion: "1.0.1" });
+  await request("POST", `/api/admin/training/banks/${publishedClone.body.data.newRowId}/validate`, adminToken);
+  await request("POST", `/api/admin/training/banks/${publishedClone.body.data.newRowId}/publish`, adminToken);
+  const session = await request("POST", "/api/admin/training/sessions", instructorToken, {
+    title: "T-214 评分测试",
+    mode: "graduation",
+    purpose: "post",
+    bankRowId: publishedClone.body.data.newRowId,
+    paper: "A",
+    traineeIds: [traineeA.id, traineeB.id]
+  });
+  assert.equal(session.status, 201);
+  const sessionId = session.body.data.sessionId;
+  const sheetAId = (await request("GET", "/api/training/my-sheets", traineeAToken)).body.data.records
+    .filter((sheet) => sheet.sessionId === sessionId)[0].id;
+  const sheetBId = (await request("GET", "/api/training/my-sheets", traineeBToken)).body.data.records
+    .filter((sheet) => sheet.sessionId === sessionId)[0].id;
+
+  await check("交卷自动触发 machine 评分（事件总线联动）", async () => {
+    await driveToSubmitted(sheetAId, traineeAToken, "已为您核实完毕。请问还有其他可以帮您的吗？");
+    // 等待自动评分完成（进程内事件总线为异步触发）。
+    const db = getDb();
+    let scoreRow = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      scoreRow = db.prepare("SELECT * FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheetAId);
+      if (scoreRow) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(scoreRow, "交卷后应自动产生 machine 层评分");
+    assert.equal(scoreRow.review_outcome, "machine_confirmed");
+    assert.ok(scoreRow.total >= 0 && scoreRow.total <= 10);
+    assert.match(scoreRow.items_json, /^\{.*\}$/su);
+  });
+
+  await check("连续两次 POST /score 幂等：同一条记录且表中仅 1 行", async () => {
+    const db0 = getDb();
+    const autoRow = db0.prepare("SELECT id FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheetAId);
+    const first = await request("POST", `/api/training/sheets/${sheetAId}/score`, instructorToken);
+    assert.equal(first.status, 201, `首次评分应 201：${JSON.stringify(first.body?.error || {})}`);
+    assert.equal(first.body.data.scoreId, autoRow.id, "POST /score 应复用自动评分的同一记录");
+    const second = await request("POST", `/api/training/sheets/${sheetAId}/score`, instructorToken);
+    assert.equal(second.status, 201);
+    assert.equal(second.body.data.reused, true, "第二次应幂等复用");
+    assert.equal(second.body.data.scoreId, first.body.data.scoreId, "两次应返回同一评分记录 ID");
+    const db = getDb();
+    const count = db.prepare("SELECT COUNT(*) AS n FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheetAId).n;
+    assert.equal(count, 1, "machine 层应仅 1 行");
+  });
+
+  await check("结业测未签发前学员查分 403；教员可查", async () => {
+    const trainee = await request("GET", `/api/training/sheets/${sheetAId}/score`, traineeAToken);
+    assert.equal(trainee.status, 403, "结业测未签发前学员查分应 403");
+    assert.equal(trainee.body.error.code, "SCORE_HIDDEN");
+    const other = await request("GET", `/api/training/sheets/${sheetAId}/score`, traineeBToken);
+    assert.equal(other.status, 403, "学员 B 查学员 A 评分应 403");
+    const instructor = await request("GET", `/api/training/sheets/${sheetAId}/score`, instructorToken);
+    assert.equal(instructor.status, 200);
+    assert.ok(instructor.body.data.totalScore >= 0);
+  });
+
+  await check("score/preview 纯内存试算不落库；耗时 < 100ms", async () => {
+    const db = getDb();
+    const scoresBefore = db.prepare("SELECT COUNT(*) AS n FROM training_scores").get().n;
+    const startedAt = performance.now();
+    const preview = await request("POST", "/api/training/score/preview", instructorToken, {
+      input: { sheetId: sheetAId }
+    });
+    const elapsed = performance.now() - startedAt;
+    assert.equal(preview.status, 200, `试算应 200：${JSON.stringify(preview.body?.error || {})}`);
+    assert.ok(elapsed < 100, `试算 HTTP 耗时应 < 100ms，实际 ${elapsed.toFixed(1)}ms`);
+    const scoresAfter = db.prepare("SELECT COUNT(*) AS n FROM training_scores").get().n;
+    assert.equal(scoresBefore, scoresAfter, "试算不得写入评分表");
+    assert.ok(preview.body.data.provenance.sealHash, "试算输出应含 provenance");
+  });
+
+  await check("评分落库后 eventBroker 推送 score 帧", async () => {
+    await driveToSubmitted(sheetBId, traineeBToken, "已完成接待。请问还有其他可以帮您的吗？");
+    // 订阅 sheet 频道后手动触发重评分以观察 score 帧。
+    const controller = new AbortController();
+    const response = await fetch(`${baseUrl}/api/training/sheets/${sheetBId}/stream`, {
+      headers: { authorization: `Bearer ${traineeBToken}` },
+      signal: controller.signal
+    });
+    assert.equal(response.status, 200);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let sawScore = false;
+    // 后台持续读取（Promise.race 丢弃 read 结果会永久丢 chunk）。
+    const readLoop = (async () => {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+      }
+    })();
+    await request("POST", `/api/training/sheets/${sheetBId}/score`, instructorToken, { recompute: true });
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline && !sawScore) {
+      if (buffer.includes("event: score")) sawScore = true;
+      if (!sawScore) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    controller.abort();
+    await readLoop.catch(() => {});
+    assert.ok(sawScore, "sheet 频道应收到 event: score 帧");
+  });
+
+  console.log(`${passed}/${passed} passed`);
+} finally {
+  await Promise.race([stopServer(), new Promise((resolve) => setTimeout(resolve, 3000))]).catch(() => {});
+}
+process.exit(0);

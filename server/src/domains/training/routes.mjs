@@ -54,11 +54,21 @@ import {
   controlSheet
 } from "./services/sheetActionService.mjs";
 import { ingestEvents, getServerTime, getTimeline } from "./services/eventService.mjs";
+import { scoreSheet as autoScoreSheet } from "./services/scoring/scoreService.mjs";
+import { trainingEvents } from "./services/trainingEvents.mjs";
+
+// 交卷自动触发机器评分（T-214）：进程内事件总线，失败不阻断交卷流程。
+trainingEvents.on("sheet.submitted", (payload) => {
+  autoScoreSheet(payload?.sheetId).catch((error) => {
+    console.error(`[training] auto score failed for sheet ${payload?.sheetId}: ${error?.message || error}`);
+  });
+});
 import { loadSheetForActor } from "./services/sheetActionService.mjs";
 import { subscribe, unsubscribe, getRingBufferAfter } from "./services/eventBroker.mjs";
 import { uploadRecording, readRecordingBytes } from "./services/recordingService.mjs";
 import { getScriptNodeAudio } from "./services/ttsCacheService.mjs";
 import { listRules } from "./services/scoring/registry.mjs";
+import { scoreSheet, getMachineScore, previewScore } from "./services/scoring/scoreService.mjs";
 import { listScoringProfiles, getScoringProfile, createScoringProfile, updateScoringProfile } from "./services/scoring/profileService.mjs";
 
 /**
@@ -445,6 +455,28 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
       }
       return true;
     }
+    // 评分端点（T-214）：学员不可主动评分；查分走权限与泄分防护。
+    if (subPath === "/score" && req.method === "POST") {
+      const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION);
+      if (!authPayload) return true;
+      try {
+        const body = await readJson(req).catch(() => ({}));
+        created(res, await scoreSheet(sheetId, { recompute: body?.recompute === true }));
+      } catch (error) {
+        fail(res, error.statusCode || 500, error.code || "SCORE_FAILED", error.message);
+      }
+      return true;
+    }
+    if (subPath === "/score" && req.method === "GET") {
+      const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+      if (!authPayload) return true;
+      try {
+        ok(res, getMachineScore(sheetId, authPayload));
+      } catch (error) {
+        fail(res, error.statusCode || 500, error.code || "SCORE_READ_FAILED", error.message);
+      }
+      return true;
+    }
     const scriptAudioMatch = subPath.match(/^\/script-audio\/([A-Za-z0-9_:-]+)$/u);
     if (scriptAudioMatch && req.method === "GET") {
       const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
@@ -571,6 +603,19 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
       ok(res, updateScoringProfile(profileItemMatch[1], { ...body, actor: authPayload }));
     } catch (error) {
       fail(res, error.statusCode || 500, error.code || "PROFILE_UPDATE_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+
+  // ---- 评分试算预览（T-214）：纯内存不落库 ----
+  if (url.pathname === "/api/training/score/preview" && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      ok(res, await previewScore(body?.input || body, body?.profileOverride));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "SCORE_PREVIEW_FAILED", error.message, error.details || null);
     }
     return true;
   }
