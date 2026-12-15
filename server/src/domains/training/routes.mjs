@@ -35,6 +35,23 @@ import {
   listTraineeSessions,
   listTraineeSheets
 } from "./services/sessionService.mjs";
+import {
+  getSheetView,
+  openSheet,
+  markQuestionEnd,
+  markFollowupEnd,
+  submitFirstAnswer,
+  submitClarify,
+  submitSearch,
+  submitDraftConfirm,
+  reviseDraft,
+  registerPending,
+  submitTransfer,
+  submitFinalReply,
+  reviseFinalReply,
+  submitSheet,
+  controlSheet
+} from "./services/sheetActionService.mjs";
 
 /**
  * @description 实训域接口版本号。
@@ -302,7 +319,65 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     return true;
   }
 
-  // TODO(T-206+): 挂载答卷动作、事件、评分、复核、复训、KPI 等子路由。
+  // ---- 答卷动作与状态机（T-206）：学员演练动作 + 教员控制 ----
+  const sheetRoute = url.pathname.match(/^\/api\/training\/sheets\/(\d+)(\/[a-z-]+)?$/u);
+  if (sheetRoute) {
+    const sheetId = Number(sheetRoute[1]);
+    const subPath = sheetRoute[2] || "";
+    if (req.method === "GET" && !subPath) {
+      const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+      if (!authPayload) return true;
+      try {
+        ok(res, await getSheetView(sheetId, authPayload));
+      } catch (error) {
+        fail(res, error.statusCode || 500, error.code || "SHEET_VIEW_FAILED", error.message);
+      }
+      return true;
+    }
+    // 学员动作统一走 PRACTICE 权限；控制动作走 SESSION 权限（教员）。
+    const isControl = subPath === "/control";
+    const authPayload = requireTrainingPermission(
+      req,
+      res,
+      isControl ? TRAINING_PERMISSIONS.SESSION : TRAINING_PERMISSIONS.PRACTICE
+    );
+    if (!authPayload) return true;
+    if (req.method !== "POST" || !subPath) {
+      fail(res, 405, "METHOD_NOT_ALLOWED", "Only POST is allowed for sheet actions.");
+      return true;
+    }
+    try {
+      const body = await readJson(req).catch(() => ({}));
+      const actionHandlers = {
+        "/open": () => openSheet(sheetId, authPayload, body),
+        "/question-end": () => markQuestionEnd(sheetId, authPayload),
+        "/followup-end": () => markFollowupEnd(sheetId, authPayload),
+        "/first-answer": () => submitFirstAnswer(sheetId, authPayload, body),
+        "/clarify": () => submitClarify(sheetId, authPayload, body),
+        "/search": () => submitSearch(sheetId, authPayload, body),
+        "/draft-confirm": () => submitDraftConfirm(sheetId, authPayload, body),
+        "/draft-revise": () => reviseDraft(sheetId, authPayload),
+        "/pending": () => registerPending(sheetId, authPayload, body),
+        "/transfer": () => submitTransfer(sheetId, authPayload, body),
+        "/final-reply": () => submitFinalReply(sheetId, authPayload, body),
+        "/final-revise": () => reviseFinalReply(sheetId, authPayload),
+        "/submit": () => submitSheet(sheetId, authPayload, body),
+        "/control": () => controlSheet(sheetId, authPayload, body)
+      };
+      const handler = actionHandlers[subPath];
+      if (!handler) {
+        fail(res, 404, "TRAINING_ROUTE_NOT_FOUND", "Training resource not found.");
+        return true;
+      }
+      const result = await handler();
+      ok(res, result);
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "SHEET_ACTION_FAILED", error.message, error.details || null);
+    }
+    return true;
+  }
+
+  // TODO(T-207+): 挂载事件、录音、SSE、评分、复核、复训、KPI 等子路由。
 
   // 命名空间内未匹配的路径统一返回 404，避免落入 serveStatic 返回 SPA 的 index.html。
   fail(res, 404, "TRAINING_ROUTE_NOT_FOUND", "Training resource not found.");

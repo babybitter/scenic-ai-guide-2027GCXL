@@ -63,7 +63,8 @@
     "test:training:bank": "node scripts/test-training-bank.mjs",
     "test:training:card": "node scripts/test-training-card.mjs",
     "test:training:script": "node scripts/test-training-script.mjs",
-    "test:training:session": "node scripts/test-training-session.mjs"
+    "test:training:session": "node scripts/test-training-session.mjs",
+    "test:training:statemachine": "node scripts/test-training-statemachine.mjs"
   },
   "engines": {
     "node": ">=20"
