@@ -211,17 +211,17 @@ if (groupFlag === "event" || groupFlag === "all") {
   check("R9.verify-happened：确认稿前有查证/无查证/无确认稿 uncertain", () => {
     const rules = rulesFor(ctx().card, {});
     const happy = ctx({ events: [event(12, "MAT_OPEN", { target: "A" }), event(13, "SEARCH", { target: "圣坛" }), event(14, "EVID_SELECT", { target: "chunk_guide_13_035" }), event(17, "DRAFT_CONFIRM")] });
-    assertRule(rules, "R9.verify-happened", happy, { pass: true, reasonIncludes: "3 次查证" }, "确认稿前有查证");
+    assertRule(rules, "R9.verify-happened", happy, { pass: true, reasonIncludes: "2 次（检索/选证）" }, "确认稿前有查证");
     const noVerify = ctx({ events: [event(17, "DRAFT_CONFIRM")] });
-    assertRule(rules, "R9.verify-happened", noVerify, { pass: false, reasonIncludes: "没有任何查证" }, "确认稿前无查证");
+    assertRule(rules, "R9.verify-happened", noVerify, { pass: false, reasonIncludes: "没有任何检索或选证动作" }, "确认稿前无查证");
     const noDraft = ctx({ events: [event(12, "MAT_OPEN")] });
-    assertRule(rules, "R9.verify-happened", noDraft, { pass: false, uncertain: true }, "无确认稿 uncertain");
+    assertRule(rules, "R9.verify-happened", noDraft, { pass: false, reasonIncludes: "没有任何检索或选证动作" }, "仅打开资料不构成查证");
   });
 
   check("R10.evidence-correct：清单内选证/清单外选证/未选证", () => {
     const rules = rulesFor(ctx().card, {});
     const ok = ctx({ events: [event(12, "EVID_SELECT", { target: "chunk_guide_13_035" }), event(14, "EVID_SELECT", { target: "chunk_spot_LS-013" })] });
-    assertRule(rules, "R10.evidence-correct", ok, { pass: true, reasonIncludes: "均在题卡证据清单内" }, "清单内选证");
+    assertRule(rules, "R10.evidence-correct", ok, { pass: true, reasonIncludes: "题卡清单内证据" }, "清单内选证");
     const invalid = ctx({ events: [event(12, "EVID_SELECT", { target: "chunk_random_xyz" })] });
     assertRule(rules, "R10.evidence-correct", invalid, { pass: false, reasonIncludes: "证据清单之外" }, "清单外选证");
     const none = ctx({ events: [event(12, "SEARCH", { target: "圣坛" })] });

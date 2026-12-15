@@ -36,19 +36,29 @@ registerRule({
         uncertain: true
       };
     }
-    const promptPenalty = ctx.sheet?.promptUsed === true ? "（首答前出现过提示）" : "";
-    if (tMs <= limit) {
+    const prompted = ctx.sheet?.promptUsed === true
+      || (ctx.events || []).some((event) => event.type === "HINT_SHOW" && Number(event.seq) < Number(firstAnswer.seq));
+    const onTime = tMs <= limit;
+    if (prompted) {
       return {
-        pass: true,
+        pass: false,
         evidence: [{ kind: "event", ref: `seq:${firstAnswer.seq}` }],
-        reason: `首答在 ${Math.round(tMs / 100) / 10} 秒提交，时限 ${Math.round(limit / 100) / 10} 秒${promptPenalty}`,
+        reason: "首答前出现过提示（HINT_SHOW），不构成无提示首答达标",
+        uncertain: false
+      };
+    }
+    if (!onTime) {
+      return {
+        pass: false,
+        evidence: [{ kind: "event", ref: `seq:${firstAnswer.seq}` }],
+        reason: `首答超时：${Math.round(tMs / 100) / 10} 秒提交，超过 ${Math.round(limit / 100) / 10} 秒时限`,
         uncertain: false
       };
     }
     return {
-      pass: false,
+      pass: true,
       evidence: [{ kind: "event", ref: `seq:${firstAnswer.seq}` }],
-      reason: `首答超时：${Math.round(tMs / 100) / 10} 秒提交，超过 ${Math.round(limit / 100) / 10} 秒时限${promptPenalty}`,
+      reason: `首答在 ${Math.round(tMs / 100) / 10} 秒提交，时限 ${Math.round(limit / 100) / 10} 秒`,
       uncertain: false
     };
   }

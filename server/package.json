@@ -71,7 +71,8 @@
     "test:training:fact-extract": "node scripts/test-training-fact-extract.mjs",
     "test:training:rules": "node scripts/test-training-rules.mjs",
     "test:training:evaluate": "node scripts/test-training-evaluate.mjs",
-    "test:training:score-api": "node scripts/test-training-score-api.mjs"
+    "test:training:score-api": "node scripts/test-training-score-api.mjs",
+    "eval:training:scoring": "node scripts/eval-training-scoring.mjs"
   },
   "engines": {
     "node": ">=20"

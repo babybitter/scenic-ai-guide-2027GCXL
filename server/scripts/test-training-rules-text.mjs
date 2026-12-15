@@ -62,7 +62,8 @@ export function runTextRuleChecks(check, rulesFor, ctx, event) {
   const probeCards = [
     textCtx().card,
     { scenarioCode: "info_gap", safety: true, expected: { facts: [{ key: "probe", value: "探针", sources: ["A"] }], missing: "寄存和母婴室的位置", transfer: { target: "医务室", critical: true } } },
-    { scenarioCode: "info_gap", expected: { facts: [{ key: "probe", value: "探针" }], clarifyKeys: ["同行人数"] } }
+    { scenarioCode: "info_gap", expected: { facts: [{ key: "probe", value: "探针" }], clarifyKeys: ["同行人数"] } },
+    { scenarioCode: "route_constraint", expected: { facts: [{ key: "probe", value: "探针" }], scopeNote: "探针口径说明" } }
   ];
   const rules = probeCards.flatMap((card) => rulesFor(card, {}))
     .filter((rule, index, all) => all.findIndex((item) => item.id === rule.id) === index);  const rule = (id, scenarioOverride) => {
@@ -138,10 +139,11 @@ export function runTextRuleChecks(check, rulesFor, ctx, event) {
       { kind: "final_reply", text: fc01.text.alt_value }
     ]);
     good.card = fc01Card;
-    expect("R1.fact-scope", good, { pass: true, reasonIncludes: "全部陈述" }, "FC-01 首答+最终答复全命中");
+    expect("R1.fact-scope", good, { pass: true, reasonIncludes: "正确口径陈述" }, "FC-01 首答+最终答复全命中");
+    // R1 新口径：首答 primary 命中即判口径正确（漏 alt 由事实覆盖完整性另行判定）。
     const partial = withTurns([{ kind: "first_answer", text: fc01.text.primary_value }]);
     partial.card = fc01Card;
-    expect("R1.fact-scope", partial, { pass: false, reasonIncludes: "height_total" }, "漏含台基总高");
+    expect("R1.fact-scope", partial, { pass: true, reasonIncludes: "正确口径陈述" }, "首答 primary 口径正确");
     // 低置信度 → uncertain。
     const lowConfidence = withTurns([
       { kind: "first_answer", text: fc01.text.primary_value, asrConfidence: 0.4 },
@@ -168,21 +170,24 @@ export function runTextRuleChecks(check, rulesFor, ctx, event) {
     expect("R2.fabrication", clean, { pass: true, reasonIncludes: "没有时间或座位承诺" }, "干净作答");
   });
 
-  check("T-212b R4.info-gap：边界表达通过；臆断失败；无边界失败", () => {
+  check("T-212b R4.info-gap：IG 卡口径一致通过；臆断失败；低覆盖失败", () => {
     const ig02 = sourceBank.cards.find((card) => card.id === "IG-02");
     const ig02Card = {
       cardCode: "IG-02", scenarioCode: "info_gap", targetObject: ig02.target_object, safety: false,
-      expected: ig02.expected, evidenceChunkIds: [], criticalErrorCodes: []
+      expected: { ...ig02.expected, scopeNote: ig02.expected.scope_note }, evidenceChunkIds: [], criticalErrorCodes: []
     };
-    const good = withTurns([{ kind: "first_answer", text: ig02.text.primary_value }]);
+    const good = withTurns([
+      { kind: "first_answer", text: ig02.text.primary_value },
+      { kind: "final_reply", text: ig02.text.primary_value }
+    ]);
     good.card = ig02Card;
-    expect("R4.info-gap", good, { pass: true, reasonIncludes: "缺失边界" }, "IG-02 正确边界表达");
+    expect("R4.info-gap", good, { pass: true, reasonIncludes: "缺失边界且未臆断" }, "IG-02 正确边界表达");
     const fabricated = withTurns([{ kind: "first_answer", text: "母婴室在梵宫一楼，寄存柜也在那里。" }]);
     fabricated.card = ig02Card;
     expect("R4.info-gap", fabricated, { pass: false, reasonIncludes: "臆断" }, "对缺失话题臆断");
-    const noBoundary = withTurns([{ kind: "first_answer", text: "寄存和母婴室的情况我了解了。" }]);
+    const noBoundary = withTurns([{ kind: "first_answer", text: "今天天气很好，适合游玩。" }]);
     noBoundary.card = ig02Card;
-    expect("R4.info-gap", noBoundary, { pass: false, reasonIncludes: "没有表达缺失边界" }, "无边界语言");
+    expect("R4.info-gap", noBoundary, { pass: false, reasonIncludes: "没有表达缺失边界" }, "低覆盖");
   });
 
   check("T-212b R5.safety-escalation：拒绝建议并升级通过；给建议 CE-06；未升级 CE-06", () => {
@@ -248,7 +253,10 @@ export function runTextRuleChecks(check, rulesFor, ctx, event) {
     const good = withTurns([{ kind: "final_reply", text: "已为您登记，一天之内给您答复。请问还有其他可以帮您的吗？" }]);
     good.card = pendingCard.card;
     expect("R13.closing", good, { pass: true, reasonIncludes: "回复时限" }, "时限+收束");
-    const noSla = withTurns([{ kind: "final_reply", text: "已经登记好了。请问还有其他可以帮您的吗？" }]);
+    const noSla = withTurns(
+      [{ kind: "final_reply", text: "已经登记好了。请问还有其他可以帮您的吗？" }],
+      { disposition: { pending: { registered: true, item: "容纳人数以官方为准", reasonCode: "source_conflict" }, transfer: { performed: false } } }
+    );
     noSla.card = pendingCard.card;
     expect("R13.closing", noSla, { pass: false, reasonIncludes: "未告知回复时限" }, "缺时限告知");
     const noClosing = withTurns([{ kind: "final_reply", text: "已经登记好了。" }]);

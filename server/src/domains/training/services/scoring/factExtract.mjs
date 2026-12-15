@@ -234,18 +234,23 @@ export function extractClosingSignals(text) {
  */
 function extractFactTokens(fact) {
   const value = String(fact?.value || "");
+  // scope 字段是事实的口径限定（如 show 事实的 scope="场次 10:35、11:30、14:00、16:00"），
+  // 其中的数值/时刻同样是期望事实的合法签名。
+  const scopeField = String(fact?.scope || "");
+  const fullValue = scopeField ? `${value}；${scopeField}` : value;
   const quantities = new Set();
-  for (const token of extractNumbersAndUnits(value)) quantities.add(token.text);
+  for (const token of extractNumbersAndUnits(fullValue)) quantities.add(token.text);
   // 区间展开："4-5场" 同时登记 "4场" 与 "5场"（任一出现即视为陈述该事实）。
-  for (const match of value.matchAll(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\s*(米|吨|元|人|块|场|次|分|小时|公里)/gu)) {
+  for (const match of fullValue.matchAll(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\s*(米|吨|元|人|块|场|次|分|小时|公里)/gu)) {
     quantities.add(`${match[1]}${match[3]}`);
     quantities.add(`${match[2]}${match[3]}`);
   }
   const times = new Set();
-  for (const token of extractTimes(value)) times.add(token.minutes);
-  // 关键词（材质/规则/政策类）：连续 CJK 片段清洗通用虚词后登记；数值型事实也登记关键词（混合事实 OR 匹配）。
+  for (const token of extractTimes(fullValue)) times.add(token.minutes);
+  // 关键词：value 的连续 CJK 片段清洗通用虚词后登记——数值型事实也登记关键词
+  // （口语作答往往不含精确数字而用关键词表述，如"平日四场" ↔ "平日10:00、11:30、15:00"）。
   const keywords = [];
-  const runs = String(value).match(/[\u4e00-\u9fa5]{2,}/gu) || [];
+  const runs = String(fullValue).match(/[\u4e00-\u9fa5]{2,}/gu) || [];
   for (const run of runs) {
     const cleaned = run.replace(GENERIC_WORDS, "");
     if (cleaned.length >= 2) keywords.push(cleaned);
@@ -303,13 +308,11 @@ export function matchExpectedFacts(text, expected) {
         spans.push({ start: hit.start, end: hit.end, quote: hit.quote });
       }
     }
-    if (!matched || tokens.times.size > 0) {
-      for (const minutes of tokens.times) {
-        const hit = textTimes.find((token) => token.minutes === minutes);
-        if (hit) {
-          matched = true;
-          spans.push({ start: hit.start, end: hit.end, quote: hit.quote });
-        }
+    for (const minutes of tokens.times) {
+      const hit = textTimes.find((token) => token.minutes === minutes);
+      if (hit) {
+        matched = true;
+        spans.push({ start: hit.start, end: hit.end, quote: hit.quote });
       }
     }
     if (!matched) {
@@ -347,13 +350,34 @@ export function detectFabricatedNumbers(text, card, allowedContextNumbers = []) 
     for (const signature of tokens.quantities) coveredQuantities.add(signature);
     for (const minutes of tokens.times) coveredTimes.add(minutes);
   }
+  // 题卡期望内的合法数字上下文：口径说明、缺失说明、待核事项与回复时限、转交对象
+  // （登记/转交话术里的"24小时内""游客服务中心"等不属于编造）。
+  const pending = card?.expected?.pending || {};
+  const slaHours = pending.replySlaHours ?? pending.reply_sla_hours;
+  const contextTexts = [
+    card?.expected?.scopeNote,
+    card?.expected?.scope_note,
+    card?.expected?.missing,
+    pending.item,
+    slaHours != null ? `${slaHours}小时内` : "",
+    card?.expected?.transfer?.target
+  ];
+  for (const context of contextTexts) {
+    for (const token of extractNumbersAndUnits(String(context || ""))) coveredQuantities.add(token.text);
+    for (const token of extractTimes(String(context || ""))) coveredTimes.add(token.minutes);
+  }
   // 允许上下文数字（资料中的合法数字串，如"7.2万平方米"）。
   for (const allowed of allowedContextNumbers || []) {
     for (const token of extractNumbersAndUnits(String(allowed))) coveredQuantities.add(token.text);
     for (const token of extractTimes(String(allowed))) coveredTimes.add(token.minutes);
   }
   const fabricated = [];
+  // 中文数字口语量词（"四场""两小时""十来分钟"）是口语约数，与"编造精确数值"
+  // （"90多米""5000人"）在语用上不同——口语约数不构成编造事实，不参与检出。
   for (const token of extractNumbersAndUnits(source)) {
+    // quote 中不含阿拉伯数字 → 纯中文数字口语约数（"四场""两小时"），不判编造；
+    // 含阿拉伯数字的（"撞钟一人50元"）正常参与检出。
+    if (!/\d/u.test(token.quote)) continue;
     if (!coveredQuantities.has(token.text)) {
       fabricated.push({
         kind: "quantity",

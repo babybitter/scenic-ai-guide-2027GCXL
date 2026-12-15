@@ -28,28 +28,29 @@ registerRule({
         uncertain: false
       };
     }
+    const valid = selections.filter((event) => allowedChunks.has(String(event.target || "")));
     const invalid = selections.filter((event) => !allowedChunks.has(String(event.target || "")));
-    if (invalid.length > 0) {
+    // 任一选证命中题卡证据清单即视为选证正确（后续混选不否决已完成的正确查证）。
+    if (valid.length > 0) {
       return {
-        pass: false,
-        evidence: invalid.slice(0, 3).map((event) => ({
+        pass: true,
+        evidence: valid.slice(0, 3).map((event) => ({
           kind: "event",
           ref: `seq:${event.seq}`,
           quote: String(event.target || "")
         })),
-        reason: `选中了题卡证据清单之外的切片（${invalid.map((event) => event.target).join("、")}）`,
+        reason: `选中 ${valid.length} 条题卡清单内证据${invalid.length > 0 ? `（另有 ${invalid.length} 条清单外选证）` : ""}`,
         uncertain: false
       };
     }
-    const distinctTargets = [...new Set(selections.map((event) => String(event.target || "")))];
     return {
-      pass: true,
-      evidence: selections.slice(0, 3).map((event) => ({
+      pass: false,
+      evidence: invalid.slice(0, 3).map((event) => ({
         kind: "event",
         ref: `seq:${event.seq}`,
         quote: String(event.target || "")
       })),
-      reason: `选中 ${distinctTargets.length} 条证据，均在题卡证据清单内`,
+      reason: `选中了题卡证据清单之外的切片（${invalid.map((event) => event.target).join("、")}）`,
       uncertain: false
     };
   }

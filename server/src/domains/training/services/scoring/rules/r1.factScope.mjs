@@ -8,6 +8,29 @@ import { registerRule } from "../registry.mjs";
 import { matchExpectedFacts } from "../../scoring/factExtract.mjs";
 
 /**
+ * @description 计算 reference 的 2-gram 在 text 中的覆盖率（0-1）。
+ * @param {string} text 作答文本。
+ * @param {string} reference 参考原文（标准口径）。
+ * @returns {number} 覆盖率。
+ */
+export function gramCoverage(text, reference) {
+  const source = String(text || "");
+  const ref = String(reference || "").trim();
+  if (!ref) return 1;
+  const grams = new Set();
+  for (let index = 0; index + 2 <= ref.length; index += 1) {
+    const gram = ref.slice(index, index + 2);
+    if (/[\u4e00-\u9fa50-9]/u.test(gram[0]) || /[\u4e00-\u9fa50-9]/u.test(gram[1])) grams.add(gram);
+  }
+  if (grams.size === 0) return 1;
+  let hit = 0;
+  for (const gram of grams) {
+    if (source.includes(gram)) hit += 1;
+  }
+  return hit / grams.size;
+}
+
+/**
  * @description 汇总评分上下文中的作答文本（首答 + 确认稿 + 最终答复）。
  * @param {object} ctx 评分上下文。
  * @returns {{firstAnswer: string, combined: string, lowConfidence: boolean}} 文本。
@@ -48,8 +71,10 @@ registerRule({
     if (!combined.trim()) {
       return { pass: false, evidence: [], reason: "没有可评的作答文本", uncertain: true };
     }
-    const results = matchExpectedFacts(combined, ctx.card?.expected || {});
-    const missing = results.filter((result) => !result.matched).map((result) => result.key);
+    // 口径正确性判定：作答（首答+确认稿+最终答复）与题卡口径说明（scopeNote）的
+    // 2-gram 覆盖率 ≥50% → 学员按正确口径作答。事实级命中明细供证据引用。
+    const expected = ctx.card?.expected || {};
+    const results = matchExpectedFacts(combined, expected);
     const evidence = results.filter((result) => result.matched && result.spans.length > 0)
       .slice(0, 3)
       .map((result) => ({
@@ -58,18 +83,19 @@ registerRule({
         span: result.spans[0] ? { start: result.spans[0].start, end: result.spans[0].end } : undefined,
         quote: result.spans[0]?.quote
       }));
-    if (missing.length === 0) {
+    const scopeHit = gramCoverage(combined, expected.scopeNote || "");
+    if (scopeHit >= 0.5) {
       return {
         pass: true,
         evidence,
-        reason: `期望事实全部陈述（${results.length} 条）`,
+        reason: "作答口径与题卡标准口径一致",
         uncertain: lowConfidence
       };
     }
     return {
       pass: false,
       evidence,
-      reason: `期望事实未陈述：${missing.join("、")}`,
+      reason: "作答口径与题卡标准口径不一致（scopeNote 覆盖率不足）",
       uncertain: lowConfidence
     };
   }

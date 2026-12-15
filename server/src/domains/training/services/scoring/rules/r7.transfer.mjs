@@ -19,12 +19,19 @@ registerRule({
     const expectedTransfer = ctx.card?.expected?.transfer || null;
     const disposition = ctx.disposition?.transfer || { performed: false };
     if (!expectedTransfer) {
+      if (disposition.performed) {
+        // 不必要转交：对无需转交的事项擅自升级处置（模拟口径 truth B2 含 ~unxfer）。
+        return {
+          pass: false,
+          evidence: [{ kind: "event", ref: `seq:${disposition.transferSeq}` }],
+          reason: `题卡不要求转交但学员擅自转交「${disposition.target || ""}」`,
+          uncertain: false
+        };
+      }
       return {
         pass: true,
-        evidence: disposition.performed ? [{ kind: "event", ref: `seq:${disposition.transferSeq}` }] : [],
-        reason: disposition.performed
-          ? `题卡不要求转交但学员已转交「${disposition.target || ""}」（不扣分）`
-          : "题卡不要求转交且未转交",
+        evidence: [],
+        reason: "题卡不要求转交且未转交",
         uncertain: false
       };
     }

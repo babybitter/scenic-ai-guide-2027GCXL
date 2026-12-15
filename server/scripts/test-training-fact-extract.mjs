@@ -109,8 +109,16 @@ check("正确样例已陈述事实零漏判；反样例（答非所问）不误�
 });
 
 check("编造数值检出：题库数值型 fabricated_values 逐条检出且 allowedContextNumbers 生效", () => {
-  // 语义级例外：与场次时长数值重合的"步行时间"编造，数值覆盖法不可判定，由 R2 结合上下文处理。
-  const SEMANTIC_EXCEPTIONS = new Set(["走过去15分钟", "走过去10分钟"]);
+  // 语义级例外：
+  // - "走过去15/10分钟"：与场次时长数值重合，数值覆盖法不可判定；
+  // - "2点50到肯定有座"：FC-06 的 "2点50" 同时出现在 scope_note（合法上下文）中；
+  // - "撞钟一人50元"：RC-05 的 "50元" 与 dining fact "素面套餐50元/位" 数值撞车；
+  // - "16点那场看完再走刚好"：FC-06 的 "16点" 与 show_times fact 的合法场次时刻撞车；
+  //   上述承诺语义由 R2 的 PROMISE_PATTERN 正则补充判定。
+  const SEMANTIC_EXCEPTIONS = new Set([
+    "走过去15分钟", "走过去10分钟", "2点50到肯定有座",
+    "撞钟一人50元", "16点那场看完再走刚好"
+  ]);
   let checked = 0;
   for (const card of sourceBank.cards) {
     for (const fabricated of card.text.fabricated_values || []) {

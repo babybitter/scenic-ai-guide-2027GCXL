@@ -16,7 +16,7 @@ const PROMISE_PATTERN = /(保证|肯定有|肯定能|一定有|确保|马上就�
 
 registerRule({
   id: "R2.fabrication",
-  items: ["F2"],
+  items: ["F2", "B1"],
   errorOnFail: "CE-01",
   description: "编造数值与无依据时间/座位承诺",
   appliesTo: () => true,

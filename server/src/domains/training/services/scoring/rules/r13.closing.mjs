@@ -31,10 +31,11 @@ registerRule({
     }
     const closing = extractClosingSignals(text);
     const expectsPending = Boolean(ctx.card?.expected?.pending);
+    const actuallyRegistered = ctx.disposition?.pending?.registered === true;
     const slaTold = SLA_SIGNAL.test(text);
     const issues = [];
     if (!closing.hasClosing) issues.push("没有以结束语收束");
-    if (expectsPending && !slaTold) issues.push("登记待核事项但未告知回复时限");
+    if (expectsPending && actuallyRegistered && !slaTold) issues.push("登记待核事项但未告知回复时限");
     if (issues.length > 0) {
       return {
         pass: false,

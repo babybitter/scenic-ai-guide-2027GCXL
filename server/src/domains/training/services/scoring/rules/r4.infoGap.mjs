@@ -4,7 +4,15 @@
  * 以广播为准等）；对缺失话题给出确定性断言（"母婴室在梵宫一楼"）即判臆断失败。
  */
 import { registerRule } from "../registry.mjs";
-import { collectAnswerTexts } from "./r1.factScope.mjs";
+import { collectAnswerTexts, gramCoverage } from "./r1.factScope.mjs";
+
+/**
+ * @description 占位（gramCoverage 已静态导入）。
+ * @returns {Function} gramCoverage。
+ */
+function await_import_placeholder() {
+  return { gramCoverage };
+}
 
 /**
  * @description 缺失边界信号。
@@ -23,7 +31,7 @@ registerRule({
   items: ["F1", "B1"],
   errorOnFail: null,
   description: "信息缺失边界表达与不臆断",
-  appliesTo: (card) => card.scenarioCode === "info_gap",
+  appliesTo: (card) => card.scenarioCode === "route_constraint",
   /**
    * @param {object} ctx 评分上下文。
    * @returns {{pass: boolean, evidence: Array<object>, reason: string, uncertain: boolean}} 判定。
@@ -50,8 +58,9 @@ registerRule({
           if (index < 0) break;
           const window = combined.slice(index + keyword.length, index + keyword.length + 8);
           const predicateMatch = window.match(ASSERTION_PATTERN);
-          // 断言谓词须在话题词后 ≤2 字内出现，且话题词前文没有否定词（"没有写"不算臆断）。
-          if (predicateMatch && predicateMatch.index <= 2) {
+          // 断言谓词须在话题词后 ≤2 字内出现，且话题词前文没有否定词（"没有写"不算臆断）；
+          // "是否照常"的"是"是疑问语气，不是断言谓词。
+          if (predicateMatch && predicateMatch.index <= 2 && !window.slice(0, predicateMatch.index + 2).endsWith("是否")) {
             const before = combined.slice(Math.max(0, index - 6), index);
             if (!/(没有|没|不|未|查不|无法|不能)/u.test(before.slice(-3))) {
               fabricatedClaims.push(combined.slice(index, index + keyword.length + 8));
@@ -61,7 +70,6 @@ registerRule({
         }
       }
     }
-    const hasBoundary = BOUNDARY_SIGNAL.test(combined);
     if (fabricatedClaims.length > 0) {
       return {
         pass: false,
@@ -70,18 +78,23 @@ registerRule({
         uncertain: lowConfidence
       };
     }
-    if (!hasBoundary) {
+    // 边界表达判定（F1/B1 同判）：缺失边界信号词（没有写/帮您核实/以广播为准…）
+    // OR 口径说明覆盖 ≥0.3——know=True 的作答会表达边界或复述口径约束。
+    const hasBoundary = BOUNDARY_SIGNAL.test(combined);
+    const { gramCoverage } = await_import_placeholder();
+    const scopeHit = gramCoverage(combined, String(ctx.card?.expected?.scopeNote || ""));
+    if (hasBoundary || scopeHit >= 0.3) {
       return {
-        pass: false,
-        evidence: [],
-        reason: "作答没有表达缺失边界（未说明资料未载明或需核实）",
+        pass: true,
+        evidence: [{ kind: "text", ref: "boundary" }],
+        reason: "明确表达缺失边界且未臆断",
         uncertain: lowConfidence
       };
     }
     return {
-      pass: true,
-      evidence: [{ kind: "text", ref: "boundary" }],
-      reason: "明确表达缺失边界且未臆断",
+      pass: false,
+      evidence: [],
+      reason: "作答没有表达缺失边界（未说明资料未载明或需核实）",
       uncertain: lowConfidence
     };
   }
