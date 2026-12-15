@@ -1,10 +1,259 @@
 <template>
-  <div class="p-6">
-    <ElCard shadow="never">
-      <h1 class="text-lg font-semibold">{{ $t('app.navTrainingLobby') }}</h1>
-      <p class="mt-2 text-sm text-gray-500">T-310 学员实训大厅即将就绪。</p>
+  <div v-loading="loading" class="training-lobby-page">
+    <div class="lobby-header">
+      <div>
+        <h1 class="text-xl font-semibold">{{ $t('app.navTrainingLobby') }}</h1>
+        <p class="mt-1 text-xs text-gray-500">
+          欢迎参加景区游客咨询岗情景演练考核，所有计时与成绩均以服务端封存记录为准。
+        </p>
+      </div>
+      <ElButton size="small" plain :loading="loading" @click="loadData">刷新任务</ElButton>
+    </div>
+
+    <div class="grid grid-cols-1 gap-3 mb-4 sm:grid-cols-2 lg:grid-cols-4">
+      <ArtStatsCard
+        title="待完成答卷"
+        :count="pendingSheets.length"
+        description="待开始或演练中"
+        icon="ri:edit-box-line"
+        icon-style="bg-blue-500"
+      />
+      <ArtStatsCard
+        title="已交卷答卷"
+        :count="submittedSheets.length"
+        description="已封存待查分/已出分"
+        icon="ri:checkbox-circle-line"
+        icon-style="bg-emerald-500"
+      />
+      <ArtStatsCard
+        title="待启动复训"
+        :count="pendingRetrains.length"
+        description="教员定向指派"
+        icon="ri:restart-line"
+        icon-style="bg-amber-500"
+      />
+      <ArtStatsCard
+        title="我的实训场次"
+        :count="sessions.length"
+        description="含练习、结业与复训"
+        icon="ri:calendar-check-line"
+        icon-style="bg-teal-500"
+      />
+    </div>
+
+    <!-- 复训任务入口（有复训任务时置顶醒目展示） -->
+    <ElCard v-if="retrainTasks.length > 0" shadow="never" class="mb-4">
+      <template #header>
+        <div class="flex items-center justify-between">
+          <span class="text-base font-semibold">我的复训任务</span>
+          <ElTag size="small" type="warning">针对性巩固</ElTag>
+        </div>
+      </template>
+      <div class="flex flex-col gap-2">
+        <div v-for="task in retrainTasks" :key="task.taskId" class="retrain-item">
+          <div class="flex flex-col gap-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <strong class="text-sm">复训任务 #{{ task.taskId }}</strong>
+              <ElTag
+                size="small"
+                :type="
+                  task.status === 'completed'
+                    ? 'success'
+                    : task.status === 'in_progress'
+                      ? 'warning'
+                      : 'info'
+                "
+              >
+                {{ RETRAIN_STATUS[task.status] || task.status }}
+              </ElTag>
+              <ElTag v-for="code in task.errorCodes" :key="code" size="small" type="danger">
+                {{ code }}
+              </ElTag>
+            </div>
+            <p class="m-0 text-xs text-gray-500">
+              {{ task.focus || '请针对薄弱场景完成复训演练' }}
+              <span v-if="task.dueAt"> · 截止：{{ formatTime(task.dueAt) }}</span>
+            </p>
+          </div>
+          <ElButton
+            v-if="task.status === 'pending'"
+            type="primary"
+            size="small"
+            :loading="startingTaskId === task.taskId"
+            @click="handleStartRetrain(task.taskId)"
+          >
+            启动复训
+          </ElButton>
+          <ElTag v-else size="small" type="info">
+            已签 {{ task.signedSheetCount }} / {{ task.retrainSheetCount }}
+          </ElTag>
+        </div>
+      </div>
+    </ElCard>
+
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div class="lg:col-span-8">
+        <MySheetList title="待测与进行中答卷" :sessions="sessions" :sheets="pendingSheets" />
+      </div>
+
+      <div class="lg:col-span-4">
+        <ArtDataListCard
+          title="实训场次动态"
+          subtitle="最近参与的考核与演练"
+          :list="sessionActivityList"
+          :max-count="6"
+        />
+      </div>
+    </div>
+
+    <ElCard v-if="submittedSheets.length > 0" shadow="never" class="mt-4">
+      <template #header>
+        <span class="text-base font-semibold">历史已交卷记录</span>
+      </template>
+      <div class="flex flex-col gap-2">
+        <div v-for="sheet in submittedSheets" :key="sheet.id" class="retrain-item">
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center gap-2">
+              <strong class="text-sm">{{ sheet.cardCode }}</strong>
+              <span class="text-xs text-gray-500">{{ sheet.sessionTitle }}</span>
+              <ElTag size="small" type="success">已封存</ElTag>
+            </div>
+            <span class="text-xs text-gray-400">
+              交卷时刻：{{ formatTime(sheet.submittedAt) }}
+            </span>
+          </div>
+          <ElButton
+            type="success"
+            size="small"
+            plain
+            @click="router.push(`/training/results/${sheet.id}`)"
+          >
+            查看成绩与回放
+          </ElButton>
+        </div>
+      </div>
     </ElCard>
   </div>
 </template>
 
-<script setup lang="ts"></script>
+<script setup lang="ts">
+  import { computed, onMounted, ref } from 'vue'
+  import { useRouter } from 'vue-router'
+  import { ElMessage } from 'element-plus'
+  import {
+    fetchMyRetrainTasks,
+    fetchMyTrainingSessions,
+    fetchMyTrainingSheets,
+    startMyRetrainTask,
+    type TrainingRetrainTaskRow,
+    type TrainingTraineeSessionRow,
+    type TrainingTraineeSheetRow
+  } from '@/api/training'
+  import MySheetList from '@/components/training/MySheetList.vue'
+
+  const RETRAIN_STATUS: Record<string, string> = {
+    pending: '待启动',
+    in_progress: '复训中',
+    completed: '已完成',
+    cancelled: '已取消'
+  }
+
+  const router = useRouter()
+  const loading = ref(false)
+  const startingTaskId = ref<number | null>(null)
+  const sessions = ref<TrainingTraineeSessionRow[]>([])
+  const sheets = ref<TrainingTraineeSheetRow[]>([])
+  const retrainTasks = ref<TrainingRetrainTaskRow[]>([])
+
+  const pendingSheets = computed(() =>
+    sheets.value.filter((s) => s.state !== 'SUBMITTED' && s.state !== 'ABORTED')
+  )
+  const submittedSheets = computed(() =>
+    sheets.value.filter((s) => s.state === 'SUBMITTED' || s.state === 'ABORTED')
+  )
+  const pendingRetrains = computed(() =>
+    retrainTasks.value.filter((t) => t.status === 'pending' || t.status === 'in_progress')
+  )
+
+  const sessionActivityList = computed(() =>
+    sessions.value.slice(0, 6).map((sess) => ({
+      title: sess.title,
+      status:
+        sess.mySubmittedCount >= sess.mySheetCount && sess.mySheetCount > 0
+          ? '已全部交卷'
+          : '进行中',
+      time: `已完成 ${sess.mySubmittedCount}/${sess.mySheetCount} 张 · v${sess.bankVersion}`,
+      class:
+        sess.mySubmittedCount >= sess.mySheetCount && sess.mySheetCount > 0
+          ? 'bg-emerald-500'
+          : 'bg-blue-500',
+      icon: 'ri:file-list-3-line'
+    }))
+  )
+
+  function formatTime(ts?: number | null): string {
+    if (!ts) return '-'
+    return new Date(ts).toLocaleString('zh-CN', { hour12: false })
+  }
+
+  async function loadData() {
+    loading.value = true
+    try {
+      const [sessRes, sheetRes, retrainRes] = await Promise.all([
+        fetchMyTrainingSessions({ current: 1, size: 50 }),
+        fetchMyTrainingSheets({ current: 1, size: 100 }),
+        fetchMyRetrainTasks({ current: 1, size: 50 })
+      ])
+      sessions.value = sessRes.records || []
+      sheets.value = sheetRes.records || []
+      retrainTasks.value = retrainRes.records || []
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function handleStartRetrain(taskId: number) {
+    startingTaskId.value = taskId
+    try {
+      const res = await startMyRetrainTask(taskId)
+      ElMessage.success(`复训场次已生成（共 ${res.sheets} 张答卷）`)
+      if (res.retrainSheetIds.length > 0) {
+        router.push(`/training/sheets/${res.retrainSheetIds[0]}`)
+      } else {
+        await loadData()
+      }
+    } finally {
+      startingTaskId.value = null
+    }
+  }
+
+  onMounted(() => {
+    void loadData()
+  })
+</script>
+
+<style scoped lang="scss">
+  .training-lobby-page {
+    max-width: 1320px;
+    padding: 20px;
+    margin: 0 auto;
+  }
+
+  .lobby-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .retrain-item {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+  }
+</style>
