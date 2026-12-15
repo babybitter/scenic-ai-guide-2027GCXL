@@ -1,18 +1,26 @@
 /**
- * @fileoverview 5 项 KPI 归集服务（T-218）。
+ * @fileoverview 5 项 KPI 归集服务（T-218，T-213 Fix-4 对齐 `simulation/sim_report.py` 口径）。
  * @description
- * 五项核心 KPI（与《选题立项卡.md》第 5 节对齐）：
- * 1. 首答达标率（first_answer_pass）：首答时限内且无提示且无关键错误
- * 2. 答卷达标率（sheet_pass）：终评无关键错误且总分 ≥ 及格线
- * 3. 关键错误发生率（critical_error）：CE-01~CE-07 分项
- * 4. 待核登记闭环率（pending_closure）：登记且已解决
- * 5. 复核效率与机器建议一致率（rater_agreement）
- * 聚合耗时 < 300ms（8887 答卷规模），支持按 sessionId/groupLabel/scenarioCode 等筛选。
+ * 分母统一为「已签发答卷」（存在 `layer = 'final'` 评分记录的答卷），与模拟数据集
+ * `summary_report.json` 的 blocks 口径一致：
+ * 1. `firstAnswerPass`：终评 `G1 === 1` 占已签发答卷比例（items_json 经统一
+ *    `normalizeScoreItems()` 同时兼容模拟导入扁平 `{G1:1}` 与嵌套 `{G1:{pass:true}}`）；
+ * 2. `sheetPass`：终评 `sheet_pass = 1` 占已签发答卷比例；
+ * 3. `criticalError`：终评 `critical_codes` 非空占已签发答卷比例（含 CE-01~CE-07 分项）；
+ * 4. `correctTransfer`：`required = 1` 的转交记录中 `correct = 1` 比例；
+ * 5. `pendingClosure`：`required = 1 AND registered = 1` 的待核项中 `status = 'resolved'` 比例；
+ * 6. `reviewTimeMedianS`：`layer = 'rater'` 有效 `review_time_ms` 中位数（秒，双评分人合集）；
+ * 7. `raterAgreement`：同一答卷主评（a）与副评（b）十项子项逐项一致率的均值。
+ * `getKpiGroupCompare()` 额外输出 `summary`：post.treatment vs post.control 五项汇总 KPI，
+ * 其中 KPI-4 复核用时按 `sim_report.py:200` 口径取**主评（role = 'a'）**有效用时中位数
+ * （已实测核对：双人合集口径与 summary_report.json 偏差 > 1%，主评口径 ≤ 0.3 个百分点）。
+ * 聚合耗时 < 300ms（8887 答卷规模），支持 sessionId/groupLabel/scenarioCode/bankVersion/purpose 筛选。
  */
 import { getDb } from "../../../db/database.mjs";
+import { normalizeScoreItems, ITEM_KEYS } from "./scoreItems.mjs";
 
 /**
- * @description 构建公共 WHERE 子句与参数。
+ * @description 构建公共 WHERE 子句与参数（答卷 s ↔ 场次 sess 联接口径）。
  * @param {object} filters 筛选条件。
  * @returns {{where: string, params: object}} SQL 片段。
  */
@@ -31,6 +39,10 @@ function buildFilters(filters = {}) {
     conditions.push("s.card_code IN (SELECT card_code FROM training_cards WHERE scenario_code = @scenarioCode)");
     params.scenarioCode = String(filters.scenarioCode);
   }
+  if (filters.bankVersion) {
+    conditions.push("s.bank_version = @bankVersion");
+    params.bankVersion = String(filters.bankVersion);
+  }
   if (filters.purpose) {
     conditions.push("sess.purpose = @purpose");
     params.purpose = String(filters.purpose);
@@ -40,110 +52,152 @@ function buildFilters(filters = {}) {
 }
 
 /**
- * @description 5 项 KPI 汇总。
- * @param {object} [filters] 筛选。
- * @returns {object} 5 项 KPI。
+ * @description 已签发答卷（存在 final 层评分）过滤片段。
+ * @type {string}
+ */
+const FINAL_SIGNED = "EXISTS (SELECT 1 FROM training_scores fsc WHERE fsc.sheet_id = s.id AND fsc.layer = 'final')";
+
+/**
+ * @description 计算中位数（升序取中间值；偶数取中间两数均值）。
+ * @param {number[]} values 数值集合。
+ * @returns {number|null} 中位数；空集为 `null`。
+ */
+function median(values) {
+  if (!values || values.length === 0) return null;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * @description 读取筛选范围内的终评行（用于 JS 侧逐卷解析 items_json）。
+ * @param {object} db 数据库实例。
+ * @param {{where: string, params: object}} filterSpec 过滤片段。
+ * @returns {Array<{sheetId: number, itemsJson: string, sheetPass: number, criticalCodes: string}>} 终评行。
+ */
+function loadFinalRows(db, { where, params }) {
+  return db
+    .prepare(
+      `SELECT s.id AS sheetId, fsc.items_json AS itemsJson, fsc.sheet_pass AS sheetPass,
+         fsc.critical_codes AS criticalCodes
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       JOIN training_scores fsc ON fsc.sheet_id = s.id AND fsc.layer = 'final'
+       ${where}`
+    )
+    .all(params);
+}
+
+/**
+ * @description 单组 5 项 KPI + 复核效率指标汇总。
+ * @param {object} [filters] 筛选（sessionId/groupLabel/scenarioCode/bankVersion/purpose）。
+ * @returns {object} KPI 汇总。
  */
 export function getKpiOverview(filters = {}) {
   const db = getDb();
-  const { where, params } = buildFilters(filters);
-  // 1. 首答达标率：终评层 G1 子项 pass（=无提示+时限内+口径正确+无编造+对象一致的复合口径）
-  // items_json 结构为 {items:{F1:1,...},total:N}——G1 值在 $.items.G1
-  // SQLite json_extract 在部分编译下不可用 → 改用 LIKE 或 JS 计算兜底
-  const firstAnswerRows = db
-    .prepare(
-      `SELECT s.id, (SELECT sc.items_json FROM training_scores sc WHERE sc.sheet_id = s.id AND sc.layer = 'final' LIMIT 1) AS finalItems
-       FROM training_sheets s
-       JOIN training_sessions sess ON sess.id = s.session_id
-       ${where}`
-    )
-    .all(params);
-  let faTotal = 0;
+  const filterSpec = buildFilters(filters);
+  const finalRows = loadFinalRows(db, filterSpec);
+  // 1/2/3：终评口径逐卷解析。
   let faPassed = 0;
-  for (const row of firstAnswerRows) {
-    faTotal += 1;
-    if (row.finalItems) {
-      try {
-        const items = JSON.parse(row.finalItems);
-        if (items.items?.G1 === 1 || items.items?.G1 === true) faPassed += 1;
-      } catch { /* skip malformed */ }
-    }
-  }
-  const firstAnswerPass = { total: faTotal, passed: faPassed };
-  // 2. 答卷达标率：training_scores.final.sheet_pass = 1
-  const sheetPass = db
-    .prepare(
-      `SELECT COUNT(DISTINCT s.id) AS total,
-         SUM(CASE WHEN EXISTS (SELECT 1 FROM training_scores sc WHERE sc.sheet_id = s.id AND sc.layer = 'final' AND sc.sheet_pass = 1) THEN 1 ELSE 0 END) AS passed
-       FROM training_sheets s
-       JOIN training_sessions sess ON sess.id = s.session_id
-       ${where}`
-    )
-    .get(params);
-  // 3. 关键错误发生率（CE-01~CE-07 分项）
-  const criticalRows = db
-    .prepare(
-      `SELECT sc.critical_codes, COUNT(*) AS n
-       FROM training_scores sc
-       JOIN training_sheets s ON s.id = sc.sheet_id
-       JOIN training_sessions sess ON sess.id = s.session_id
-       ${where ? where + " AND" : "WHERE"} sc.layer = 'final' AND sc.critical_codes IS NOT NULL AND sc.critical_codes != ''
-       GROUP BY sc.critical_codes`
-    )
-    .all(params);
-  const criticalCount = db
-    .prepare(
-      `SELECT COUNT(*) AS total,
-         SUM(CASE WHEN EXISTS (SELECT 1 FROM training_scores sc WHERE sc.sheet_id = s.id AND sc.layer = 'final' AND sc.critical_codes IS NOT NULL AND sc.critical_codes != '') THEN 1 ELSE 0 END) AS with_error
-       FROM training_sheets s
-       JOIN training_sessions sess ON sess.id = s.session_id
-       ${where}`
-    )
-    .get(params);
+  let spPassed = 0;
+  let ceWith = 0;
   const criticalByCode = {};
-  let criticalTotal = 0;
-  for (const row of criticalRows) {
-    for (const code of row.critical_codes.split("|").filter(Boolean)) {
-      criticalByCode[code] = (criticalByCode[code] || 0) + row.n;
-      criticalTotal += row.n;
+  for (const row of finalRows) {
+    const items = normalizeScoreItems(row.itemsJson);
+    if (items.G1?.pass === true) faPassed += 1;
+    if (row.sheetPass === 1) spPassed += 1;
+    const codes = String(row.criticalCodes || "").split("|").filter(Boolean);
+    if (codes.length > 0) {
+      ceWith += 1;
+      for (const code of codes) criticalByCode[code] = (criticalByCode[code] || 0) + 1;
     }
   }
-  // 4. 待核登记闭环率：登记且已解决
-  const pendingClosure = db
+  const signedTotal = finalRows.length;
+  // 4. 正确转交率：required = 1 的转交记录中 correct = 1。
+  const transferRow = db
     .prepare(
-      `SELECT COUNT(*) AS total,
-         SUM(CASE WHEN pi.registered = 1 AND pi.status = 'resolved' THEN 1 ELSE 0 END) AS closed
+      `SELECT COUNT(*) AS total, SUM(CASE WHEN tf.correct = 1 THEN 1 ELSE 0 END) AS correct
+       FROM training_transfers tf
+       JOIN training_sheets s ON s.id = tf.sheet_id
+       JOIN training_sessions sess ON sess.id = s.session_id
+       ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} tf.required = 1`
+    )
+    .get(filterSpec.params);
+  // 5. 待核闭环率：required = 1 AND registered = 1 的待核项中 status = 'resolved'。
+  const pendingRow = db
+    .prepare(
+      `SELECT COUNT(*) AS total, SUM(CASE WHEN pi.status = 'resolved' THEN 1 ELSE 0 END) AS closed
        FROM training_pending_items pi
        JOIN training_sheets s ON s.id = pi.sheet_id
        JOIN training_sessions sess ON sess.id = s.session_id
-       ${where ? where.replace(/s\./g, "s.").replace(/sess\./g, "sess.") : ""}`
+       ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} pi.required = 1 AND pi.registered = 1`
     )
-    .get(params);
-  // 5. 复核效率与机器建议一致率：机器与终评一致子项比
-  const raterAgreement = db
+    .get(filterSpec.params);
+  // 6. 复核用时中位数（秒）：layer = 'rater' 有效 review_time_ms（双评分人合集，块级口径）。
+  const reviewTimes = db
     .prepare(
-      `SELECT COUNT(*) AS total,
-         SUM(CASE WHEN m.total = f.total THEN 1 ELSE 0 END) AS agreed
-       FROM training_scores m
-       JOIN training_scores f ON f.sheet_id = m.sheet_id AND f.layer = 'final'
-       JOIN training_sheets s ON s.id = m.sheet_id
+      `SELECT sc.review_time_ms
+       FROM training_scores sc
+       JOIN training_sheets s ON s.id = sc.sheet_id
        JOIN training_sessions sess ON sess.id = s.session_id
-       ${where ? where + " AND" : "WHERE"} m.layer = 'machine'`
+       ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} sc.layer = 'rater'
+         AND sc.review_time_ms IS NOT NULL AND sc.review_time_ms > 0`
     )
-    .get(params);
+    .all(filterSpec.params)
+    .map((row) => Number(row.review_time_ms) / 1000);
+  // 7. 双人逐项一致率：同一答卷主评（a）与副评（b）十项子项逐项一致率的均值。
+  const raterRows = db
+    .prepare(
+      `SELECT sc.sheet_id AS sheetId, sc.rater_role AS raterRole, sc.items_json AS itemsJson
+       FROM training_scores sc
+       JOIN training_sheets s ON s.id = sc.sheet_id
+       JOIN training_sessions sess ON sess.id = s.session_id
+       ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} sc.layer = 'rater'
+         AND sc.rater_role IN ('a', 'b')`
+    )
+    .all(filterSpec.params);
+  const itemsBySheet = new Map();
+  for (const row of raterRows) {
+    const key = row.sheetId;
+    if (!itemsBySheet.has(key)) itemsBySheet.set(key, {});
+    itemsBySheet.get(key)[row.raterRole] = row.itemsJson;
+  }
+  let agreedItems = 0;
+  let comparedItems = 0;
+  for (const roles of itemsBySheet.values()) {
+    if (!roles.a || !roles.b) continue;
+    const itemsA = normalizeScoreItems(roles.a);
+    const itemsB = normalizeScoreItems(roles.b);
+    for (const key of ITEM_KEYS) {
+      const passA = itemsA[key]?.pass;
+      const passB = itemsB[key]?.pass;
+      if (passA == null || passB == null) continue;
+      comparedItems += 1;
+      if (passA === passB) agreedItems += 1;
+    }
+  }
   const safeRate = (total, passed) => (total > 0 ? passed / total : null);
   return {
-    firstAnswerPass: { rate: safeRate(firstAnswerPass.total, firstAnswerPass.passed), total: firstAnswerPass.total, passed: firstAnswerPass.passed },
-    sheetPass: { rate: safeRate(sheetPass.total, sheetPass.passed), total: sheetPass.total, passed: sheetPass.passed },
+    firstAnswerPass: { rate: safeRate(signedTotal, faPassed), total: signedTotal, passed: faPassed },
+    sheetPass: { rate: safeRate(signedTotal, spPassed), total: signedTotal, passed: spPassed },
     criticalError: {
-      rate: safeRate(criticalCount.total, criticalCount.with_error),
-      total: criticalCount.total,
-      withError: criticalCount.with_error,
-      byCode: criticalByCode,
-      totalFindings: criticalTotal
+      rate: safeRate(signedTotal, ceWith),
+      total: signedTotal,
+      withError: ceWith,
+      byCode: criticalByCode
     },
-    pendingClosure: { rate: safeRate(pendingClosure.total, pendingClosure.closed), total: pendingClosure.total, closed: pendingClosure.closed },
-    raterAgreement: { rate: safeRate(raterAgreement.total, raterAgreement.agreed), total: raterAgreement.total, agreed: raterAgreement.agreed }
+    correctTransfer: {
+      rate: safeRate(transferRow.total, transferRow.correct),
+      total: transferRow.total,
+      correct: transferRow.correct
+    },
+    pendingClosure: {
+      rate: safeRate(pendingRow.total, pendingRow.closed),
+      total: pendingRow.total,
+      closed: pendingRow.closed
+    },
+    reviewTimeMedianS: median(reviewTimes),
+    raterAgreement: { rate: safeRate(comparedItems, agreedItems), total: comparedItems, agreed: agreedItems }
   };
 }
 
@@ -154,22 +208,60 @@ export function getKpiOverview(filters = {}) {
  */
 export function getKpiTrend(filters = {}) {
   const db = getDb();
+  const conditions = [];
+  const params = {};
+  if (filters.groupLabel) {
+    conditions.push("group_label = @groupLabel");
+    params.groupLabel = String(filters.groupLabel);
+  }
+  if (filters.purpose) {
+    conditions.push("purpose = @purpose");
+    params.purpose = String(filters.purpose);
+  }
+  if (filters.bankVersion) {
+    conditions.push("EXISTS (SELECT 1 FROM training_sheets bs WHERE bs.session_id = training_sessions.id AND bs.bank_version = @bankVersion)");
+    params.bankVersion = String(filters.bankVersion);
+  }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   const sessions = db
-    .prepare("SELECT id, title, mode, purpose, created_at FROM training_sessions ORDER BY created_at ASC")
-    .all();
+    .prepare(`SELECT id, title, mode, purpose, group_label AS groupLabel, created_at FROM training_sessions ${where} ORDER BY created_at ASC`)
+    .all(params);
   return sessions.map((session) => ({
     sessionId: session.id,
     title: session.title,
     mode: session.mode,
     purpose: session.purpose,
+    groupLabel: session.groupLabel,
     kpi: getKpiOverview({ sessionId: session.id })
   }));
 }
 
 /**
- * @description 分组对比（首测 pre vs 结业 post vs 复训 retest × 对照组/系统组）。
- * @param {object} [filters] 筛选。
- * @returns {object} 分组 KPI。
+ * @description 单组汇总的复核用时中位数（秒，KPI-4 主评口径：role = 'a'）。
+ * @param {object} db 数据库实例。
+ * @param {{where: string, params: object}} filterSpec 过滤片段。
+ * @returns {number|null} 中位数（秒）。
+ */
+function reviewerAMedianSeconds(db, { where, params }) {
+  const rows = db
+    .prepare(
+      `SELECT sc.review_time_ms
+       FROM training_scores sc
+       JOIN training_sheets s ON s.id = sc.sheet_id
+       JOIN training_sessions sess ON sess.id = s.session_id
+       ${where ? where + " AND" : "WHERE"} sc.layer = 'rater' AND sc.rater_role = 'a'
+         AND sc.review_time_ms IS NOT NULL AND sc.review_time_ms > 0`
+    )
+    .all(params)
+    .map((row) => Number(row.review_time_ms) / 1000);
+  return median(rows);
+}
+
+/**
+ * @description 分组对比（首测 pre vs 结业 post vs 复训 retest × 对照组/系统组），
+ * 并按 `sim_report.py` 口径输出 `summary`：post.treatment vs post.control 五项汇总 KPI。
+ * @param {object} [filters] 筛选（可再叠加 scenarioCode/bankVersion 等）。
+ * @returns {object} 分组 KPI 与 summary。
  */
 export function getKpiGroupCompare(filters = {}) {
   const db = getDb();
@@ -182,12 +274,46 @@ export function getKpiGroupCompare(filters = {}) {
       result[purpose][group] = getKpiOverview({ ...filters, purpose, groupLabel: group });
     }
   }
+  // summary（sim_report.py analyse() 口径）：rate_a = 对照组（control），rate_b = 系统组（treatment）。
+  const postC = result.post.control;
+  const postT = result.post.treatment;
+  const rateValue = (rateC, rateT) => (rateC != null && rateT != null ? rateT - rateC : null);
+  const relativeDrop = (rateC, rateT) => (rateC != null && rateT != null && rateC > 0 ? 1 - rateT / rateC : null);
+  const medianC = reviewerAMedianSeconds(db, buildFilters({ ...filters, purpose: "post", groupLabel: "control" }));
+  const medianT = reviewerAMedianSeconds(db, buildFilters({ ...filters, purpose: "post", groupLabel: "treatment" }));
+  result.summary = {
+    firstAnswerPass: {
+      value: rateValue(postC.firstAnswerPass.rate, postT.firstAnswerPass.rate),
+      rateC: postC.firstAnswerPass.rate,
+      rateT: postT.firstAnswerPass.rate
+    },
+    criticalError: {
+      value: relativeDrop(postC.criticalError.rate, postT.criticalError.rate),
+      rateC: postC.criticalError.rate,
+      rateT: postT.criticalError.rate
+    },
+    correctTransfer: {
+      value: rateValue(postC.correctTransfer.rate, postT.correctTransfer.rate),
+      rateC: postC.correctTransfer.rate,
+      rateT: postT.correctTransfer.rate
+    },
+    reviewTime: {
+      value: medianC != null && medianT != null && medianC > 0 ? 1 - medianT / medianC : null,
+      medianC,
+      medianT
+    },
+    raterAgreement: {
+      value: rateValue(postC.raterAgreement.rate, postT.raterAgreement.rate),
+      rateC: postC.raterAgreement.rate,
+      rateT: postT.raterAgreement.rate
+    }
+  };
   return result;
 }
 
 /**
  * @description KPI 下钻到答卷列表（分页）。
- * @param {object} filters 筛选（含 current/size/passed）。
+ * @param {object} filters 筛选（含 current/size/passed/groupLabel/bankVersion）。
  * @returns {{records: Array<object>, total: number, current: number, size: number}} 分页答卷列表。
  */
 export function listKpiDrillSheets(filters = {}) {
@@ -207,7 +333,6 @@ export function listKpiDrillSheets(filters = {}) {
     FROM training_sheets s
     JOIN training_sessions sess ON sess.id = s.session_id
     ${where}`;
-  const countQuery = `SELECT COUNT(*) AS n FROM (${baseQuery.replace(/s\.passFlag|passFlag/g, "passFlag")})`;
   // 简化：直接在 base 查询上加 passFlag 过滤
   const filteredQuery = passedFilter ? baseQuery + (where ? " AND " : " WHERE ") + `(SELECT sc.sheet_pass FROM training_scores sc WHERE sc.sheet_id = s.id AND sc.layer = 'final' LIMIT 1) ${filters.passed ? "= 1" : "= 0"}` : baseQuery;
   const total = db.prepare(`SELECT COUNT(*) AS n FROM (${filteredQuery})`).get(params).n;

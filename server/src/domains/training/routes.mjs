@@ -728,27 +728,35 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     return true;
   }
 
-  // ---- KPI 归集（T-218）----
+  // ---- KPI 归集（T-218 / T-213 Fix-4）----
   if (url.pathname === "/api/admin/training/kpi/overview" && req.method === "GET") {
     if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
     ok(res, getKpiOverview({
       sessionId: url.searchParams.get("sessionId") || "",
       groupLabel: url.searchParams.get("groupLabel") || "",
       scenarioCode: url.searchParams.get("scenarioCode") || "",
+      bankVersion: url.searchParams.get("bankVersion") || "",
       purpose: url.searchParams.get("purpose") || ""
     }));
     return true;
   }
   if (url.pathname === "/api/admin/training/kpi/trend" && req.method === "GET") {
     if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
-    ok(res, { trend: getKpiTrend() });
+    ok(res, {
+      trend: getKpiTrend({
+        groupLabel: url.searchParams.get("groupLabel") || "",
+        bankVersion: url.searchParams.get("bankVersion") || "",
+        purpose: url.searchParams.get("purpose") || ""
+      })
+    });
     return true;
   }
   if (url.pathname === "/api/admin/training/kpi/compare" && req.method === "GET") {
     if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.REPORT)) return true;
     ok(res, getKpiGroupCompare({
       sessionId: url.searchParams.get("sessionId") || "",
-      scenarioCode: url.searchParams.get("scenarioCode") || ""
+      scenarioCode: url.searchParams.get("scenarioCode") || "",
+      bankVersion: url.searchParams.get("bankVersion") || ""
     }));
     return true;
   }
@@ -757,6 +765,8 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     ok(res, listKpiDrillSheets({
       sessionId: url.searchParams.get("sessionId") || "",
       scenarioCode: url.searchParams.get("scenarioCode") || "",
+      groupLabel: url.searchParams.get("groupLabel") || "",
+      bankVersion: url.searchParams.get("bankVersion") || "",
       purpose: url.searchParams.get("purpose") || "",
       passed: url.searchParams.has("passed") ? url.searchParams.get("passed") === "true" : undefined,
       current: Number(url.searchParams.get("current") || 1),
