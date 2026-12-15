@@ -10,8 +10,9 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { getDb } from "../../../db/database.mjs";
 import { compileCardToScript } from "./scriptCompiler.mjs";
 
@@ -37,7 +38,7 @@ function resolveTtsCacheDir() {
   if (String(process.env.SQLITE_PATH || "") === ":memory:") {
     return join(tmpdir(), "training-tts-cache-test");
   }
-  return resolve(process.cwd(), "data/training/tts-cache");
+  return resolve(dirname(fileURLToPath(import.meta.url)), "../../../../data/training/tts-cache");
 }
 
 /**
@@ -52,7 +53,7 @@ function ttsCacheKey(text, voice, speed) {
 }
 
 /**
- * @description 从答卷快照编译节点台词集合（ask / followup / closing）。
+ * @description 从答卷快照编译节点台词集合（ask / followup / personaAnswers / closing）。
  * @param {object} snapshot 答卷冻结快照。
  * @returns {Array<{nodeId: string, text: string}>} 节点台词。
  */
@@ -60,6 +61,9 @@ function extractScriptNodes(snapshot) {
   const script = compileCardToScript(snapshot);
   const nodes = [{ nodeId: script.ask.nodeId, text: script.ask.text }];
   if (script.followup) nodes.push({ nodeId: script.followup.nodeId, text: script.followup.text });
+  for (const persona of script.personaAnswers || []) {
+    nodes.push({ nodeId: persona.nodeId, text: persona.text });
+  }
   nodes.push({ nodeId: script.closing.nodeId, text: script.closing.text });
   return nodes.filter((node) => node.text);
 }
@@ -69,16 +73,17 @@ function extractScriptNodes(snapshot) {
  * @param {string} text 台词。
  * @param {string} voice 音色。
  * @param {number} speed 语速。
- * @returns {Promise<{hash: string, mimeType: string, bytes: number, synthesized: boolean}>} 结果。
+ * @returns {Promise<{hash: string, mimeType: string, body: Buffer, bytes: number, synthesized: boolean}>} 结果。
  */
 async function synthesizeToCache(text, voice = DEFAULT_TTS_PARAMS.voice, speed = DEFAULT_TTS_PARAMS.speed) {
   const hash = ttsCacheKey(text, voice, speed);
   const cacheDir = resolveTtsCacheDir();
   const cachedPath = join(cacheDir, `${hash}.audio`);
   if (existsSync(cachedPath)) {
-    const stat = await readFile(cachedPath);
-    // 首字节含 MIME 长度头，用于零合成命中。
-    return { hash, mimeType: readMimeHeader(stat), bytes: stat.length - 1 - stat[0], synthesized: false };
+    const raw = await readFile(cachedPath);
+    const mimeType = readMimeHeader(raw);
+    const body = raw.subarray(1 + raw[0]);
+    return { hash, mimeType, body, bytes: body.length, synthesized: false };
   }
   const existing = inflight.get(hash);
   if (existing) {
@@ -112,7 +117,7 @@ async function synthesizeToCache(text, voice = DEFAULT_TTS_PARAMS.voice, speed =
     await mkdir(cacheDir, { recursive: true });
     const header = Buffer.concat([Buffer.from([mimeType.length]), Buffer.from(mimeType, "utf8")]);
     await writeFile(cachedPath, Buffer.concat([header, audio]));
-    return { hash, mimeType, bytes: audio.length, synthesized: true };
+    return { hash, mimeType, body: audio, bytes: audio.length, synthesized: true };
   })();
   inflight.set(hash, task);
   try {
@@ -214,11 +219,9 @@ export async function getScriptNodeAudio({ sheetId, nodeId, authPayload, options
   const voice = String(options.voice || DEFAULT_TTS_PARAMS.voice);
   const speed = Number.isFinite(Number(options.speed)) ? Number(options.speed) : DEFAULT_TTS_PARAMS.speed;
   const result = await synthesizeToCache(node.text, voice, speed);
-  const cachePath = join(resolveTtsCacheDir(), `${result.hash}.audio`);
-  const stat = await readFile(cachePath);
   return {
-    mimeType: readMimeHeader(stat),
-    body: stat.subarray(1 + stat[0]),
+    mimeType: result.mimeType,
+    body: result.body,
     hash: result.hash,
     synthesized: result.synthesized
   };

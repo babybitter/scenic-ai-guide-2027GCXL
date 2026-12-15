@@ -336,7 +336,28 @@ try {
     const resync = await client.reader();
     assert.equal(resync.event, "resync", "游标 3 早于缓冲起点(约 11)应触发 resync");
     assert.equal(resync.data.reason, "buffer_exceeded");
+    // T-213 Fix-6：bufferStartSeq 取首个数字 seq（state 等无 id 帧不得挤占缓冲游标）。
+    assert.ok(Number.isInteger(resync.data.bufferStartSeq) && resync.data.bufferStartSeq >= 10,
+      `bufferStartSeq 应为首个事件 seq，实际 ${resync.data.bufferStartSeq}`);
     await client.close();
+  });
+
+  await check("无 id 的 state/score 帧不进入环形缓冲（T-213 Fix-6）", async () => {
+    const { publish, getRingBufferAfter, clearChannel } = await import(
+      "../src/domains/training/services/eventBroker.mjs"
+    );
+    const channel = "sheet:999999901";
+    publish(channel, { id: null, event: "state", data: { state: "ANSWERING" } });
+    publish(channel, { id: 7, event: "log", data: { seq: 7 } });
+    publish(channel, { id: null, event: "score", data: { totalScore: 8 } });
+    publish(channel, { id: 9, event: "log", data: { seq: 9 } });
+    const after5 = getRingBufferAfter(channel, 5);
+    assert.equal(after5.bufferStartSeq, 7, "缓冲起点应为首个数字 seq");
+    assert.deepEqual(after5.frames.map((frame) => frame.id), [7, 9], "仅带数字 seq 的事件帧进入缓冲");
+    const after8 = getRingBufferAfter(channel, 8);
+    assert.deepEqual(after8.frames.map((frame) => frame.id), [9]);
+    clearChannel(channel);
+    assert.equal(getRingBufferAfter(channel, 0).hasBuffer, false, "清理后缓冲为空");
   });
 
   await check("抽离后的 streamChat 仍正常输出导览问答流（零回归）", async () => {

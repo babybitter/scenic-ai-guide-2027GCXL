@@ -113,8 +113,8 @@ function normalizeAndValidateCard(db, card) {
     scenarioCode: card.scenarioCode ?? card.type,
     title: String(card.title).trim(),
     difficulty,
-    isTimeSensitive: (card.timeSensitive ?? card.time_sensitive) ? 1 : 0,
-    isSafety: card.safety ? 1 : 0,
+    isTimeSensitive: (card.isTimeSensitive ?? card.timeSensitive ?? card.time_sensitive) ? 1 : 0,
+    isSafety: (card.isSafety ?? card.safety) ? 1 : 0,
     visitorJson: JSON.stringify(visitor),
     followUpsJson: JSON.stringify(Array.isArray(card?.followUps ?? card?.follow_ups) ? card.followUps ?? card.follow_ups : []),
     openMaterialsJson: JSON.stringify(

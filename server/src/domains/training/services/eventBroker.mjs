@@ -79,8 +79,9 @@ export function subscribe(channel, handlers) {
  * @returns {boolean} 是否成功移除。
  */
 export function unsubscribe(subscriberId) {
-  for (const channelSubscribers of subscribers.values()) {
+  for (const [channel, channelSubscribers] of subscribers.entries()) {
     if (channelSubscribers.delete(subscriberId)) {
+      if (channelSubscribers.size === 0) subscribers.delete(channel);
       return true;
     }
   }
@@ -88,7 +89,7 @@ export function unsubscribe(subscriberId) {
 }
 
 /**
- * @description 发布一帧到频道（答卷频道同时写入环形缓冲）。
+ * @description 发布一帧到频道（答卷频道仅将带数字 seq 的事件帧写入环形缓冲）。
  * @param {string} channel 频道名。
  * @param {{id?: number|null, event?: string, data: unknown}} frame 帧内容（id 通常为事件 seq）。
  * @returns {number} 接收到帧的订阅者数量。
@@ -96,7 +97,7 @@ export function unsubscribe(subscriberId) {
 export function publish(channel, { id = null, event = "log", data }) {
   const name = String(channel || "");
   const frame = { id, event, data };
-  if (isSheetChannel(name)) {
+  if (isSheetChannel(name) && typeof id === "number" && Number.isFinite(id)) {
     const buffer = ringBuffers.get(name) || [];
     buffer.push(frame);
     if (buffer.length > RING_BUFFER_SIZE) buffer.splice(0, buffer.length - RING_BUFFER_SIZE);
@@ -127,10 +128,11 @@ export function getRingBufferAfter(channel, afterSeq) {
   if (!buffer || buffer.length === 0) {
     return { frames: [], bufferStartSeq: null, hasBuffer: false };
   }
+  const firstWithId = buffer.find((frame) => typeof frame.id === "number" && Number.isFinite(frame.id));
   const cursor = Number.isFinite(Number(afterSeq)) ? Number(afterSeq) : 0;
   return {
-    frames: buffer.filter((frame) => frame.id != null && Number(frame.id) > cursor),
-    bufferStartSeq: buffer[0].id,
+    frames: buffer.filter((frame) => typeof frame.id === "number" && Number.isFinite(frame.id) && frame.id > cursor),
+    bufferStartSeq: firstWithId ? firstWithId.id : null,
     hasBuffer: true
   };
 }

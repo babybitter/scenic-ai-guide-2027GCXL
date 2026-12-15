@@ -741,37 +741,50 @@ export function validateBankVersion(rowId, actor = {}) {
  */
 export function publishBankVersion(rowId, actor = {}) {
   const db = getDb();
-  const target = transitionBank(db, rowId, "publish");
-  const evidence = validateBankEvidence(target.row_id);
+  const bank = requireBankRow(db, rowId);
+  const nextStatus = BANK_TRANSITIONS.publish[bank.status];
+  if (!nextStatus) {
+    const error = new Error(
+      `题库 ${bank.bank_id}@${bank.version} 状态为 ${bank.status}，不允许执行 publish（合法链路 draft → validated → published → archived）`
+    );
+    error.statusCode = 409;
+    error.code = "INVALID_BANK_TRANSITION";
+    throw error;
+  }
+  // 先校验全部证据切片，失效直接 422 拒绝发布且不修改题库状态。
+  const evidence = validateBankEvidence(bank.row_id);
   if (evidence.invalid.length > 0) {
-    // 发布前证据复查未通过：回滚状态到 validated 并拒绝发布。
-    db.prepare("UPDATE training_banks SET status = 'validated' WHERE row_id = ?").run(target.row_id);
     const error = new Error(`证据复查未通过（${evidence.invalid.length} 条失效），拒绝发布。`);
     error.statusCode = 422;
     error.code = "EVIDENCE_INVALID";
     error.details = evidence.invalid;
     throw error;
   }
-  const exported = exportBankJson(target.row_id);
+  const exported = exportBankJson(bank.row_id);
   // 按 card_code 排序，仅对题卡集合计算规范化 JSON 的 SHA-256（方案 2.1.3：
   // 不含自增主键/时间戳/版本号，确保相同题卡内容重算哈希一致）。
   const cardsSorted = [...(exported?.cards || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
   const canonical = canonicalize(cardsSorted.map(({ id, ...rest }) => ({ cardCode: id, ...rest })));
   const contentHash = createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
   const publishedAt = Date.now();
-  const snapshots = snapshotMaterialVersions(db, target.row_id);
-  db.prepare("UPDATE training_banks SET content_hash = ?, published_at = ? WHERE row_id = ?")
-    .run(contentHash, publishedAt, target.row_id);
+  let snapshots = {};
+  const applyPublish = db.transaction(() => {
+    db.prepare("UPDATE training_banks SET status = ? WHERE row_id = ?").run(nextStatus, bank.row_id);
+    snapshots = snapshotMaterialVersions(db, bank.row_id);
+    db.prepare("UPDATE training_banks SET content_hash = ?, published_at = ? WHERE row_id = ?")
+      .run(contentHash, publishedAt, bank.row_id);
+  });
+  applyPublish();
   recordAdminAudit({
     actorId: actor.uid ? String(actor.uid) : "",
     actorRole: actor.role ? String(actor.role) : "",
     action: "training.bank.publish",
     targetType: "training_bank",
-    targetId: String(target.row_id),
+    targetId: String(bank.row_id),
     status: "success",
     details: { contentHash, snapshots, cards: cardsSorted.length }
   });
-  return { rowId: target.row_id, status: "published", contentHash, publishedAt, snapshots };
+  return { rowId: bank.row_id, status: nextStatus, contentHash, publishedAt, snapshots };
 }
 
 /**
@@ -902,14 +915,49 @@ export function diffBankVersions(fromRowId, toRowId) {
   const db = getDb();
   const fromBank = requireBankRow(db, fromRowId);
   const toBank = requireBankRow(db, toRowId);
-  const fromCards = new Map(
-    db.prepare("SELECT card_code, expected_json, paper, scenario_code, title FROM training_cards WHERE bank_row_id = ?")
-      .all(fromBank.row_id).map((card) => [card.card_code, card])
-  );
-  const toCards = new Map(
-    db.prepare("SELECT card_code, expected_json, paper, scenario_code, title FROM training_cards WHERE bank_row_id = ?")
-      .all(toBank.row_id).map((card) => [card.card_code, card])
-  );
+  const loadCards = (bankRowId) => {
+    const cards = db
+      .prepare(
+        `SELECT id, card_code, paper, scenario_code, title, difficulty, is_time_sensitive, is_safety,
+           visitor_json, follow_ups_json, open_materials_json, target_object, expected_json,
+           critical_error_codes_json, time_limits_json, instructor_note, status
+         FROM training_cards WHERE bank_row_id = ?`
+      )
+      .all(bankRowId);
+    const evidenceStmt = db.prepare(
+      `SELECT material_code, chunk_id, section_title, supports_json
+       FROM training_card_evidence WHERE card_id = ? ORDER BY id ASC`
+    );
+    return new Map(
+      cards.map((card) => [
+        card.card_code,
+        {
+          ...card,
+          evidence_signature: JSON.stringify(evidenceStmt.all(card.id))
+        }
+      ])
+    );
+  };
+  const fromCards = loadCards(fromBank.row_id);
+  const toCards = loadCards(toBank.row_id);
+  const COMPARE_KEYS = [
+    "paper",
+    "scenario_code",
+    "title",
+    "difficulty",
+    "is_time_sensitive",
+    "is_safety",
+    "visitor_json",
+    "follow_ups_json",
+    "open_materials_json",
+    "target_object",
+    "expected_json",
+    "critical_error_codes_json",
+    "time_limits_json",
+    "instructor_note",
+    "status",
+    "evidence_signature"
+  ];
   const added = [];
   const removed = [];
   const changed = [];
@@ -920,8 +968,10 @@ export function diffBankVersions(fromRowId, toRowId) {
     }
     const before = fromCards.get(code);
     const fields = [];
-    for (const key of ["paper", "scenario_code", "title", "expected_json"]) {
-      if (String(before[key]) !== String(card[key])) fields.push(key.replace(/_json$/, ""));
+    for (const key of COMPARE_KEYS) {
+      if (String(before[key] ?? "") !== String(card[key] ?? "")) {
+        fields.push(key === "evidence_signature" ? "evidence" : key.replace(/_json$/, ""));
+      }
     }
     if (fields.length > 0) changed.push({ cardCode: code, fields });
   }

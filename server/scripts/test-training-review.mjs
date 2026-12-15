@@ -316,6 +316,15 @@ try {
     // signed 过滤。
     const signedList = await request("GET", `/api/admin/training/reviews?sessionId=${session.body.data.sessionId}&status=signed`, instructorToken);
     assert.ok(signedList.body.data.records.some((row) => row.sheetId === sheetId && row.finalized === true), "signed 列表应含已签发答卷");
+    // T-213 Fix-6：签发后学员查分直接返回终评成绩（layer=final），不再看到旧机器分。
+    const traineeScore = await request("GET", `/api/training/sheets/${sheetId}/score`, traineeAToken);
+    assert.equal(traineeScore.status, 200, "签发后学员查分应 200");
+    assert.equal(traineeScore.body.data.layer, "final", "学员应看到终评层成绩");
+    assert.equal(traineeScore.body.data.totalScore, 9, "学员应看到签发后的终评总分");
+    assert.ok(traineeScore.body.data.signedBy, "终评成绩应附签发人");
+    // 教员仍读取机器层原值（便于对比改分）。
+    const instructorScore = await request("GET", `/api/training/sheets/${sheetId}/score`, instructorToken);
+    assert.equal(instructorScore.body.data.layer, "machine", "教员查分应保持机器层");
   });
 
   console.log(`${passed}/${passed} passed`);

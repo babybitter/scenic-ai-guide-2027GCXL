@@ -15,7 +15,8 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getDb } from "../../../db/database.mjs";
 import { SEALED_STATES } from "./sheetStateMachine.mjs";
@@ -63,6 +64,9 @@ const MIME_EXTENSION = Object.freeze({
 function resolveAudioRoot() {
   const configured = String(process.env.TRAINING_AUDIO_DIR || "").trim();
   if (configured) return resolve(configured);
+  if (String(process.env.SQLITE_PATH || "") === ":memory:") {
+    return join(tmpdir(), "training-audio-test");
+  }
   return resolve(dirname(fileURLToPath(import.meta.url)), "../../../../data/training/audio");
 }
 
@@ -105,9 +109,9 @@ function loadSheetForAudio(sheetId, authPayload) {
  * @param {{uid?: string, role?: string}} input.authPayload 令牌载荷。
  * @param {object} input.file multipart 文件字段（{ mimeType, buffer }）。
  * @param {object} [input.fields] multipart 文本字段（turnId、kind、transcribe、transcript、durationMs）。
- * @returns {Promise<{recordingId: number, sha256: string, storagePath: string, mimeType: string,
+ * @returns {Promise<{recordingId: number, sha256: string, url: string, mimeType: string,
  *   byteSize: number, durationMs: number|null, turnId: string|null,
- *   transcription: {text: string, confidence: number}|null}>} 登记结果。
+ *   transcription: {text: string, confidence: number}|null}>} 登记结果（不暴露磁盘路径）。
  * @throws {Error & {statusCode: 400|404|403|409|413}} 参数或状态非法。
  */
 export async function uploadRecording({ sheetId, authPayload, file, fields = {} } = {}) {
@@ -193,7 +197,7 @@ export async function uploadRecording({ sheetId, authPayload, file, fields = {} 
   return {
     recordingId: recordingIdHolder.value,
     sha256,
-    storagePath: storagePathHolder.value,
+    url: `/api/training/sheets/${sheet.id}/audio/${recordingIdHolder.value}`,
     mimeType,
     byteSize: buffer.length,
     durationMs: Number.isFinite(Number(fields?.durationMs)) ? Number(fields.durationMs) : null,
@@ -242,16 +246,18 @@ export function readRecording({ sheetId, recordingId, authPayload, rangeHeader =
     error.code = "RECORDING_NOT_FOUND";
     throw error;
   }
-  // 相对路径只由服务端登记产生；二次校验防穿越（不得包含 .. 与绝对路径特征）。
+  // 相对路径只由服务端登记产生；二次校验防穿越（使用 path.relative 严格验证根目录 containment）。
   const relativePath = String(recording.storage_path || "");
-  if (!relativePath || relativePath.includes("..") || resolve(join(resolveAudioRoot(), relativePath))
-    .indexOf(resolveAudioRoot()) !== 0) {
+  const root = resolveAudioRoot();
+  const target = resolve(root, relativePath);
+  const rel = relative(root, target);
+  if (!relativePath || isAbsolute(relativePath) || !rel || rel.startsWith("..") || isAbsolute(rel)) {
     const error = new Error("录音存储路径非法。");
     error.statusCode = 500;
     error.code = "RECORDING_PATH_INVALID";
     throw error;
   }
-  const absolutePath = join(resolveAudioRoot(), relativePath);
+  const absolutePath = target;
   if (!existsSync(absolutePath)) {
     const error = new Error("录音文件已丢失。");
     error.statusCode = 404;

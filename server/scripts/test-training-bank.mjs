@@ -360,6 +360,21 @@ try {
     assert.equal(diff.body.data.changed.length, 1);
     assert.equal(diff.body.data.changed[0].cardCode, "FC-01");
     assert.deepEqual(diff.body.data.changed[0].fields.sort(), ["expected", "title"]);
+    // T-213 Fix-6：时限与证据变更同样被检出（扩展字段对比）。
+    db.prepare("UPDATE training_cards SET time_limits_json = ? WHERE bank_row_id = ? AND card_code = 'FC-02'")
+      .run(JSON.stringify({ first_answer_s: 20, total_s: 300 }), newRowId);
+    db.prepare(
+      "UPDATE training_card_evidence SET supports_json = ? WHERE card_id = (SELECT id FROM training_cards WHERE bank_row_id = ? AND card_code = 'FC-02')"
+    ).run(JSON.stringify(["diff-probe"]), newRowId);
+    const diffExtended = await request(
+      "GET",
+      `/api/admin/training/banks/diff?from=${publishedRowId}&to=${newRowId}`,
+      adminToken
+    );
+    assert.equal(diffExtended.body.data.changed.length, 2, "时限/证据变更的题卡应计入 changed");
+    const fc02 = diffExtended.body.data.changed.find((item) => item.cardCode === "FC-02");
+    assert.ok(fc02, "FC-02 的时限与证据变更应被检出");
+    assert.deepEqual(fc02.fields.sort(), ["evidence", "time_limits"]);
     // 缺参 400。
     const missing = await request("GET", "/api/admin/training/banks/diff", adminToken);
     assert.equal(missing.status, 400);
@@ -371,6 +386,40 @@ try {
       "SELECT COUNT(DISTINCT action) AS n FROM admin_audit_logs WHERE action LIKE 'training.bank.%'"
     ).get().n;
     assert.ok(audits >= 5, `题库审计动作应 ≥5 种，实际 ${audits}`);
+  });
+
+  await check("证据失效时发布返回 422 且题库状态/哈希均不改变（T-213 Fix-6）", async () => {
+    const db = getDb();
+    const clone5 = await request("POST", `/api/admin/training/banks/${publishedRowId}/clone`, adminToken, {
+      nextVersion: "1.0.5",
+      changelog: "发布拒绝测试副本"
+    });
+    assert.equal(clone5.status, 200);
+    const targetRowId = clone5.body.data.newRowId;
+    const validated = await request("POST", `/api/admin/training/banks/${targetRowId}/validate`, adminToken);
+    assert.equal(validated.status, 200);
+    assert.equal(validated.body.data.evidence.invalid.length, 0, "校验时证据应全部有效");
+    // 制造一条内容漂移（快照哈希与当前切片不一致）的失效证据。
+    const evidence = db
+      .prepare(
+        `SELECT e.id FROM training_card_evidence e
+         JOIN training_cards c ON c.id = e.card_id
+         WHERE c.bank_row_id = ? ORDER BY e.id LIMIT 1`
+      )
+      .get(targetRowId);
+    db.prepare("UPDATE training_card_evidence SET snapshot_chunk_hash = ? WHERE id = ?").run("0".repeat(64), evidence.id);
+    const rejected = await request("POST", `/api/admin/training/banks/${targetRowId}/publish`, adminToken);
+    assert.equal(rejected.status, 422, "证据失效时发布应 422");
+    assert.equal(rejected.body.error.code, "EVIDENCE_INVALID");
+    const row = db.prepare("SELECT status, content_hash, published_at FROM training_banks WHERE row_id = ?").get(targetRowId);
+    assert.equal(row.status, "validated", "发布被拒时题库状态不得改变");
+    assert.equal(row.content_hash, null, "发布被拒时不得写入 content_hash");
+    assert.equal(row.published_at, null, "发布被拒时不得写入 published_at");
+    // 无 publish 审计记录（未成功发布）。
+    const publishAudits = db
+      .prepare("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE action = 'training.bank.publish' AND target_id = ?")
+      .get(String(targetRowId)).n;
+    assert.equal(publishAudits, 0, "被拒的发布不得记录成功审计");
   });
 
   console.log(`${passed}/${passed} passed`);

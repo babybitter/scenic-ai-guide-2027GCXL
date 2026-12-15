@@ -161,6 +161,22 @@ try {
     const db = getDb();
     const count = db.prepare("SELECT COUNT(*) AS n FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheetAId).n;
     assert.equal(count, 1, "machine 层应仅 1 行");
+    // T-213 Fix-6：幂等复用分支必须返回与首次评分一致的完整 ScoreOutput 契约。
+    const reusedOutput = second.body.data.output;
+    assert.ok(Array.isArray(reusedOutput.criticalErrors), "幂等复用应返回 criticalErrors 数组");
+    assert.ok(Array.isArray(reusedOutput.processDefects), "幂等复用应返回 processDefects 数组");
+    assert.equal(typeof reusedOutput.verdict.firstAnswerPass, "boolean", "幂等复用应返回 verdict.firstAnswerPass");
+    assert.equal(typeof reusedOutput.verdict.passTotalMin, "number", "幂等复用应返回 verdict.passTotalMin");
+    assert.ok(Array.isArray(reusedOutput.review?.reviewOrder), "幂等复用应返回 review.reviewOrder");
+    assert.ok(Array.isArray(reusedOutput.review?.uncertainItems), "幂等复用应返回 review.uncertainItems");
+    assert.equal(typeof reusedOutput.review?.routedToManual, "boolean", "幂等复用应返回 review.routedToManual");
+    assert.ok(reusedOutput.retrain && typeof reusedOutput.retrain === "object", "幂等复用应返回 retrain");
+    assert.ok(Number.isFinite(reusedOutput.totalScore * 2), "总分应保持 0.5 精度");
+    assert.deepEqual(
+      Object.keys(reusedOutput).sort(),
+      Object.keys(first.body.data.output).sort(),
+      "幂等复用与首次返回的顶层结构应一致"
+    );
   });
 
   await check("结业测未签发前学员查分 403；教员可查", async () => {
@@ -172,6 +188,7 @@ try {
     const instructor = await request("GET", `/api/training/sheets/${sheetAId}/score`, instructorToken);
     assert.equal(instructor.status, 200);
     assert.ok(instructor.body.data.totalScore >= 0);
+    assert.equal(instructor.body.data.layer, "machine", "教员查分应读取机器层");
   });
 
   await check("score/preview 纯内存试算不落库；耗时 < 100ms", async () => {

@@ -297,9 +297,13 @@ export function getTimeline(sheetId, authPayload, query = {}) {
     .all(sheet.id);
   const recordings = db
     .prepare(
-      "SELECT id, kind, mime_type AS mimeType, byte_size AS byteSize, duration_ms AS durationMs, sha256, storage_path AS storagePath FROM training_recordings WHERE sheet_id = ? ORDER BY id ASC"
+      "SELECT id, kind, mime_type AS mimeType, byte_size AS byteSize, duration_ms AS durationMs, sha256 FROM training_recordings WHERE sheet_id = ? ORDER BY id ASC"
     )
-    .all(sheet.id);
+    .all(sheet.id)
+    .map((row) => ({
+      ...row,
+      url: `/api/training/sheets/${sheet.id}/audio/${row.id}`
+    }));
   let sealValid = null;
   if (SEALED_STATES.includes(sheet.state) && sheet.seal_hash) {
     const rows = db

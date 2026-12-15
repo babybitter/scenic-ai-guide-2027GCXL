@@ -40,7 +40,11 @@ export function assembleScoreInput(sheetId) {
     error.code = "SHEET_NOT_FOUND";
     throw error;
   }
-  const session = db.prepare("SELECT mode, purpose, paper FROM training_sessions WHERE id = ?").get(sheet.session_id);
+  const session = db
+    .prepare("SELECT mode, purpose, paper, settings_json FROM training_sessions WHERE id = ?")
+    .get(sheet.session_id);
+  const sessionSettings = session?.settings_json ? JSON.parse(session.settings_json) : {};
+  const configuredProfileId = String(sessionSettings.scoringProfileId || "").trim() || "default";
   const cardSnapshot = JSON.parse(sheet.card_snapshot_json || "{}");
   const turns = db
     .prepare(
@@ -71,20 +75,22 @@ export function assembleScoreInput(sheetId) {
   const transferRows = db
     .prepare("SELECT * FROM training_transfers WHERE sheet_id = ? AND performed = 1 ORDER BY id DESC")
     .all(sheet.id);
+  const latestPendingSeq = [...events].reverse().find((item) => item.type === "PEND_REGISTER")?.seq ?? null;
+  const latestTransferSeq = [...events].reverse().find((item) => item.type === "TRANSFER")?.seq ?? null;
   const pending = pendingRows[0]
     ? {
         registered: true,
         item: pendingRows[0].item,
         reasonCode: pendingRows[0].reason_code || "",
         slaHours: pendingRows[0].sla_hours,
-        registeredSeq: pendingRows[0].registered_at
+        registeredSeq: latestPendingSeq ?? 0
       }
     : { registered: false };
   const transfer = transferRows[0]
     ? {
         performed: true,
         target: transferRows[0].target_actual || "",
-        transferSeq: transferRows[0].id
+        transferSeq: latestTransferSeq ?? 0
       }
     : { performed: false };
   return {
@@ -101,6 +107,8 @@ export function assembleScoreInput(sheetId) {
       cardCode: cardSnapshot.cardCode || sheet.card_code,
       scenarioCode: cardSnapshot.scenarioCode || "",
       targetObject: cardSnapshot.targetObject || "",
+      safety: Boolean(cardSnapshot.isSafety ?? cardSnapshot.safety),
+      timeSensitive: Boolean(cardSnapshot.isTimeSensitive ?? cardSnapshot.timeSensitive),
       openMaterials: cardSnapshot.openMaterials || [],
       expected: cardSnapshot.expected || { facts: [], conflict: [], missing: "", pending: null, transfer: null },
       evidenceChunkIds: (cardSnapshot.evidence || []).map((item) => item.chunkId),
@@ -110,7 +118,7 @@ export function assembleScoreInput(sheetId) {
     turns,
     events,
     disposition: { pending, transfer },
-    profile: { profileId: "default", profileVersion: 1 }
+    profile: { profileId: configuredProfileId, profileVersion: 1 }
   };
 }
 
@@ -149,7 +157,7 @@ function insertMachineScore(db, sheet, output, profile) {
   ).run(
     sheet.id,
     JSON.stringify(output.items),
-    Math.round(output.totalScore),
+    output.totalScore,
     criticalCodes || null,
     processCodes || null,
     output.verdict.sheetPass ? 1 : 0,
@@ -185,16 +193,47 @@ export async function scoreSheet(sheetId, options = {}) {
     throw error;
   }
   const existing = db
-    .prepare("SELECT id, items_json, total, critical_codes, sheet_pass, profile_id, profile_version, created_at FROM training_scores WHERE sheet_id = ? AND layer = 'machine'")
+    .prepare(
+      `SELECT id, items_json, total, critical_codes, process_codes, sheet_pass,
+         routed_to_manual, retrain_json, profile_id, profile_version, created_at
+       FROM training_scores WHERE sheet_id = ? AND layer = 'machine'`
+    )
     .get(sheet.id);
   if (existing && options.recompute !== true) {
-    // 幂等返回：已有 machine 记录直接复用（不插第二条）。
+    // 幂等返回：已有 machine 记录直接复用并补齐完整 ScoreOutput 契约（不插第二条）。
+    const items = JSON.parse(existing.items_json || "{}");
+    const profileRow = db
+      .prepare("SELECT thresholds_json FROM training_scoring_profiles WHERE id = ? AND version = ?")
+      .get(existing.profile_id || "default", existing.profile_version || 1);
+    const thresholds = profileRow?.thresholds_json ? JSON.parse(profileRow.thresholds_json) : { passTotalMin: 8 };
+    const criticalCodes = (existing.critical_codes || "").split("|").filter(Boolean);
+    const processCodes = (existing.process_codes || "").split("|").filter(Boolean);
+    const reviewOrder = Object.entries(items)
+      .filter(([, item]) => item && item.pass === false)
+      .map(([key]) => key)
+      .sort();
+    const uncertainItems = Object.entries(items)
+      .filter(([, item]) => item && item.uncertain === true)
+      .map(([key]) => key);
     return {
       scoreId: existing.id,
       output: {
-        items: JSON.parse(existing.items_json || "{}"),
+        items,
         totalScore: existing.total,
-        verdict: { sheetPass: existing.sheet_pass === 1, firstAnswerPass: undefined, passTotalMin: undefined },
+        criticalErrors: criticalCodes.map((code) => ({ code })),
+        processDefects: processCodes.map((code) => ({ code })),
+        verdict: {
+          sheetPass: existing.sheet_pass === 1,
+          firstAnswerPass: items.G1?.pass === true && items.G2?.pass === true,
+          passTotalMin: thresholds.passTotalMin ?? 8
+        },
+        review: {
+          reviewOrder,
+          uncertainItems,
+          routedToManual: existing.routed_to_manual === 1,
+          routeReasons: existing.routed_to_manual === 1 ? ["reused_machine_score"] : []
+        },
+        retrain: JSON.parse(existing.retrain_json || "{}"),
         provenance: {
           engineVersion: "1.0.0",
           profileId: existing.profile_id,
@@ -210,9 +249,14 @@ export async function scoreSheet(sheetId, options = {}) {
   }
   const input = assembleScoreInput(sheet.id);
   const sealHash = sheet.seal_hash || computeSheetSealHash(sheet.id) || "0".repeat(64);
-  const profileRow = db
-    .prepare("SELECT * FROM training_scoring_profiles WHERE id = ? ORDER BY version DESC LIMIT 1")
-    .get("default");
+  const profileId = input.profile?.profileId || "default";
+  const profileRow =
+    db
+      .prepare("SELECT * FROM training_scoring_profiles WHERE id = ? ORDER BY version DESC LIMIT 1")
+      .get(profileId) ||
+    db
+      .prepare("SELECT * FROM training_scoring_profiles WHERE id = ? ORDER BY version DESC LIMIT 1")
+      .get("default");
   const profile = profileRow
     ? {
         profileId: profileRow.id,
@@ -222,6 +266,9 @@ export async function scoreSheet(sheetId, options = {}) {
         rules: JSON.parse(profileRow.rules_json || "{}")
       }
     : undefined;
+  if (profile) {
+    input.profile = { profileId: profile.profileId, profileVersion: profile.profileVersion };
+  }
   const output = await evaluateSheet(input, { profile, sealHash });
   let scoreId;
   const apply = db.transaction(() => {
@@ -244,7 +291,7 @@ export async function scoreSheet(sheetId, options = {}) {
          WHERE id = ?`
       ).run(
         JSON.stringify(output.items),
-        Math.round(output.totalScore),
+        output.totalScore,
         output.criticalErrors.map((finding) => finding.code).join("|") || null,
         output.processDefects.map((finding) => finding.code).join("|") || null,
         output.verdict.sheetPass ? 1 : 0,
@@ -292,21 +339,24 @@ export function getMachineScore(sheetId, authPayload) {
     throw error;
   }
   const isPrivileged = authPayload?.role === "admin" || authPayload?.role === "instructor";
+  let useFinalLayer = false;
   if (!isPrivileged) {
     if (String(sheet.trainee_id) !== String(authPayload?.uid)) {
       throw scoreHiddenError();
     }
-    // 学员：练习模式可直接看；结业测必须已签发（final 层存在）才可见。
+    // 学员：练习模式可直接看机器分；结业测必须已签发（final 层存在）才可见，且直接返回终评成绩。
     if (sheet.card_snapshot_json && sessionModeIsGraduation(sheet.session_id, db)) {
       const finalScore = db
         .prepare("SELECT id FROM training_scores WHERE sheet_id = ? AND layer = 'final'")
         .get(sheet.id);
       if (!finalScore) throw scoreHiddenError();
+      useFinalLayer = true;
     }
   }
+  const targetLayer = useFinalLayer ? "final" : "machine";
   const score = db
-    .prepare("SELECT * FROM training_scores WHERE sheet_id = ? AND layer = 'machine' ORDER BY id DESC LIMIT 1")
-    .get(sheet.id);
+    .prepare("SELECT * FROM training_scores WHERE sheet_id = ? AND layer = ? ORDER BY id DESC LIMIT 1")
+    .get(sheet.id, targetLayer);
   if (!score) {
     const error = new Error("答卷尚未评分。");
     error.statusCode = 404;
@@ -315,6 +365,9 @@ export function getMachineScore(sheetId, authPayload) {
   }
   return {
     scoreId: score.id,
+    layer: score.layer,
+    signedBy: score.signed_by || null,
+    signedAt: score.signed_at || null,
     items: JSON.parse(score.items_json || "{}"),
     totalScore: score.total,
     sheetPass: score.sheet_pass === 1,

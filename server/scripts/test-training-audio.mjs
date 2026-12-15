@@ -193,8 +193,11 @@ try {
     const turn = db.prepare("SELECT recording_id, asr_confidence FROM training_turns WHERE id = ?").get(firstTurn.id);
     assert.equal(turn.recording_id, data.recordingId);
     assert.ok(turn.asr_confidence > 0);
-    // 落盘路径由服务端命名（{sheetId}/{recordingId}.webm），不存在客户端文件名。
-    assert.match(data.storagePath, /^(\d+)\/(\d+)\.webm$/u, `storagePath 应为服务端命名：${data.storagePath}`);
+    // 对外只返回受控访问 URL（不暴露服务器磁盘路径），落盘路径仍由服务端命名。
+    assert.equal(data.storagePath, undefined, "不得对外暴露 storagePath 磁盘路径");
+    assert.equal(data.url, `/api/training/sheets/${sheetId}/audio/${data.recordingId}`, "应返回受控访问 URL");
+    const stored = db.prepare("SELECT storage_path FROM training_recordings WHERE id = ?").get(data.recordingId);
+    assert.match(stored.storage_path, /^(\d+)\/(\d+)\.webm$/u, `落盘路径应由服务端命名：${stored.storage_path}`);
   });
 
   await check("录音受控读取：200 全量与 206 Range；他人 Token 403", async () => {
