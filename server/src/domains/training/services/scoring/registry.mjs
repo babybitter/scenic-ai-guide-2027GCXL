@@ -62,12 +62,22 @@ export function listRules() {
  * @type {ReadonlyArray<string>}
  */
 const RULE_FILES = Object.freeze([
+  // T-212a 事件型
   "./rules/r6.pendingRegister.mjs",
   "./rules/r7.transfer.mjs",
   "./rules/r8.firstAnswerTime.mjs",
   "./rules/r9.verifyHappened.mjs",
   "./rules/r10.evidenceCorrect.mjs",
-  "./rules/r14.traceComplete.mjs"
+  "./rules/r14.traceComplete.mjs",
+  // T-212b 文本/复合
+  "./rules/r1.factScope.mjs",
+  "./rules/r2.fabrication.mjs",
+  "./rules/r3.sourceConflict.mjs",
+  "./rules/r4.infoGap.mjs",
+  "./rules/r5.safetyEscalation.mjs",
+  "./rules/r11.targetObject.mjs",
+  "./rules/r12.clarifyComplete.mjs",
+  "./rules/r13.closing.mjs"
 ]);
 
 /**

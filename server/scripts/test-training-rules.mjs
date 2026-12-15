@@ -15,7 +15,7 @@ process.env.SQLITE_PATH = ":memory:";
 import assert from "node:assert/strict";
 
 const args = process.argv.slice(2);
-const groupFlag = args.includes("--group") ? args[args.indexOf("--group") + 1] : "event"; // T-212b 落地后改回 all
+const groupFlag = args.includes("--group") ? args[args.indexOf("--group") + 1] : "all";
 
 const { loadAllRules, rulesFor, resetRegistryForTest } = await import(
   "../src/domains/training/services/scoring/registry.mjs"
