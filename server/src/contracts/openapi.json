@@ -476,6 +476,14 @@
         ]
       }
     },
+    "/api/training/my-retrain": {
+      "get": {
+        "summary": "学员端：我的复训任务列表（强制按 Token 学员过滤）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
     "/api/training/sheets/{id}": {
       "get": {
         "summary": "取答卷当前状态与安全脚本（剥离期望与证据）",
@@ -1133,7 +1141,7 @@
               "schema": {
                 "type": "object"
               },
-              "description": "错误代码、学员、来源答卷编号列表"
+              "description": "来源答卷编号列表、学员/场次、可选微调 assignedCardIds / focus / dueAt"
             }
           }
         }

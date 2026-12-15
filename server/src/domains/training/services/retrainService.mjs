@@ -141,13 +141,71 @@ export function recommendRetrainCards(sourceSheetIds) {
 }
 
 /**
+ * @description 校验教员微调的指派题卡：须全部属于来源场次的题库行且未禁用
+ *   （与 `selectSessionCards()` 显式 cardIds 口径一致，避免学员启动复训时 CARD_NOT_IN_BANK）。
+ * @param {object} db 数据库实例。
+ * @param {number} sourceSessionId 来源场次 ID。
+ * @param {number[]} cardIds 教员指定的题卡 ID 列表。
+ * @returns {Array<{id: number, card_code: string}>} 合法题卡行（保持传入顺序）。
+ * @throws {Error & {statusCode: 400, details: object}} 任一题卡非法。
+ */
+function assertAssignableCards(db, sourceSessionId, cardIds) {
+  const wanted = [...new Set(cardIds.map((id) => Number(id)).filter(Number.isInteger))];
+  if (wanted.length === 0) {
+    const error = new Error("assignedCardIds 不能为空数组。");
+    error.statusCode = 400;
+    error.code = "RETRAIN_CARD_INVALID";
+    throw error;
+  }
+  const bankRowId = db.prepare("SELECT bank_row_id FROM training_sessions WHERE id = ?").get(Number(sourceSessionId))?.bank_row_id;
+  const rows = bankRowId
+    ? db
+        .prepare(
+          `SELECT id, card_code FROM training_cards
+           WHERE bank_row_id = ? AND id IN (${wanted.map(() => "?").join(",")})`
+        )
+        .all(bankRowId, ...wanted)
+    : [];
+  const validById = new Map(rows.map((row) => [Number(row.id), row]));
+  const invalidIds = wanted.filter((id) => !validById.has(id));
+  if (invalidIds.length > 0) {
+    const error = new Error("指派题卡不存在或不属于来源场次的题库版本。");
+    error.statusCode = 400;
+    error.code = "RETRAIN_CARD_INVALID";
+    error.details = { invalidCardIds: invalidIds };
+    throw error;
+  }
+  // 已禁用题卡不可指派（显式 cardIds 不经 paper/status 过滤，故在此前置拦截）。
+  const disabledIds = db
+    .prepare(
+      `SELECT id FROM training_cards WHERE bank_row_id = ? AND status = 'disabled' AND id IN (${wanted.map(() => "?").join(",")})`
+    )
+    .all(bankRowId, ...wanted)
+    .map((row) => Number(row.id));
+  if (disabledIds.length > 0) {
+    const error = new Error("指派题卡包含已禁用题卡。");
+    error.statusCode = 400;
+    error.code = "RETRAIN_CARD_INVALID";
+    error.details = { disabledCardIds: disabledIds };
+    throw error;
+  }
+  return wanted.map((id) => validById.get(id));
+}
+
+/**
  * @description 创建复训任务（写入 training_retrain_tasks + 审计日志）。
+ * 推荐结果（错误代码、场景、推荐题卡）由来源答卷自动推导；教员可在推荐基础上微调：
+ * `assignedCardIds`（非空时校验覆盖）、`focus`（非空时覆盖）、`dueAt`（正整数毫秒时间戳）。
  * @param {object} input 创建输入。
- * @param {string} input.traineeId 学员 ID。
- * @param {number} input.sourceSessionId 来源场次 ID。
+ * @param {string} input.traineeId 学员 ID（缺省时取首张来源答卷的学员）。
+ * @param {number} input.sourceSessionId 来源场次 ID（缺省时取首张来源答卷的场次）。
  * @param {number[]} input.sourceSheetIds 来源答卷 ID 列表。
+ * @param {number[]} [input.assignedCardIds] 教员微调后的指派题卡 ID（缺省用系统推荐）。
+ * @param {string} [input.focus] 教员填写的复训聚焦说明（缺省用系统生成）。
+ * @param {number} [input.dueAt] 截止时间（毫秒时间戳）。
  * @param {{uid?: string, role?: string}} input.actor 操作人。
  * @returns {{taskId: number, errorCodes: string[], assignedCardIds: number[]}} 创建结果。
+ * @throws {Error & {statusCode: 400}} 指派题卡非法或截止时间非法。
  */
 export function createRetrainTask(input = {}) {
   const db = getDb();
@@ -166,13 +224,33 @@ export function createRetrainTask(input = {}) {
     }
   }
   const recommendation = recommendRetrainCards(sourceSheetIds);
+  // 教员微调：显式指派题卡时校验覆盖系统推荐；聚焦说明非空时覆盖。
+  const assignedCards = Array.isArray(input.assignedCardIds) && input.assignedCardIds.length > 0
+    ? assertAssignableCards(db, sourceSessionId, input.assignedCardIds)
+    : null;
+  if (assignedCards) {
+    recommendation.recommendedCardIds = assignedCards.map((card) => Number(card.id));
+    recommendation.recommendedCardCodes = assignedCards.map((card) => card.card_code);
+  }
+  const focus = String(input.focus || "").trim() || recommendation.focus;
+  // 截止时间：未传为空；传值须为正整数毫秒时间戳。
+  let dueAt = null;
+  if (input.dueAt != null && input.dueAt !== "") {
+    dueAt = Number(input.dueAt);
+    if (!Number.isInteger(dueAt) || dueAt <= 0) {
+      const error = new Error("dueAt 须为正整数毫秒时间戳。");
+      error.statusCode = 400;
+      error.code = "RETRAIN_DUE_INVALID";
+      throw error;
+    }
+  }
   const now = Date.now();
   const taskIdHolder = { value: null };
   const apply = db.transaction(() => {
     const result = db.prepare(
       `INSERT INTO training_retrain_tasks (trainee_id, source_session_id, source_sheet_ids,
-        error_codes, scenario_codes, assigned_card_ids, focus, status, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
+        error_codes, scenario_codes, assigned_card_ids, focus, status, created_by, created_at, due_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`
     ).run(
       traineeId,
       sourceSessionId,
@@ -180,9 +258,10 @@ export function createRetrainTask(input = {}) {
       JSON.stringify(recommendation.errorCodes),
       JSON.stringify(recommendation.scenarioCodes),
       JSON.stringify(recommendation.recommendedCardIds),
-      recommendation.focus,
+      focus,
       input.actor?.uid ? String(input.actor.uid) : "instructor",
-      now
+      now,
+      dueAt
     );
     taskIdHolder.value = Number(result.lastInsertRowid);
   });
@@ -194,9 +273,14 @@ export function createRetrainTask(input = {}) {
     targetType: "training_retrain_task",
     targetId: String(taskIdHolder.value),
     status: "success",
-    details: { errorCodes: recommendation.errorCodes, cards: recommendation.recommendedCardIds.length }
+    details: {
+      errorCodes: recommendation.errorCodes,
+      cards: recommendation.recommendedCardIds.length,
+      assignedAdjusted: Boolean(assignedCards),
+      dueAt
+    }
   });
-  return { taskId: taskIdHolder.value, ...recommendation };
+  return { taskId: taskIdHolder.value, ...recommendation, focus, dueAt };
 }
 
 /**
@@ -298,6 +382,39 @@ trainingEvents.on("review.signed", (payload) => {
 });
 
 /**
+ * @description 将 `training_retrain_tasks` 行规整为管理端/学员端统一的任务摘要对象。
+ * @param {object} db 数据库实例。
+ * @param {object} row 数据库行。
+ * @returns {object} 任务摘要。
+ */
+function mapRetrainTaskRow(db, row) {
+  let resultSheetIds = [];
+  try {
+    resultSheetIds = JSON.parse(row.result_sheet_ids || "[]");
+  } catch {
+    resultSheetIds = [];
+  }
+  const signedCount = resultSheetIds.filter((id) => db
+    .prepare("SELECT 1 AS ok FROM training_scores WHERE sheet_id = ? AND layer = 'final' LIMIT 1")
+    .get(Number(id))).length;
+  return {
+    taskId: row.taskId,
+    traineeId: row.traineeId,
+    status: row.status,
+    focus: row.focus,
+    errorCodes: JSON.parse(row.error_codes || "[]"),
+    scenarioCodes: JSON.parse(row.scenario_codes || "[]"),
+    assignedCardCount: JSON.parse(row.assigned_card_ids || "[]").length,
+    sourceSessionId: row.sourceSessionId,
+    retrainSheetCount: resultSheetIds.length,
+    signedSheetCount: signedCount,
+    dueAt: row.dueAt ?? null,
+    createdAt: row.createdAt,
+    completedAt: row.completedAt
+  };
+}
+
+/**
  * @description 复训任务分页列表（T-213 Fix-3 补齐 `GET /api/admin/training/retrain`）。
  * @param {{current?: number, size?: number, status?: string, traineeId?: string|number}} [filters] 筛选。
  * @returns {{records: Array<object>, total: number, current: number, size: number}} 分页列表。
@@ -322,38 +439,47 @@ export function listRetrainTasks({ current = 1, size = 20, status = "", traineeI
     .prepare(
       `SELECT t.id AS taskId, t.trainee_id AS traineeId, t.status, t.focus, t.error_codes,
          t.scenario_codes, t.assigned_card_ids, t.source_session_id AS sourceSessionId,
-         t.result_sheet_ids, t.created_at, t.completed_at
+         t.result_sheet_ids, t.due_at AS dueAt, t.created_at AS createdAt, t.completed_at AS completedAt
        FROM training_retrain_tasks t
        WHERE ${whereSql}
        ORDER BY t.created_at DESC, t.id DESC
        LIMIT ? OFFSET ?`
     )
     .all(...params, sizeNum, (pageNum - 1) * sizeNum);
-  const records = rows.map((row) => {
-    let resultSheetIds = [];
-    try {
-      resultSheetIds = JSON.parse(row.result_sheet_ids || "[]");
-    } catch {
-      resultSheetIds = [];
-    }
-    const signedCount = resultSheetIds.filter((id) => db
-      .prepare("SELECT 1 AS ok FROM training_scores WHERE sheet_id = ? AND layer = 'final' LIMIT 1")
-      .get(Number(id))).length;
-    return {
-      taskId: row.taskId,
-      traineeId: row.traineeId,
-      status: row.status,
-      focus: row.focus,
-      errorCodes: JSON.parse(row.error_codes || "[]"),
-      scenarioCodes: JSON.parse(row.scenario_codes || "[]"),
-      assignedCardCount: JSON.parse(row.assigned_card_ids || "[]").length,
-      sourceSessionId: row.sourceSessionId,
-      retrainSheetCount: resultSheetIds.length,
-      signedSheetCount: signedCount,
-      createdAt: row.created_at,
-      completedAt: row.completed_at
-    };
-  });
+  const records = rows.map((row) => mapRetrainTaskRow(db, row));
+  return { records, total, current: pageNum, size: sizeNum };
+}
+
+/**
+ * @description 学员端：我的复训任务分页列表（`GET /api/training/my-retrain`，强制 `trainee_id = Token.uid`）。
+ * @param {string|number} traineeId 学员账号 ID。
+ * @param {{current?: number, size?: number, status?: string}} [filters] 筛选与分页。
+ * @returns {{records: Array<object>, total: number, current: number, size: number}} 分页列表。
+ */
+export function listTraineeRetrainTasks(traineeId, { current = 1, size = 20, status = "" } = {}) {
+  const db = getDb();
+  const pageNum = Math.max(1, Number(current) || 1);
+  const sizeNum = Math.min(100, Math.max(1, Number(size) || 20));
+  const where = ["t.trainee_id = ?"];
+  const params = [String(traineeId)];
+  if (status) {
+    where.push("t.status = ?");
+    params.push(String(status));
+  }
+  const whereSql = where.join(" AND ");
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM training_retrain_tasks t WHERE ${whereSql}`).get(...params).n;
+  const rows = db
+    .prepare(
+      `SELECT t.id AS taskId, t.trainee_id AS traineeId, t.status, t.focus, t.error_codes,
+         t.scenario_codes, t.assigned_card_ids, t.source_session_id AS sourceSessionId,
+         t.result_sheet_ids, t.due_at AS dueAt, t.created_at AS createdAt, t.completed_at AS completedAt
+       FROM training_retrain_tasks t
+       WHERE ${whereSql}
+       ORDER BY t.created_at DESC, t.id DESC
+       LIMIT ? OFFSET ?`
+    )
+    .all(...params, sizeNum, (pageNum - 1) * sizeNum);
+  const records = rows.map((row) => mapRetrainTaskRow(db, row));
   return { records, total, current: pageNum, size: sizeNum };
 }
 

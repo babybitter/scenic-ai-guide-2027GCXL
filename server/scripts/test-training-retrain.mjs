@@ -88,9 +88,53 @@ try {
   });
 
   let taskId;
+  await check("教员微调 assignedCardIds / focus / dueAt 生效；跨库题卡 400；学员 my-retrain 仅见自己", async () => {
+    const allBankCards = db
+      .prepare("SELECT id FROM training_cards WHERE bank_row_id = ? AND status != 'disabled' ORDER BY id ASC LIMIT 2")
+      .all(bankRowId)
+      .map((r) => Number(r.id));
+    assert.equal(allBankCards.length, 2, "来源题库应至少有 2 张可用题卡");
+    const dueAt = Date.now() + 72 * 3600 * 1000;
+    const custom = await request("POST", "/api/admin/training/retrain", instructorToken, {
+      traineeId: tra.id,
+      sourceSessionId: sessionId,
+      sourceSheetIds: [sheetIds[0]],
+      assignedCardIds: allBankCards,
+      focus: "重点强化信源核对",
+      dueAt
+    });
+    assert.equal(custom.status, 201, `微调创建应 201：${JSON.stringify(custom.body?.error || {})}`);
+    taskId = custom.body.data.taskId;
+    assert.deepEqual(custom.body.data.recommendedCardIds, allBankCards, "应采纳教员微调的题卡");
+    assert.equal(custom.body.data.focus, "重点强化信源核对");
+    assert.equal(custom.body.data.dueAt, dueAt);
+    // 非法题卡 ID（不存在/跨库）应 400
+    const badCard = await request("POST", "/api/admin/training/retrain", instructorToken, {
+      traineeId: tra.id,
+      sourceSessionId: sessionId,
+      sourceSheetIds: [sheetIds[0]],
+      assignedCardIds: [999999]
+    });
+    assert.equal(badCard.status, 400, "跨库/不存在题卡应 400");
+    assert.equal(badCard.body.error.code, "RETRAIN_CARD_INVALID");
+    // 管理端列表可见 dueAt 与 assignedCardCount
+    const list = await request("GET", "/api/admin/training/retrain?status=pending", instructorToken);
+    assert.equal(list.status, 200, `列表应 200：${JSON.stringify(list.body?.error || {})}`);
+    const listed = list.body.data.records.find((row) => row.taskId === taskId);
+    assert.ok(listed, "列表应包含刚创建的任务");
+    assert.equal(listed.status, "pending");
+    assert.equal(listed.dueAt, dueAt, "列表应返回 dueAt");
+    assert.equal(listed.assignedCardCount, 2);
+    // 学员端 my-retrain 隔离：学员 A 可见、学员 B 不可见
+    const myA = await request("GET", "/api/training/my-retrain", traToken);
+    assert.equal(myA.status, 200);
+    assert.ok(myA.body.data.records.some((r) => r.taskId === taskId && r.dueAt === dueAt), "学员 A 应看到自己的复训任务");
+    const myB = await request("GET", "/api/training/my-retrain", traBToken);
+    assert.equal(myB.status, 200);
+    assert.equal(myB.body.data.records.some((r) => r.taskId === taskId), false, "学员 B 不应看到学员 A 的复训任务");
+  });
+
   await check("管理端列表/详情接口可见任务；学员 B 启动学员 A 任务返回 403", async () => {
-    const task = db.prepare("SELECT id FROM training_retrain_tasks ORDER BY id DESC LIMIT 1").get();
-    taskId = task.id;
     // 列表（T-213 Fix-3）：分页结构 + 本任务可见。
     const list = await request("GET", "/api/admin/training/retrain?status=pending", instructorToken);
     assert.equal(list.status, 200, `列表应 200：${JSON.stringify(list.body?.error || {})}`);

@@ -62,7 +62,7 @@ import { listRules } from "./services/scoring/registry.mjs";
 import { scoreSheet, getMachineScore, previewScore } from "./services/scoring/scoreService.mjs";
 import { listScoringProfiles, getScoringProfile, createScoringProfile, updateScoringProfile } from "./services/scoring/profileService.mjs";
 import { getReviewPack, submitRaterScore, finalizeSheetScore, listPendingReviews } from "./services/reviewService.mjs";
-import { createRetrainTask, startRetrainTask, getRetrainCompare, listRetrainTasks, getRetrainTaskDetail } from "./services/retrainService.mjs";
+import { createRetrainTask, startRetrainTask, getRetrainCompare, listRetrainTasks, listTraineeRetrainTasks, getRetrainTaskDetail } from "./services/retrainService.mjs";
 import { getKpiOverview, getKpiTrend, getKpiGroupCompare, listKpiDrillSheets } from "./services/kpiService.mjs";
 import { trainingEvents } from "./services/trainingEvents.mjs";
 
@@ -381,6 +381,16 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
       sessionId: url.searchParams.get("sessionId") || "",
       current: Number(url.searchParams.get("current") || 1),
       size: Number(url.searchParams.get("size") || 50)
+    }));
+    return true;
+  }
+  if (url.pathname === "/api/training/my-retrain" && req.method === "GET") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.PRACTICE);
+    if (!authPayload) return true;
+    ok(res, listTraineeRetrainTasks(authPayload.uid, {
+      status: url.searchParams.get("status") || "",
+      current: Number(url.searchParams.get("current") || 1),
+      size: Number(url.searchParams.get("size") || 20)
     }));
     return true;
   }
