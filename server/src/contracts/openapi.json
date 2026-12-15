@@ -2,7 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Lingshan AI Guide API",
-    "version": "0.1.0"
+    "version": "0.1.0",
+    "description": "实训考核域接口（training）：见 tags=training 的路径与 contracts/ 下三份 JSON Schema。"
   },
   "paths": {
     "/api/health": {
@@ -19,11 +20,26 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["username", "password", "role"],
+                "required": [
+                  "username",
+                  "password",
+                  "role"
+                ],
                 "properties": {
-                  "username": { "type": "string" },
-                  "password": { "type": "string" },
-                  "role": { "type": "string", "enum": ["admin", "operator", "visitor"] }
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "admin",
+                      "operator",
+                      "visitor"
+                    ]
+                  }
                 }
               }
             }
@@ -182,19 +198,49 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["question"],
+                "required": [
+                  "question"
+                ],
                 "properties": {
-                  "question": { "type": "string" },
-                  "sessionId": { "type": "string" },
-                  "mode": { "type": "string", "enum": ["qa", "explain", "route"] },
-                  "locale": { "type": "string", "enum": ["zh", "en", "ko", "zh-TW", "ja"] },
+                  "question": {
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "qa",
+                      "explain",
+                      "route"
+                    ]
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "zh",
+                      "en",
+                      "ko",
+                      "zh-TW",
+                      "ja"
+                    ]
+                  },
                   "history": {
                     "type": "array",
                     "items": {
                       "type": "object",
                       "properties": {
-                        "role": { "type": "string", "enum": ["user", "assistant"] },
-                        "content": { "type": "string" }
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "assistant"
+                          ]
+                        },
+                        "content": {
+                          "type": "string"
+                        }
                       }
                     }
                   }
@@ -396,6 +442,709 @@
     "/api/admin/service-quality/report": {
       "get": {
         "summary": "Return service quality report and optimization suggestions"
+      }
+    },
+    "/api/training/health": {
+      "get": {
+        "summary": "实训域健康检查",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/time": {
+      "get": {
+        "summary": "服务端时间采样（前端 5 次取中位做时钟同步）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/my-sessions": {
+      "get": {
+        "summary": "学员端：我的场次列表",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/my-sheets": {
+      "get": {
+        "summary": "学员端：我的答卷列表（强制按 Token 学员过滤）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}": {
+      "get": {
+        "summary": "取答卷当前状态与安全脚本（剥离期望与证据）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}/open": {
+      "post": {
+        "summary": "学员打开答卷（INIT → QUESTION）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}/question-end": {
+      "post": {
+        "summary": "浏览器上报问句播报结束（计时零点，→ AWAIT_FIRST_ANSWER）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}/first-answer": {
+      "post": {
+        "summary": "提交首答（仅一次；触发追问条件则转 FOLLOWUP）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "首答文本与录音引用"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/clarify": {
+      "post": {
+        "summary": "学员向游客澄清提问（题卡画像白名单应答）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "澄清问题文本"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/search": {
+      "post": {
+        "summary": "资料内检索（限定本卡开放资料）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "检索词与来源代号"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/draft-confirm": {
+      "post": {
+        "summary": "提交确认稿（→ DRAFT_CONFIRMED，可修订回退）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "确认稿文本"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/pending": {
+      "post": {
+        "summary": "待核事项登记（事项、原因代码、回复时限）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "登记内容"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/transfer": {
+      "post": {
+        "summary": "转交登记（对象、是否紧急）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "转交内容"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/final-reply": {
+      "post": {
+        "summary": "提交最终答复（→ FINAL_REPLIED，可重录）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "最终答复文本与录音引用"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/submit": {
+      "post": {
+        "summary": "交卷封存（事务内计算 seal_hash，之后只读）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}/control": {
+      "post": {
+        "summary": "教员控制答卷：pause/resume/extend/abort",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "控制动作与参数"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/events": {
+      "post": {
+        "summary": "批量上报行为事件（event_uid 幂等去重）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "TrainingEventEnvelope 数组"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/timeline": {
+      "get": {
+        "summary": "增量拉取时间线（?afterSeq= 之后的事件/轮次/录音）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}/audio": {
+      "post": {
+        "summary": "上传答题录音（multipart，≤10MB，SHA-256 登记）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}/audio/{recordingId}": {
+      "get": {
+        "summary": "受控读取录音（支持 Range 206）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}/script-audio/{nodeId}": {
+      "get": {
+        "summary": "取脚本节点预合成音频（场次预合成缓存）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}/stream": {
+      "get": {
+        "summary": "订阅答卷 SSE 事件流（Last-Event-ID 断线补发）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/training/sheets/{id}/score": {
+      "get": {
+        "summary": "取机器评分建议（学员仅练习模式或已签发后可见）",
+        "tags": [
+          "training"
+        ]
+      },
+      "post": {
+        "summary": "执行机器评分（同答卷同方案幂等）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "可选 recompute 与方案覆写"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/reviews": {
+      "post": {
+        "summary": "提交评分人独立评分（role=a/b，改动必填理由）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "十项评分与理由"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/sheets/{id}/finalize": {
+      "post": {
+        "summary": "终评裁定并签发（签发后只读，写审计日志）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "终评结果与理由"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/score/preview": {
+      "post": {
+        "summary": "评分试算（纯内存，不落库）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "ScoreInput 或 sheetId+方案覆写"
+            }
+          }
+        }
+      }
+    },
+    "/api/training/demo-ticket": {
+      "post": {
+        "summary": "签发一次性演示票据（60 秒有效，单次使用）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/materials": {
+      "get": {
+        "summary": "查询已登记的开放资料来源（甲/乙）",
+        "tags": [
+          "training"
+        ]
+      },
+      "post": {
+        "summary": "登记/更新开放资料来源（code 限 A|B）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "code、title、documentId"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/banks": {
+      "get": {
+        "summary": "题库版本列表",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/banks/import": {
+      "post": {
+        "summary": "导入题库 JSON（校验通过单事务写入）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "题库 JSON 文档"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/banks/diff": {
+      "get": {
+        "summary": "两个题库版本的逐卡差异",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/banks/{rowId}": {
+      "get": {
+        "summary": "题库版本详情（含题卡与证据）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/banks/{rowId}/export": {
+      "get": {
+        "summary": "导出题库 JSON（往返无损）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/banks/{rowId}/validate": {
+      "post": {
+        "summary": "校验题库（draft → validated）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/banks/{rowId}/publish": {
+      "post": {
+        "summary": "发布题库（内容哈希 + 资料快照，→ published）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/banks/{rowId}/archive": {
+      "post": {
+        "summary": "归档题库（→ archived）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/banks/{rowId}/clone": {
+      "post": {
+        "summary": "克隆为新版本（保留变更说明）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "新版本号与 changelog"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/cards": {
+      "get": {
+        "summary": "题卡分页筛选（返回 {records,total,current,size}）",
+        "tags": [
+          "training"
+        ]
+      },
+      "post": {
+        "summary": "新建题卡（仅 draft/validated 题库可写）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "题卡字段"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/cards/{id}": {
+      "get": {
+        "summary": "题卡详情",
+        "tags": [
+          "training"
+        ]
+      },
+      "put": {
+        "summary": "编辑题卡（发布态写保护 409）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "题卡字段"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/cards/{id}/status": {
+      "post": {
+        "summary": "启用/停用题卡",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "status"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/facts/compare": {
+      "get": {
+        "summary": "事实并排比较（?object=&materials=A,B）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/sessions": {
+      "get": {
+        "summary": "场次列表（分页筛选）",
+        "tags": [
+          "training"
+        ]
+      },
+      "post": {
+        "summary": "创建场次并批量生成答卷（题卡快照冻结）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "title、mode、bankRowId、paper、traineeIds、settings"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/sessions/{id}": {
+      "get": {
+        "summary": "场次详情（含答卷状态概览）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/sessions/{id}/stream": {
+      "get": {
+        "summary": "订阅场次 SSE（教员监控，仅 state/score/review/control 与关键事件）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/reviews": {
+      "get": {
+        "summary": "待复核列表（分页）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/sheets/{id}/review-pack": {
+      "get": {
+        "summary": "复核数据包（机器建议、双评、终评、时间线、证据、录音索引）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/rules": {
+      "get": {
+        "summary": "评分规则清单（编号、适用场景、影响子项、参数）",
+        "tags": [
+          "training"
+        ]
+      }
+    },
+    "/api/admin/training/scoring-profiles": {
+      "get": {
+        "summary": "评分方案列表（含历史版本）",
+        "tags": [
+          "training"
+        ]
+      },
+      "post": {
+        "summary": "新建评分方案",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "权重、阈值、规则开关"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/scoring-profiles/{id}": {
+      "put": {
+        "summary": "修改评分方案（自动生成新版本，旧版本只读）",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "权重、阈值、规则开关"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/retrain-tasks": {
+      "get": {
+        "summary": "复训任务列表（按错误类型/学员筛选）",
+        "tags": [
+          "training"
+        ]
+      },
+      "post": {
+        "summary": "创建复训任务并推荐同类题卡",
+        "tags": [
+          "training"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "description": "错误代码、学员、来源场次"
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/training/kpi": {
+      "get": {
+        "summary": "五项 KPI 汇总（按场次/组别/场景/题库版本分组，支持下钻）",
+        "tags": [
+          "training"
+        ]
       }
     }
   }

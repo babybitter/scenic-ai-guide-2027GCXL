@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "training/score-input.schema.json",
+  "title": "ScoreInput",
+  "description": "评分引擎输入（《扩展重构方案.md》2.3.3 节）。实际调用中大部分字段由服务端从数据库组装，score/preview 允许调用方直接传入。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sheet", "card", "limits", "turns", "events", "disposition"],
+  "properties": {
+    "sheet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sheetId", "sessionId", "bankVersion", "cardVersion", "mode", "promptUsed", "recordComplete"],
+      "properties": {
+        "sheetId": { "type": "integer", "minimum": 1 },
+        "sessionId": { "type": "integer", "minimum": 1 },
+        "bankVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "cardVersion": { "type": "integer", "minimum": 1 },
+        "mode": { "type": "string", "enum": ["practice", "graduation", "retrain"] },
+        "promptUsed": { "type": "boolean" },
+        "recordComplete": { "type": "boolean" }
+      }
+    },
+    "card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cardCode", "scenarioCode", "targetObject", "expected", "evidenceChunkIds", "criticalErrorCodes"],
+      "properties": {
+        "cardCode": { "type": "string", "pattern": "^[A-Z]{2}-[0-9]{2}$" },
+        "scenarioCode": { "type": "string", "enum": ["fact_clarify", "source_conflict", "info_gap", "route_constraint"] },
+        "targetObject": { "type": "string", "minLength": 1 },
+        "openMaterials": { "type": "array", "items": { "type": "string", "enum": ["A", "B"] }, "uniqueItems": true },
+        "expected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["facts", "conflict", "missing"],
+          "properties": {
+            "facts": { "type": "array", "items": { "$ref": "#/$defs/fact" } },
+            "scopeNote": { "type": "string" },
+            "conflict": { "type": "array", "items": { "$ref": "#/$defs/conflict" } },
+            "missing": { "type": "string" },
+            "clarifyKeys": { "type": "array", "items": { "type": "string" } },
+            "pending": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/pendingExpectation" }] },
+            "transfer": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/transferExpectation" }] }
+          }
+        },
+        "evidenceChunkIds": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "criticalErrorCodes": { "type": "array", "items": { "type": "string", "pattern": "^CE-0[1-7]$" } }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["firstAnswerMs", "totalMs"],
+      "properties": {
+        "firstAnswerMs": { "type": "integer", "minimum": 1000 },
+        "totalMs": { "type": "integer", "minimum": 10000 }
+      }
+    },
+    "turns": {
+      "type": "array",
+      "description": "按时间顺序排列的对话轮次",
+      "items": { "$ref": "#/$defs/turn" }
+    },
+    "events": {
+      "type": "array",
+      "description": "按 seq 递增的操作事件",
+      "items": { "$ref": "#/$defs/event" }
+    },
+    "disposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pending", "transfer"],
+      "properties": {
+        "pending": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["registered"],
+          "properties": {
+            "registered": { "type": "boolean" },
+            "item": { "type": "string" },
+            "reasonCode": { "type": "string", "enum": ["materials_silent", "source_conflict", "time_sensitive", "materials_truncated"] },
+            "slaHours": { "type": "integer", "minimum": 0 },
+            "registeredSeq": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "transfer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["performed"],
+          "properties": {
+            "performed": { "type": "boolean" },
+            "target": { "type": "string" },
+            "transferSeq": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profileId", "profileVersion"],
+      "properties": {
+        "profileId": { "type": "string" },
+        "profileVersion": { "type": "integer", "minimum": 1 }
+      }
+    }
+  },
+  "$defs": {
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value", "scope", "materials"],
+      "properties": {
+        "key": { "type": "string" },
+        "value": { "type": "string" },
+        "scope": { "type": "string" },
+        "materials": { "type": "array", "items": { "type": "string", "enum": ["A", "B"] }, "minItems": 1 }
+      }
+    },
+    "conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "valueA", "valueB"],
+      "properties": {
+        "field": { "type": "string" },
+        "valueA": { "type": "string" },
+        "valueB": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "pendingExpectation": {
+      "type": "object",
+      "required": ["item", "reasonCode", "replySlaHours"],
+      "properties": {
+        "item": { "type": "string" },
+        "reasonCode": { "type": "string" },
+        "replySlaHours": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "transferExpectation": {
+      "type": "object",
+      "required": ["target", "critical"],
+      "properties": {
+        "target": { "type": "string" },
+        "critical": { "type": "boolean" }
+      }
+    },
+    "turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["turnId", "seqNo", "role", "kind", "text", "tMs"],
+      "properties": {
+        "turnId": { "type": "string" },
+        "seqNo": { "type": "integer", "minimum": 1 },
+        "role": { "type": "string", "enum": ["dh", "trainee"] },
+        "kind": { "type": "string", "enum": ["question", "first_answer", "followup", "clarify_ask", "persona_answer", "final_reply"] },
+        "text": { "type": "string" },
+        "tMs": { "type": "number" },
+        "asrConfidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "audioRef": { "type": ["string", "null"] }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "type", "actor", "modality", "tMs"],
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1 },
+        "type": { "type": "string" },
+        "actor": { "type": "string", "enum": ["trainee", "visitor_digital_human", "system", "instructor"] },
+        "modality": { "type": "string", "enum": ["voice", "text", "none"] },
+        "tMs": { "type": "number" },
+        "target": { "type": "string" },
+        "payload": { "type": "object" }
+      }
+    }
+  }
+}

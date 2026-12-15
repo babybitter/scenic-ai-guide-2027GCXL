@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "training/event.schema.json",
+  "title": "TrainingEventEnvelope",
+  "description": "实训域行为事件标准信封（《扩展重构方案.md》2.1.5 节）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "sheetId", "type", "actor", "modality", "clientSeq", "clientT", "payload"],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "minLength": 8,
+      "description": "浏览器生成的幂等键（UUID 推荐），重复上报只保留一条"
+    },
+    "sheetId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "答卷编号"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "DH_UTTER_START",
+        "DH_UTTER_END",
+        "ACK",
+        "REPLAY_REQ",
+        "HINT_SHOW",
+        "FIRST_ANSWER",
+        "FU_TRIGGER",
+        "MAT_OPEN",
+        "SEARCH",
+        "EVID_SELECT",
+        "DRAFT_CONFIRM",
+        "PEND_REGISTER",
+        "TRANSFER",
+        "REC_START",
+        "REC_END",
+        "TEXT_INPUT_START",
+        "TEXT_SUBMIT",
+        "FINAL_REPLY_SUBMIT",
+        "SUBMIT",
+        "IDLE_15S",
+        "TAB_BLUR",
+        "TAB_FOCUS",
+        "ROLEPLAY_START",
+        "AUDIO_REC_START",
+        "AUDIO_REC_END",
+        "PAPER_NOTE",
+        "SCORE_SHEET_FILL"
+      ],
+      "description": "27 类行为事件（与 contracts/event-types.mjs 单一真源一致）"
+    },
+    "actor": {
+      "type": "string",
+      "enum": ["trainee", "visitor_digital_human", "system", "instructor"]
+    },
+    "modality": {
+      "type": "string",
+      "enum": ["voice", "text", "none"]
+    },
+    "target": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "null" }
+      ],
+      "description": "操作对象：资料代号、检索词、切片编号、转交对象等"
+    },
+    "clientSeq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "答卷内单调递增的浏览器序号，用于发现丢事件"
+    },
+    "clientT": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tMs"],
+      "properties": {
+        "tMs": { "type": "number", "description": "相对计时起点（问句播报结束为 0）的毫秒数" },
+        "perfMs": { "type": "number", "description": "performance.now() 原值，用于校验" }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "description": "附加信息（检索词、命中行数、录音引用等）"
+    }
+  }
+}

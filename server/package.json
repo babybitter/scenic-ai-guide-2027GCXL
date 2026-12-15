@@ -58,7 +58,8 @@
     "test:xfyun-tts": "node scripts/test-xfyun-tts.mjs",
     "test:xfyun-asr": "node scripts/test-xfyun-asr.mjs",
     "test:training:auth": "node scripts/test-training-auth.mjs",
-    "test:training:materials": "node scripts/test-training-materials.mjs"
+    "test:training:materials": "node scripts/test-training-materials.mjs",
+    "test:training:contracts": "node scripts/test-training-contracts.mjs"
   },
   "engines": {
     "node": ">=20"

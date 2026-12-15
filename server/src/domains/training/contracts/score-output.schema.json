@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "training/score-output.schema.json",
+  "title": "ScoreOutput",
+  "description": "评分引擎输出（《扩展重构方案.md》2.3.4 节）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items", "totalScore", "criticalErrors", "processDefects", "verdict", "review", "retrain", "provenance"],
+  "properties": {
+    "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"],
+      "properties": {
+        "F1": { "$ref": "#/$defs/itemResult" },
+        "F2": { "$ref": "#/$defs/itemResult" },
+        "C1": { "$ref": "#/$defs/itemResult" },
+        "C2": { "$ref": "#/$defs/itemResult" },
+        "V1": { "$ref": "#/$defs/itemResult" },
+        "V2": { "$ref": "#/$defs/itemResult" },
+        "B1": { "$ref": "#/$defs/itemResult" },
+        "B2": { "$ref": "#/$defs/itemResult" },
+        "G1": { "$ref": "#/$defs/itemResult" },
+        "G2": { "$ref": "#/$defs/itemResult" }
+      }
+    },
+    "totalScore": { "type": "number", "minimum": 0, "maximum": 10 },
+    "criticalErrors": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "processDefects": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sheetPass", "firstAnswerPass", "passTotalMin"],
+      "properties": {
+        "sheetPass": { "type": "boolean" },
+        "firstAnswerPass": { "type": "boolean" },
+        "passTotalMin": { "type": "number", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["routedToManual", "routeReasons", "reviewOrder", "uncertainItems"],
+      "properties": {
+        "routedToManual": { "type": "boolean" },
+        "routeReasons": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["disputed_items", "uncertain_band", "safety_item_failed", "record_incomplete", "low_asr_confidence"] }
+        },
+        "reviewOrder": {
+          "type": "array",
+          "description": "建议复核的子项顺序，机器判不通过的排前面",
+          "items": { "type": "string", "enum": ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"] }
+        },
+        "uncertainItems": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"] },
+          "uniqueItems": true
+        }
+      }
+    },
+    "retrain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suggestions"],
+      "properties": {
+        "suggestions": { "type": "array", "items": { "$ref": "#/$defs/suggestion" } }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engineVersion", "profileId", "profileVersion", "evaluatedAt", "eventCount", "sealHash"],
+      "properties": {
+        "engineVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "profileId": { "type": "string" },
+        "profileVersion": { "type": "integer", "minimum": 1 },
+        "evaluatedAt": { "type": "string", "format": "date-time" },
+        "eventCount": { "type": "integer", "minimum": 0 },
+        "sealHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    }
+  },
+  "$defs": {
+    "itemResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pass", "ruleId", "reason", "uncertain", "evidence"],
+      "properties": {
+        "pass": { "type": "boolean" },
+        "ruleId": { "type": "string" },
+        "reason": { "type": "string", "description": "给教员看的一句判定说明" },
+        "uncertain": { "type": "boolean" },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidenceRef" } }
+      }
+    },
+    "evidenceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "ref"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["event", "turn", "text", "card"] },
+        "ref": { "type": "string", "description": "事件序号、轮次编号、题卡字段路径或切片编号" },
+        "span": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start", "end"],
+          "properties": {
+            "start": { "type": "integer", "minimum": 0 },
+            "end": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "quote": { "type": "string", "description": "命中的原文片段" }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "ruleId", "evidence"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^CE-0[1-7]$" },
+        "ruleId": { "type": "string" },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidenceRef" } }
+      }
+    },
+    "suggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["errorType", "focus", "cardCodes"],
+      "properties": {
+        "errorType": { "type": "string", "description": "关键错误代码或维度代码" },
+        "focus": { "type": "string", "description": "复训要点" },
+        "cardCodes": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      }
+    }
+  }
+}
