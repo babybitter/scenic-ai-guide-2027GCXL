@@ -1189,6 +1189,8 @@ function searchKnowledge(query, options) {
     tenantId: options.tenantId || "default",
     scenicArea: resolvedScenicArea,
     documentType: options.documentType || null,
+    // 文档过滤参与缓存键：带过滤与不带过滤的同一查询不得共享缓存条目
+    documentNames: options.documentNames?.length ? [...options.documentNames].map((name) => String(name)).sort().join("|") : null,
     includeExpired: options.includeExpired === true
   });
   const cacheable = !containsSensitiveQuery(query);
@@ -1469,6 +1471,14 @@ function passesMetadataFilter(chunk, options) {
   if (chunk.enabled === false) return false;
   if (options.scenicArea && (chunk.scenicArea || "") !== options.scenicArea) return false;
   if (options.documentType && (chunk.documentType || chunk.fileType || "") !== options.documentType) return false;
+  // 按文档过滤（实训域资料内检索）：不传或为空数组时保持原行为，完全不进入过滤分支。
+  // 只做精确匹配（documentId 或来源文件名），避免 doc_xxx 误放行 doc_xxx_yy。
+  if (Array.isArray(options.documentNames) && options.documentNames.length > 0) {
+    const names = new Set(options.documentNames.map((name) => String(name).toLowerCase()));
+    const chunkDoc = String(chunk.documentId || "").toLowerCase();
+    const chunkSource = String(chunk.source || "").toLowerCase();
+    if (!names.has(chunkDoc) && !names.has(chunkSource)) return false;
+  }
   if (options.strictLanguage && options.locale && !languageMatchesExactly(chunk.language, options.locale)) return false;
   if (chunk.validFrom && new Date(chunk.validFrom).getTime() > Date.now()) return false;
   if (options.includeExpired !== true && chunk.validTo && new Date(chunk.validTo).getTime() < Date.now()) return false;
