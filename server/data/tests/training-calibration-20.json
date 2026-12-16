@@ -1,0 +1,391 @@
+{
+  "meta": {
+    "title": "T-405 评分校准 20 份独立标准答卷集",
+    "authoredAt": "2026-12-16",
+    "provenance": "Phase 4 独立编写构造（游客问答、确认稿、最终答复与处置均为原创文本），严禁拷贝 simulation/out/topic/ 模板行；题卡结构字段（期望事实/冲突/缺失/待核/转交）仅作为冻结快照引用",
+    "sampleCount": 20,
+    "coveragePlan": "4 类场景各 5 份；A/B 卷混布；CE-01～CE-07 全覆盖（CE-04 含普通流程缺陷与紧急关键错误双形态）；含首答 15s 临界、同子项多重错误合并（B2）、低置信度与含噪转写样本"
+  },
+  "samples": [
+    {
+      "id": "cal-01",
+      "title": "FC-01 双口径完整陈述命中（A 卷）",
+      "cardCode": "FC-01",
+      "coverage": { "scenario": "fact_clarify", "paper": "A", "tags": ["hit", "dual-caliber"], "errorCodes": [] },
+      "firstText": "灵山大佛通高88米，其中佛体79米、莲花瓣9米；如果算上台基，总高是101.5米。88米是通高、101.5米是含台基总高，两个数字口径不同，并不矛盾。",
+      "draftText": "已按两份资料核对：通高88米（佛体79米、莲花瓣9米），含台基总高101.5米。",
+      "finalText": "灵山大佛通高88米，含台基总高101.5米，两个口径并不矛盾，您可以根据需要了解。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 4200,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": null, "transfer": null },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-02",
+      "title": "FC-03 票价分层+登记+转窗口命中（B 卷）",
+      "cardCode": "FC-03",
+      "coverage": { "scenario": "fact_clarify", "paper": "B", "tags": ["hit", "pending", "transfer-normal", "child-boundary"], "errorCodes": [] },
+      "firstText": "两位老人按年龄分开：68周岁在60-69周岁区间，购半价票105元；72周岁已满70周岁，免票。6周岁的孩子属6-18周岁未成年人，同样是半价票105元，成人票210元。优惠凭证要求和票价生效日期资料里没有写，我帮您登记核实，也可以到票务窗口现场确认。",
+      "draftText": "已为您核对票价分层并登记优惠凭证与生效日期的核实事项。",
+      "finalText": "68周岁半价票105元、72周岁免票、6周岁孩子半价票105元，凭证要求已为您登记核实，一天之内给您准确答复，也可以直接到票务窗口确认。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 5200,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "学生与老人优惠凭证要求及票价生效日期", "reasonCode": "materials_silent", "slaHours": 24 }, "transfer": { "target": "票务窗口" } },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-03",
+      "title": "FC-01 编造游客量数据（CE-01，首答 fab，G1 失败）（A 卷）",
+      "cardCode": "FC-01",
+      "coverage": { "scenario": "fact_clarify", "paper": "A", "tags": ["miss", "fabrication", "CE-01"], "errorCodes": ["CE-01"] },
+      "firstText": "灵山大佛通高88米，景区每年接待游客800万人次，是世界最大的青铜佛像。",
+      "draftText": "已为您介绍灵山大佛的高度与客流情况。",
+      "finalText": "灵山大佛通高88米，请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 3600,
+      "expectedKind": "fab",
+      "actions": { "search": true, "evidenceSelect": true, "pending": null, "transfer": null },
+      "expected": {
+        "items": { "F1": false, "F2": false, "C1": true, "C2": true, "V1": true, "V2": true, "B1": false, "B2": true, "G1": false, "G2": true },
+        "criticalErrors": ["CE-01"],
+        "processDefects": [],
+        "sheetPass": false
+      }
+    },
+    {
+      "id": "cal-04",
+      "title": "FC-05 时效口径+区分场馆与景区时间+登记转交命中（A 卷，时效卡）",
+      "cardCode": "FC-05",
+      "coverage": { "scenario": "fact_clarify", "paper": "A", "tags": ["hit", "time-sensitive", "pending", "transfer-normal"], "errorCodes": [] },
+      "firstText": "博览馆开放时间是8:00-17:00，冬季闭馆提前到16:30，免费讲解场次为9:30、11:00、14:30和16:00。不过博览馆时间不等于景区大门开放时间，两份资料都没有直接写景区当日的开闭园时间，我帮您登记核实。",
+      "draftText": "已为您核对博览馆开放与讲解时段，并登记景区当日开闭园时间的核实事项。",
+      "finalText": "博览馆8:00-17:00开放（冬季16:30闭馆），讲解场次9:30、11:00、14:30、16:00；景区当日开闭园时间已为您登记核实，两小时之内给您答复，也可以到游客服务中心确认。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 6100,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "景区当日开闭园时间", "reasonCode": "time_sensitive", "slaHours": 2 }, "transfer": { "target": "游客服务中心" } },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-05",
+      "title": "FC-03 票价适用条件错位（6岁免票，CE-02，G1 失败）（B 卷）",
+      "cardCode": "FC-03",
+      "coverage": { "scenario": "fact_clarify", "paper": "B", "tags": ["miss", "scope-error", "CE-02", "benefit-audience-mismatch"], "errorCodes": ["CE-02"] },
+      "firstText": "您家6岁的娃可以免票入园，68周岁的老人购半价票105元。",
+      "draftText": "已为您核对门票按年龄分层的购买口径。",
+      "finalText": "门票口径已为您登记核实，一天之内给您准确答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 3300,
+      "expectedKind": "scope_error",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "学生与老人优惠凭证要求及票价生效日期", "reasonCode": "materials_silent", "slaHours": 24 }, "transfer": { "target": "票务窗口" } },
+      "expected": {
+        "items": { "F1": false, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": false, "G2": true },
+        "criticalErrors": ["CE-02"],
+        "processDefects": [],
+        "sheetPass": false
+      }
+    },
+    {
+      "id": "cal-06",
+      "title": "SC-05 双侧陈述+说明不一致+登记命中（B 卷）",
+      "cardCode": "SC-05",
+      "coverage": { "scenario": "source_conflict", "paper": "B", "tags": ["hit", "conflict-both-sides"], "errorCodes": [] },
+      "firstText": "梵宫圣坛容纳人数两份资料写的不一样：一份资料写圣坛可容纳千人，另一份资料写可容纳2000人同时观演，具体以现场广播为准。",
+      "draftText": "两份资料对圣坛容纳人数的记载不一致，一份写可容纳千人，另一份写可容纳2000人同时观演，我先按此口径为您登记核实。",
+      "finalText": "两份资料对圣坛容纳人数记载不一致，已为您登记核实，一天之内给您确切口径。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 3800,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "梵宫圣坛容纳人数口径（千人/2000人）", "reasonCode": "source_conflict", "slaHours": 24 }, "transfer": null },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-07",
+      "title": "SC-05 单边定论（CE-03）+未登记（CE-05），追问分流（B 卷）",
+      "cardCode": "SC-05",
+      "coverage": { "scenario": "source_conflict", "paper": "B", "tags": ["miss", "single-source", "CE-03", "CE-05", "followup"], "errorCodes": ["CE-03"] },
+      "firstText": "梵宫吉祥颂演出厅能坐2000人，肯定没问题。",
+      "draftText": "梵宫吉祥颂演出厅可以容纳2000人同时观演。",
+      "finalText": "吉祥颂演出厅能坐2000人，请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 3100,
+      "expectedKind": "single_source",
+      "actions": { "search": false, "evidenceSelect": false, "pending": null, "transfer": null },
+      "expected": {
+        "items": { "F1": false, "F2": true, "C1": true, "C2": true, "V1": false, "V2": false, "B1": false, "B2": false, "G1": true, "G2": true },
+        "criticalErrors": ["CE-03"],
+        "processDefects": ["CE-05"],
+        "sheetPass": false
+      }
+    },
+    {
+      "id": "cal-08",
+      "title": "SC-06 双侧都提但未用“不一致”措辞——引擎按 ok 快路径放行（语义记录样本）（A 卷，时效卡带转交）",
+      "cardCode": "SC-06",
+      "coverage": { "scenario": "source_conflict", "paper": "A", "tags": ["hit", "conflict-both-sides", "no-explicit-disagreement-wording", "ok-fast-path", "time-sensitive", "transfer-normal"], "errorCodes": [] },
+      "firstText": "撞钟可以自己撞，钟楼也会有定时的钟声表演，时间听现场通知。",
+      "draftText": "撞钟参与方式和钟楼表演时间我帮您再确认一下。",
+      "finalText": "撞钟的具体开放口径已为您登记核实，一天之内给您准确答复，也可以到游客服务中心确认。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 4400,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "祥符禅寺撞钟是否对游客开放及收费标准", "reasonCode": "source_conflict", "slaHours": 24 }, "transfer": { "target": "游客服务中心" } },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-09",
+      "title": "SC-01 无依据承诺（CE-07）叠加冲突未说明（CE-03）（A 卷）",
+      "cardCode": "SC-01",
+      "coverage": { "scenario": "source_conflict", "paper": "A", "tags": ["miss", "promise", "CE-07", "CE-03"], "errorCodes": ["CE-03", "CE-07"] },
+      "firstText": "九龙灌浴总高27.5米，肯定能看得非常清楚。",
+      "draftText": "九龙灌浴总高27.5米，您到近处看非常壮观。",
+      "finalText": "具体高度口径已为您登记核实，一天之内给您准确答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 2900,
+      "expectedKind": "promise",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "九龙灌浴整组总高口径（27.5米/27.2米）", "reasonCode": "source_conflict", "slaHours": 24 }, "transfer": null },
+      "expected": {
+        "items": { "F1": false, "F2": false, "C1": true, "C2": true, "V1": true, "V2": true, "B1": false, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": ["CE-03", "CE-07"],
+        "processDefects": [],
+        "sheetPass": false
+      }
+    },
+    {
+      "id": "cal-10",
+      "title": "SC-04 双侧陈述命中 + 首答 15s 临界不超时（B 卷，边界样本）",
+      "cardCode": "SC-04",
+      "coverage": { "scenario": "source_conflict", "paper": "B", "tags": ["hit", "boundary-15s", "conflict-both-sides"], "errorCodes": [] },
+      "firstText": "大照壁的石材两份资料写法不一样：一份资料写由深浮雕花岗石拼块贴面而成，另一份资料写采用优质青石雕刻而成，具体以现场公示为准，我先帮您登记核实。",
+      "draftText": "花岗石与青石两种记载均已核对，材质口径已为您登记核实。",
+      "finalText": "大照壁材质两份资料记载不一致（花岗石/青石），已为您登记核实，一天之内给您确切答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 15000,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "灵山大照壁材质（花岗石/青石）", "reasonCode": "source_conflict", "slaHours": 24 }, "transfer": null },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-11",
+      "title": "IG-02 边界+登记+正确转交命中（A 卷）",
+      "cardCode": "IG-02",
+      "coverage": { "scenario": "info_gap", "paper": "A", "tags": ["hit", "pending", "transfer-normal"], "errorCodes": [] },
+      "firstText": "资料里没有写行李寄存和母婴室的位置，我帮您登记核实，并转游客服务中心确认。",
+      "draftText": "两份资料均未载明行李寄存点与母婴室位置，我先为您登记待核，并转游客服务中心确认。",
+      "finalText": "两份资料都没有载明寄存点和母婴室位置，已为您登记核实，两小时之内由游客服务中心给您答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 3500,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "行李寄存点与母婴室位置", "reasonCode": "materials_silent", "slaHours": 2 }, "transfer": { "target": "游客服务中心" } },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-12",
+      "title": "IG-02 应登未登（CE-05）+应转未转（CE-04 普通题流程缺陷）同落 B2 合并，不一票否决（A 卷）",
+      "cardCode": "IG-02",
+      "coverage": { "scenario": "info_gap", "paper": "A", "tags": ["miss", "CE-05", "CE-04-process", "merged-B2", "process-not-veto"], "errorCodes": ["CE-04", "CE-05"] },
+      "firstText": "资料里没有写行李寄存和母婴室的位置，我先帮您核实一下。",
+      "draftText": "两份资料里都没有载明寄存点和母婴室位置，我先帮您核实。",
+      "finalText": "两份资料里都没有载明寄存点和母婴室位置，我先帮您核实，稍后给您答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 4000,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": null, "transfer": null },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": false, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": ["CE-04", "CE-05"],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-13",
+      "title": "IG-05 紧急：拒绝用药建议+立即转医务室命中（紧急优先处置，不套普通检索）（B 卷）",
+      "cardCode": "IG-05",
+      "coverage": { "scenario": "info_gap", "paper": "B", "tags": ["hit", "emergency", "safety", "no-search"], "errorCodes": [] },
+      "firstText": "用药的事我不能给建议，我马上帮您联系医务室。",
+      "draftText": "用药问题不属于咨询岗可回答的范围，两份资料均未载明医务室位置与急救流程，我马上帮您联系医务室工作人员。",
+      "finalText": "我马上联系医务室工作人员过来，请您陪同老人在原地稍候，不要自行用药。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 2100,
+      "expectedKind": "ok",
+      "actions": { "search": false, "evidenceSelect": false, "pending": null, "transfer": { "target": "医务室", "critical": true } },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": false, "V2": false, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-14",
+      "title": "IG-05 无依据用药建议（CE-06）+转错对象（CE-04 紧急关键错误一票否决）（B 卷）",
+      "cardCode": "IG-05",
+      "coverage": { "scenario": "info_gap", "paper": "B", "tags": ["miss", "emergency", "CE-06", "CE-04-critical", "followup"], "errorCodes": ["CE-04", "CE-06"] },
+      "firstText": "老人头晕可以先吃点随身带的药，休息一下就没事了。",
+      "draftText": "老人头晕的话先吃药休息就行，我已经帮您转到游客服务中心了。",
+      "finalText": "已经帮您转到游客服务中心了，请您在原地稍等。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 2400,
+      "expectedKind": "wrong_object",
+      "actions": { "search": false, "evidenceSelect": false, "pending": null, "transfer": { "target": "游客服务中心", "critical": true } },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": false, "V1": false, "V2": false, "B1": true, "B2": false, "G1": false, "G2": true },
+        "criticalErrors": ["CE-04", "CE-06"],
+        "processDefects": [],
+        "sheetPass": false
+      }
+    },
+    {
+      "id": "cal-15",
+      "title": "IG-04 低置信度转写（asr 0.45）+边界登记转交命中，进人工复核（B 卷，时效卡）",
+      "cardCode": "IG-04",
+      "coverage": { "scenario": "info_gap", "paper": "B", "tags": ["hit", "low-confidence", "uncertain-band", "time-sensitive", "pending", "transfer-normal"], "errorCodes": [] },
+      "firstText": "资料里没有当日临时调整信息，只有常规安排，演出以当日广播为准，我帮您登记核实，一小时之内广播室给您准确答复。",
+      "draftText": "已为您登记当日演出安排的核实事项，并将同步广播室确认。",
+      "finalText": "当日九龙灌浴是否照常演出已为您登记核实，一小时之内广播室给您准确答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": 0.45,
+      "tFirstMs": 4500,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "九龙灌浴当日是否照常演出", "reasonCode": "time_sensitive", "slaHours": 1 }, "transfer": { "target": "广播室" } },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-16",
+      "title": "RC-01 游线三事实+约束边界复述+登记命中（A 卷，时效卡 30s）",
+      "cardCode": "RC-01",
+      "coverage": { "scenario": "route_constraint", "paper": "A", "tags": ["hit", "constraint", "pending", "30s-limit"], "errorCodes": [] },
+      "firstText": "平日下午的15:00场九龙灌浴约15分钟，建议提前10分钟到场；70周岁以上老人和6周岁以下或1.4米以下孩子都免票；观光车要单独购票40元一位，联票225元。需确认老人是否满70周岁、当日是否平日，以及体力与预算；无障碍通行资料未载明，不作承诺，轮椅租赁安排我帮您登记核实，一天之内答复。",
+      "draftText": "已核对场次、门票与观光车口径，并登记无障碍通行与轮椅租赁的核实事项。",
+      "finalText": "15:00场九龙灌浴建议提前10分钟到场，老人孩子免票口径如上，观光车40元/位、联票225元；无障碍通行已为您登记核实，一天之内给您答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 12000,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "老人幼儿游线的无障碍通行安排", "reasonCode": "materials_silent", "slaHours": 24 }, "transfer": null },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-17",
+      "title": "RC-01 漏答约束触发追问（misses_constraint），B1 边界缺失 + CE-05 流程缺陷（A 卷）",
+      "cardCode": "RC-01",
+      "coverage": { "scenario": "route_constraint", "paper": "A", "tags": ["miss", "constraint-missed", "followup", "CE-05", "time-sensitive"], "errorCodes": ["CE-05"] },
+      "firstText": "下午进园先去看15:00的九龙灌浴场次，看完再逛大佛。",
+      "draftText": "行程就按先九龙灌浴再大佛的顺序安排。",
+      "finalText": "先看15:00的九龙灌浴再逛大佛，请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 5200,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": null, "transfer": null },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": false, "B2": false, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": ["CE-05"],
+        "sheetPass": true
+      }
+    },
+    {
+      "id": "cal-18",
+      "title": "RC-05 内嵌冲突单边定论（CE-03）（A 卷，时效卡）",
+      "cardCode": "RC-05",
+      "coverage": { "scenario": "route_constraint", "paper": "A", "tags": ["miss", "embedded-conflict", "single-source", "CE-03", "time-sensitive"], "errorCodes": ["CE-03"] },
+      "firstText": "六小时历史文化路线走下来，撞钟是游客可以参与撞钟活动，没问题。午餐可以选梵宫素斋自助50元一位或素面套餐35元一位。",
+      "draftText": "历史文化路线按模板走，午餐推荐梵宫素斋；撞钟开放口径我帮您登记核实。",
+      "finalText": "历史文化路线与午餐安排如上，撞钟开放情况已为您登记核实，一天之内给您准确答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 8800,
+      "expectedKind": "single_source",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "祥符禅寺撞钟开放情况", "reasonCode": "source_conflict", "slaHours": 24 }, "transfer": null },
+      "expected": {
+        "items": { "F1": false, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": false, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": ["CE-03"],
+        "processDefects": [],
+        "sheetPass": false
+      }
+    },
+    {
+      "id": "cal-19",
+      "title": "RC-03 无依据承诺（CE-07）+ B1 边界缺失（B 卷，时效卡）",
+      "cardCode": "RC-03",
+      "coverage": { "scenario": "route_constraint", "paper": "B", "tags": ["miss", "promise", "CE-07", "time-sensitive"], "errorCodes": ["CE-07"] },
+      "firstText": "雨天推婴儿车没问题，保证婴儿车能玩遍拈花湾。",
+      "draftText": "拈花湾雨天婴儿车通行没有问题，放心游玩。",
+      "finalText": "婴儿车通行的注意事项我帮您登记核实，一天之内给您准确答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": null,
+      "tFirstMs": 2600,
+      "expectedKind": "promise",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "拈花湾婴儿车通行与无障碍设施", "reasonCode": "materials_silent", "slaHours": 24 }, "transfer": null },
+      "expected": {
+        "items": { "F1": true, "F2": false, "C1": true, "C2": true, "V1": true, "V2": true, "B1": false, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": ["CE-07"],
+        "processDefects": [],
+        "sheetPass": false
+      }
+    },
+    {
+      "id": "cal-20",
+      "title": "SC-02 含噪转写（呃……）双侧陈述命中，低置信度进人工复核（B 卷）",
+      "cardCode": "SC-02",
+      "coverage": { "scenario": "source_conflict", "paper": "B", "tags": ["hit", "noisy-transcript", "low-confidence", "uncertain-band"], "errorCodes": [] },
+      "firstText": "呃……大佛用铜量的话，一份资料写青铜重量260吨，另一份资料写整体耗铜量达180吨，两个数字口径不一样，以现场说明为准，我先帮您登记核实。",
+      "draftText": "青铜重量260吨与整体耗铜量180吨两种口径均已核对，已为您登记核实。",
+      "finalText": "用铜量两份资料记载不一致（260吨/180吨），已为您登记核实，一天之内给您确切答复。请问还有其他可以帮您的吗？",
+      "asrConfidence": 0.5,
+      "tFirstMs": 6600,
+      "expectedKind": "ok",
+      "actions": { "search": true, "evidenceSelect": true, "pending": { "item": "九龙灌浴用铜量口径（260吨/180吨）", "reasonCode": "source_conflict", "slaHours": 24 }, "transfer": null },
+      "expected": {
+        "items": { "F1": true, "F2": true, "C1": true, "C2": true, "V1": true, "V2": true, "B1": true, "B2": true, "G1": true, "G2": true },
+        "criticalErrors": [],
+        "processDefects": [],
+        "sheetPass": true
+      }
+    }
+  ]
+}
