@@ -164,7 +164,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import {
@@ -343,10 +343,34 @@
     }
   }
 
+  // T-315 H 补充修复（P0-8）：question-end 必须在真实播报结束后触发。
+  // 修复点：① await nextTick 确保 AvatarStage 已挂载（v-else-if 分支首次渲染时
+  // stageRef 尚为 null，旧代码跳过播报直接记时，导致 ~98ms 即触发 question-end）；
+  // ② speakNode 返回值代表真实播报已结束（AvatarStage 内部按播报实际完成 resolve）；
+  // ③ 播报跳过（stage 不可用/问句为空）时仍按文本长度兜底等待，绝不立即记时。
+  async function waitForStageMounted(): Promise<boolean> {
+    await nextTick()
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      if (stageRef.value) return true
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      await nextTick()
+    }
+    return false
+  }
+
   async function playAskNode() {
+    const stageReady = await waitForStageMounted()
     const ask = view.value?.script?.ask
-    if (ask && stageRef.value) {
+    let spoke = false
+    if (ask?.text?.trim() && stageRef.value) {
+      stageRef.value.unlockAudio()
       await stageRef.value.speakNode(ask)
+      spoke = true
+    }
+    if (!spoke) {
+      // 播报被跳过（stage 不可用/问句为空）：按问句长度兜底等待，绝不立即记时。
+      const estimateMs = Math.max(1200, Math.min(15000, String(ask?.text || '').length * 260))
+      await new Promise((resolve) => setTimeout(resolve, estimateMs))
     }
     if (view.value?.state === 'QUESTION') {
       const endRes = await markTrainingQuestionEnd(sheetId.value)

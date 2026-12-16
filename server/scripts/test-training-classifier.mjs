@@ -105,9 +105,10 @@ await check("分类器：不相关答复判 wrong_object", () => {
   assert.equal(result.kind, "wrong_object", `期望 wrong_object，实际 ${result.kind}`);
 });
 
-await check("分类器：卡外数值判 fab", () => {
+await check("分类器：卡外同单位数值判 scope_error（口径冲突优先于编造）", () => {
+  // T-315 补充修复："45分钟" 与 FC-02 时长事实 "每场约15分钟" 同单位冲突 → 口径错误 CE-02。
   const result = classifyFirstAnswer(cardById.get("FC-02"), "每场大约45分钟，全天只有两场。");
-  assert.equal(result.kind, "fab", `期望 fab，实际 ${result.kind}`);
+  assert.equal(result.kind, "scope_error", `期望 scope_error，实际 ${result.kind}`);
 });
 
 await check("分类器：事实数值与口语约数不判 fab", () => {

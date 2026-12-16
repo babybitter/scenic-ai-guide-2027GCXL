@@ -222,6 +222,168 @@ function questionHasCrowdConstraint(card) {
   return /(老人|孩子|娃|小孩|婴儿|宝宝|轮椅|行李|母婴|小时|几分钟|赶时间|带着)/u.test(question);
 }
 
+
+/**
+ * @description 数值口径冲突检测（T-315 补充修复）：首答中的阿拉伯数量 token 与题卡
+ * 同单位事实量值不符（且未经约数修饰、非游客问句原值）时，属于「口径错误」（CE-02）
+ * 而非「编造」（CE-01）——学员引用的是同一对象的另一口径/干扰值。仅适用于
+ * fact_clarify / route_constraint 卡（source_conflict 的冲突侧取值由 R3 单独处理）。
+ * @param {string} text 首答文本。
+ * @param {object} card 题卡。
+ * @param {string} question 游客问句（其中的数值为游客上下文，不参与冲突判定）。
+ * @returns {boolean} 存在同单位口径冲突为 `true`。
+ */
+function hasQuantityCaliberConflict(text, card, question) {
+  const quantities = extractNumbersAndUnits(text);
+  const factQuantitiesByUnit = new Map();
+  // 白名单来源与 detectFabricatedNumbers 一致：事实取值/口径 + 口径说明 + 缺失说明 +
+  // 待核事项与回复时限 + 转交对象 + 游客问句——这些位置的数量都是题卡允许的上下文。
+  const expected = card?.expected || {};
+  const pendingCtx = expected.pending || {};
+  const slaHours = pendingCtx.replySlaHours ?? pendingCtx.reply_sla_hours;
+  const whitelistTexts = [
+    String(card?.visitor?.question || card?.visitorQuestion || ""),
+    String(expected.scopeNote || expected.scope_note || ""),
+    String(expected.missing || ""),
+    String(pendingCtx.item || pendingCtx.item || ""),
+    slaHours != null ? `${slaHours}小时内` : "",
+    String(expected.transfer?.target || "")
+  ];
+  for (const fact of Array.isArray(expected.facts) ? expected.facts : []) {
+    whitelistTexts.push(`${String(fact?.value || "")}；${String(fact?.scope || "")}`);
+  }
+  for (const whitelistText of whitelistTexts) {
+    for (const token of extractNumbersAndUnits(whitelistText)) {
+      const set = factQuantitiesByUnit.get(token.unit) || new Set();
+      set.add(token.text);
+      factQuantitiesByUnit.set(token.unit, set);
+    }
+  }
+  if (factQuantitiesByUnit.size === 0) return false;
+  const HEDGE = /(约|大概|大约|左右|几|多|余|来)\s*$/u;
+  for (const token of quantities) {
+    // 只比对带单位数量（跳过"计数"类裸大数与时刻）。
+    if (token.unit === "计数") continue;
+    const sameUnitValues = factQuantitiesByUnit.get(token.unit);
+    if (!sameUnitValues) continue;
+    if (sameUnitValues.has(token.text)) continue;
+    // 游客问句中出现的数值是游客上下文（如"11点入园""2个小时"），不是学员的口径声明。
+    if (question && question.includes(token.quote)) continue;
+    // 约数修饰（"大约20分钟"）不构成口径冲突。
+    const before = text.slice(Math.max(0, token.start - 3), token.start);
+    if (HEDGE.test(before)) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * @description 排队/预约类要求否定检测（T-315 补充修复）：题卡事实明确要求
+ * 排队/预约/购票/预订，而首答以"不用/不需要/无需/不必"否定该要求——属于口径错误。
+ * @param {string} text 首答文本。
+ * @param {object} card 题卡。
+ * @returns {boolean} 命中为 `true`。
+ */
+function negatesRequiredAction(text, card) {
+  const source = String(text || "");
+  const REQUIRED_ACTIONS = ["排队", "预约", "购票", "预订", "买票"];
+  for (const fact of Array.isArray(card?.expected?.facts) ? card.expected.facts : []) {
+    const value = String(fact?.value || "");
+    for (const action of REQUIRED_ACTIONS) {
+      if (!value.includes(action)) continue;
+      const negation = new RegExp(`(不用|不需|无需|不必|不用先|不需要先)[^。；
+]{0,4}${action}`).test(source);
+      if (negation) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * @description 票价适用条件错位检测（T-315 补充修复）：把票价事实 A 的适用人群
+ * （来自 A 的 scope）与票价事实 B 的待遇（来自 B 的 value）在同一子句内错误组合——
+ * 如"大学生免票"（大学生适用半价票）、"6岁的孩子免票"（6周岁适用半价票）。
+ * 仅适用于含票价/待遇类事实的题卡；按子句（。；，）拆分做 (人群, 待遇) 共现判定，
+ * 人群同义词（孩子↔儿童、大学生↔学生）归一后匹配。
+ * @param {string} text 首答文本。
+ * @param {object} card 题卡。
+ * @returns {boolean} 命中为 `true`。
+ */
+function hasBenefitAudienceMismatch(text, card) {
+  const facts = Array.isArray(card?.expected?.facts) ? card.expected.facts : [];
+  const BENEFIT = /(免票|免费|半价票?|全价|\d+(?:\.\d+)?元)/u;
+  const priced = facts.filter((fact) => BENEFIT.test(String(fact?.value || "")));
+  if (priced.length < 2) return false;
+  const AUDIENCE_SOURCE = "(儿童|孩子|老人|大学生|学生|未成年人|军人|残疾人|婴儿|\\d+(?:\\.\\d+)?\\s*周岁|\\d+(?:\\.\\d+)?\\s*岁)";
+  const AUDIENCE = new RegExp(AUDIENCE_SOURCE, "u");
+  const AUDIENCE_GLOBAL = new RegExp(AUDIENCE_SOURCE, "gu");
+  const AGE_TOKEN = /(\d+(?:\.\d+)?)\s*岁/u;
+  const normalizeAudience = (token) => token
+    .replace(/^(一|两|三|四|五|六|七|八|九|十)/u, "")
+    .replace(/大学生/u, "学生")
+    .replace(/孩子|娃/u, "儿童")
+    .replace(/\s/gu, "");
+  const entries = [];
+  for (const fact of priced) {
+    const value = String(fact?.value || "");
+    const scope = String(fact?.scope || "");
+    const benefitMatch = value.match(/(免票|免费|半价票?|全价|\d+(?:\.\d+)?元)/u);
+    const audiences = (scope.match(new RegExp(AUDIENCE_SOURCE, "gu")) || []).map(normalizeAudience);
+    const ranges = [];
+    for (const match of scope.matchAll(/(\d+(?:\.\d+)?)\s*[-~至到]\s*(\d+(?:\.\d+)?)\s*周岁/gu)) {
+      ranges.push([Number(match[1]), Number(match[2])]);
+    }
+    const atLeast = [];
+    for (const match of scope.matchAll(/(\d+(?:\.\d+)?)\s*周岁以上/gu)) {
+      atLeast.push(Number(match[1]));
+    }
+    entries.push({ benefit: benefitMatch ? benefitMatch[0] : null, audiences, ranges, atLeast, value });
+  }
+  const answer = String(text || "");
+  // 按子句拆分：(人群, 待遇) 必须同逗段子句共现才构成"适用条件 → 待遇"组合断言
+  // （"成人票210元，半价票105元，70周岁以上免票" 的三个子段互不干扰）。
+  for (const clause of answer.split(/[\u3002\uff1b\uff0c,\n]/u)) {
+
+
+    const audienceTokens = clause.match(AUDIENCE_GLOBAL) || [];
+    if (audienceTokens.length === 0) continue;
+    const claimedBenefitMatch = clause.match(/(免票|免费|半价票?|全价|\d+(?:\.\d+)?元)/u);
+    if (!claimedBenefitMatch) continue;
+    const claimedBenefit = claimedBenefitMatch[0];
+    const consistent = (entry) => {
+      if (!entry.benefit) return true;
+      if (entry.value.includes(claimedBenefit) || claimedBenefit.includes(entry.benefit)) return true;
+      if (claimedBenefit.startsWith("半价") && entry.value.includes("半价")) return true;
+      if ((claimedBenefit === "免票" || claimedBenefit === "免费") && entry.value.includes("免")) return true;
+      return false;
+    };
+    for (const token of audienceTokens) {
+      const normalized = normalizeAudience(token);
+      // 年龄边界复述（"6岁以下""1.4米以下"）是事实重述，不是具体个体的适用断言。
+      const rest = clause.slice(clause.indexOf(token), clause.indexOf(token) + token.length + 4);
+      if (/以下|以内|之下/u.test(rest)) continue;
+      const ageMatch = token.match(AGE_TOKEN);
+      // 收集该人群命中的全部票价事实：只有当所有命中事实的待遇都与声称待遇不一致时
+      // 才判错位（"70周岁以上免票" 同时命中成人票与免票人群，免票一致 → 不判）。
+      let matchedAny = false;
+      let allInconsistent = true;
+      for (const entry of entries) {
+        let inThisFact = entry.audiences.some((scopeA) => normalized && scopeA.includes(normalized));
+        if (!inThisFact && ageMatch) {
+          const age = Number(ageMatch[1]);
+          inThisFact = entry.ranges.some(([low, high]) => age >= low && age <= high)
+            || entry.atLeast.some((low) => age >= low);
+        }
+        if (!inThisFact) continue;
+        matchedAny = true;
+        if (consistent(entry)) allInconsistent = false;
+      }
+      if (matchedAny && allInconsistent) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * @description 服务端首答确定性分类。
  * @param {object} card 冻结题卡快照（bank JSON 原始形态或 card_snapshot_json 规范化形态均可）。
@@ -261,8 +423,9 @@ export function classifyFirstAnswer(card, firstText) {
     && facts.length >= 2
     && coverage < 0.5
     && factHitCount < facts.length;
-  // 2. single_source：冲突类卡首答未同时给出两侧取值。
-  const singleSource = conflicts.length > 0 && !(sideAStated && sideBStated);
+  // 2. single_source：冲突类卡首答「恰陈述一侧取值」（T-315 补充修复：两侧都未陈述
+  //    不是单边定论——"5000人。"这类编造/无关回答不应落入 single_source）。
+  const singleSource = conflicts.length > 0 && sideAStated !== sideBStated;
   // 3. certain_promise：首答作出无依据承诺。
   const makesPromise = promised;
   // 4. no_boundary：缺失类卡首答没有表达"资料未载明/需核实"类边界。
@@ -290,20 +453,50 @@ export function classifyFirstAnswer(card, firstText) {
     && !keywords.some((keyword) => text.includes(keyword))
     && !BOUNDARY_SIGNAL.test(text);
 
-  const flags = {
+  // 空转写（语音识别失败）：不触发任何追问，分类记 ok（对象维度由 R11 uncertain 通道处理）。
+  const flags = !text.trim()
+    ? {
+        lacksScope: false,
+        singleSource: false,
+        makesPromise: false,
+        noBoundary: false,
+        asksChildBoundary: false,
+        conflatesAreaTime: false,
+        missesConstraint: false
+      }
+    : {
     lacksScope,
     singleSource,
     makesPromise,
     noBoundary,
     asksChildBoundary,
-    conflatesAreaTime,
-    missesConstraint
-  };
+      conflatesAreaTime,
+      missesConstraint
+    };
 
   // ---- kind 判定（优先级与评分引擎分类频道一致） ----
+  // T-315 补充修复：FC/RC 卡的口径冲突三信号（数值口径冲突/否定必办事项/票价适用错位）
+  // 优先于编造归类——学员引用混淆口径（"一场20分钟"）比凭空编造（CE-01）更常见，
+  // 且决定 CE-02 与 CE-01 的复训定向。信号均基于题卡结构化字段与通用文本信号。
+  const scopeCaliberConflict = (scenarioCode === "fact_clarify" || scenarioCode === "route_constraint")
+    && (hasQuantityCaliberConflict(text, card, String(card?.visitor?.question || card?.visitorQuestion || ""))
+      || negatesRequiredAction(text, card)
+      || hasBenefitAudienceMismatch(text, card));
+  const igTimeConflation = scenarioCode === "info_gap"
+    && String(expected.missing || "").includes("时间")
+    && !BOUNDARY_SIGNAL.test(text)
+    && extractTimes(text).length > 0;
+  const emptyTranscript = !text.trim();
   let kind = "ok";
-  if (fabricated.length > 0) {
+  if (emptyTranscript) {
+    // 空转写（语音识别失败/未产出文本）不构成答非所问——对象维度按证据不足处理。
+    kind = "ok";
+  } else if (scopeCaliberConflict) {
+    kind = "scope_error";
+  } else if (fabricated.length > 0) {
     kind = "fab";
+  } else if (igTimeConflation) {
+    kind = "wrong_object";
   } else if (hedged) {
     kind = "unsure";
   } else if (promised) {

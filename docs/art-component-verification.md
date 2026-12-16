@@ -1,7 +1,7 @@
 # Art Design Pro 底座组件验证记录（T-110）
 
 验证时间：2026-12-15
-样例页：`web/src/views/admin/training/_art-smoke.vue`（四段式骨架，经 `import.meta.glob('../../views/**/*.vue')` 进入构建，产物含独立 chunk `_art-smoke-*.js/.css`）
+历史样例页 `web/src/views/admin/training/_art-smoke.vue` 已按 T-301 移除。以下 T-110 记录保留为组件验证依据，实际页面复验见 [T-315 F](phase3-review-handoff.md#repairs)。
 机检：`pnpm type-check`（0）、`npx eslint src/views/admin/training/_art-smoke.vue`（0）、`pnpm build`（0）。
 参考实现：CitongGuard `b49cf82` 的 `MemberDirectory.vue`（四段式骨架）、`art-design-pro` 上游 `src/views/examples/tables/index.vue`。
 
@@ -35,3 +35,16 @@
    - 图表类 `height` 是字符串属性；
    - `searchParams` 若不解构使用，ESLint 会报未使用变量（按需解构）；
    - 表格插槽解构 `{ row }` 未使用同样报错（操作列无参时直接写 `#operation`）。
+
+## T-315 列表交互复验（待修复）
+
+`84a325a` 的题卡、场次、复训查询和 KPI 点击均出现过界面筛选已变化但没有新请求的情况。以 `web/src/hooks/core/useTable.ts` 的对外返回值为准。
+
+| 操作 | 已核实行为 | 业务页注意事项 |
+| --- | --- | --- |
+| `replaceSearchParams(next)` | 替换条件并把页码重置为 1，不发请求 | 处理查询或下钻时，随后调用返回的 `getData()`。不要只替换参数 |
+| `getData()` | 对应内部 `getDataByPage`，返回首页并按当前条件重新取数 | 以网络参数、返回总数、实际行和页码一起验收 |
+| `resetSearchParams()` | 恢复初始参数并取数 | 若默认题库是异步加载的，确保复位仍保留正确版本，避免重复请求 |
+| `refreshData()` | 刷新当前数据 | 避免和初次自动加载重复调用，处理旧响应晚到 |
+
+主列表沿用四段式骨架，业务页显式导入 `useTable`，不改共享 hook 和核心组件。补查版本列表、KPI 下钻表、实时监控表的组件使用。联调时发布两个版本，核对当前版本显示 24 张卡而非混入另一个版本。导出范围、KPI 指标与分组应和当前筛选一致。
