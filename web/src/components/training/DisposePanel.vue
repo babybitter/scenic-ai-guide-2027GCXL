@@ -216,7 +216,7 @@
 
   const emit = defineEmits<{
     (e: 'register-pending', payload: { item: string; reasonCode: string; slaHours: number }): void
-    (e: 'transfer', payload: { target: string; critical: boolean }): void
+    (e: 'transfer', payload: { target: string }): void
     (e: 'confirm-draft', text: string): void
     (e: 'revise-draft'): void
     (e: 'submit-final', payload: { text: string; modality: 'voice' | 'text' }): void
@@ -273,7 +273,9 @@
   function handleTransfer() {
     const target = transferTarget.value.trim()
     if (!target) return
-    emit('transfer', { target, critical: true })
+    // T-315 C：紧急性由服务端按冻结题卡的转交要求（expected.transfer.critical）判定，
+    // 客户端不携带 critical 字段（学员视图不含评分敏感快照）。
+    emit('transfer', { target })
   }
 
   async function confirmSubmitSheet() {

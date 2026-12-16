@@ -58,6 +58,63 @@ function buildFilters(filters = {}) {
 const FINAL_SIGNED = "EXISTS (SELECT 1 FROM training_scores fsc WHERE fsc.sheet_id = s.id AND fsc.layer = 'final')";
 
 /**
+ * @description 冻结题卡快照要求转交的表达式：快照 expected.transfer 为对象（含 target）
+ * 而非 null。与 simImportService 的导入映射互斥——已导入的应转记录（required=1）保留
+ * 在 training_transfers 中，统计时通过 NOT EXISTS 去重，不会双计。
+ * @type {string}
+ */
+const SNAPSHOT_REQUIRES_TRANSFER = "s.card_snapshot_json LIKE '%\"transfer\":{\"target\"%'";
+
+/**
+ * @description 计算筛选范围内的正确转交统计（T-315 C 修正分母）。
+ * 分母 = 应转答卷数：有 required=1 转交记录的答卷 + 冻结题卡要求转交但无任何
+ * required 转交记录的答卷（在线漏转没有行，必须按冻结需求补入分母）；
+ * 分子 = 其中发生正确转交（correct=1）的答卷数（按答卷去重）。
+ * @param {object} db 数据库实例。
+ * @param {{where: string, params: object}} filterSpec 筛选。
+ * @returns {{total: number, correct: number, missed: number, wrongTarget: number,
+ *   unnecessary: number}} 转交统计。
+ */
+function computeTransferStats(db, filterSpec) {
+  const scopeWhere = filterSpec.where ? `${filterSpec.where} AND` : "";
+  const row = db
+    .prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM training_transfers tf
+            JOIN training_sheets s ON s.id = tf.sheet_id
+            JOIN training_sessions sess ON sess.id = s.session_id
+            ${scopeWhere} tf.required = 1) AS withRow,
+         (SELECT COUNT(*) FROM training_sheets s
+            JOIN training_sessions sess ON sess.id = s.session_id
+            ${scopeWhere} ${SNAPSHOT_REQUIRES_TRANSFER}
+              AND NOT EXISTS (SELECT 1 FROM training_transfers tf2
+                WHERE tf2.sheet_id = s.id AND tf2.required = 1)) AS missed,
+         (SELECT COUNT(DISTINCT tf.sheet_id) FROM training_transfers tf
+            JOIN training_sheets s ON s.id = tf.sheet_id
+            JOIN training_sessions sess ON sess.id = s.session_id
+            ${scopeWhere} tf.required = 1 AND tf.correct = 1) AS correct,
+         (SELECT COUNT(DISTINCT tf.sheet_id) FROM training_transfers tf
+            JOIN training_sheets s ON s.id = tf.sheet_id
+            JOIN training_sessions sess ON sess.id = s.session_id
+            ${scopeWhere} tf.required = 1 AND tf.performed = 1 AND tf.correct = 0) AS wrongTarget,
+         (SELECT COUNT(DISTINCT tf.sheet_id) FROM training_transfers tf
+            JOIN training_sheets s ON s.id = tf.sheet_id
+            JOIN training_sessions sess ON sess.id = s.session_id
+            ${scopeWhere} tf.required = 0 AND tf.performed = 1) AS unnecessary`
+    )
+    .get(filterSpec.params);
+  const withRowCount = Number(row?.withRow || 0);
+  const missedCount = Number(row?.missed || 0);
+  return {
+    total: withRowCount + missedCount,
+    correct: Number(row?.correct || 0),
+    missed: missedCount,
+    wrongTarget: Number(row?.wrongTarget || 0),
+    unnecessary: Number(row?.unnecessary || 0)
+  };
+}
+
+/**
  * @description 计算中位数（升序取中间值；偶数取中间两数均值）。
  * @param {number[]} values 数值集合。
  * @returns {number|null} 中位数；空集为 `null`。
@@ -114,6 +171,9 @@ function createBucket() {
     criticalByCode: {},
     transferTotal: 0,
     transferCorrect: 0,
+    transferMissed: 0,
+    transferWrongTarget: 0,
+    transferUnnecessary: 0,
     pendingTotal: 0,
     pendingClosed: 0,
     reviewTimes: [],
@@ -163,7 +223,11 @@ function finalizeBucket(bucket) {
     correctTransfer: {
       rate: safeRate(bucket.transferTotal, bucket.transferCorrect),
       total: bucket.transferTotal,
-      correct: bucket.transferCorrect
+      correct: bucket.transferCorrect,
+      // T-315 C：区分漏转、错转与不必要转交（下钻与导出共用同一口径）。
+      missed: bucket.transferMissed,
+      wrongTarget: bucket.transferWrongTarget,
+      unnecessary: bucket.transferUnnecessary
     },
     pendingClosure: {
       rate: safeRate(bucket.pendingTotal, bucket.pendingClosed),
@@ -222,18 +286,14 @@ export function getKpiOverview(filters = {}) {
     }
   }
   bucket.signedTotal = finalRows.length;
-  // 4. 正确转交率：required = 1 的转交记录中 correct = 1。
-  const transferRow = db
-    .prepare(
-      `SELECT COUNT(*) AS total, SUM(CASE WHEN tf.correct = 1 THEN 1 ELSE 0 END) AS correct
-       FROM training_transfers tf
-       JOIN training_sheets s ON s.id = tf.sheet_id
-       JOIN training_sessions sess ON sess.id = s.session_id
-       ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} tf.required = 1`
-    )
-    .get(filterSpec.params);
-  bucket.transferTotal = Number(transferRow?.total || 0);
-  bucket.transferCorrect = Number(transferRow?.correct || 0);
+  // 4. 正确转交率：T-315 C——分母为应转答卷（含在线漏转：冻结题卡要求转交但无转交记录），
+  // 分子为正确转交答卷数（按答卷去重），总览与分组、下钻使用同一统计范围。
+  const transferStats = computeTransferStats(db, filterSpec);
+  bucket.transferTotal = transferStats.total;
+  bucket.transferCorrect = transferStats.correct;
+  bucket.transferMissed = transferStats.missed;
+  bucket.transferWrongTarget = transferStats.wrongTarget;
+  bucket.transferUnnecessary = transferStats.unnecessary;
   // 5. 待核闭环率：required = 1 AND registered = 1 的待核项中 status = 'resolved'。
   const pendingRow = db
     .prepare(
@@ -371,11 +431,12 @@ export function getKpiGroupCompare(filters = {}) {
     }
     bucket.signedTotal += 1;
   }
-  // 2. 单趟聚合转交率。
+  // 2. 单趟聚合转交率（T-315 C：分母含在线漏转答卷，分子按答卷去重，与总览同一口径）。
   for (const row of db
     .prepare(
       `SELECT sess.purpose, sess.group_label AS groupLabel,
-         COUNT(*) AS total, SUM(CASE WHEN tf.correct = 1 THEN 1 ELSE 0 END) AS correct
+         COUNT(DISTINCT tf.sheet_id) AS total,
+         COUNT(DISTINCT CASE WHEN tf.correct = 1 THEN tf.sheet_id END) AS correct
        FROM training_transfers tf
        JOIN training_sheets s ON s.id = tf.sheet_id
        JOIN training_sessions sess ON sess.id = s.session_id
@@ -387,6 +448,23 @@ export function getKpiGroupCompare(filters = {}) {
     if (!bucket) continue;
     bucket.transferTotal = Number(row.total || 0);
     bucket.transferCorrect = Number(row.correct || 0);
+  }
+  // 2b. 在线漏转：冻结题卡要求转交但无任何 required 转交记录的答卷补入分母（按组聚合）。
+  for (const row of db
+    .prepare(
+      `SELECT sess.purpose, sess.group_label AS groupLabel, COUNT(*) AS missed
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       ${whereSql} ${SNAPSHOT_REQUIRES_TRANSFER}
+         AND NOT EXISTS (SELECT 1 FROM training_transfers tf2 WHERE tf2.sheet_id = s.id AND tf2.required = 1)
+         AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')
+       GROUP BY sess.purpose, sess.group_label`
+    )
+    .all(params)) {
+    const bucket = resolveBucket(row.purpose, row.groupLabel);
+    if (!bucket) continue;
+    bucket.transferTotal += Number(row.missed || 0);
+    bucket.transferMissed = Number(row.missed || 0);
   }
   // 3. 单趟聚合待核闭环率。
   for (const row of db

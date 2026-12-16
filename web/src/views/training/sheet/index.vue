@@ -443,11 +443,12 @@
     }
   }
 
-  async function handleTransfer(payload: { target: string; critical: boolean }) {
+  async function handleTransfer(payload: { target: string }) {
     acting.value = true
     try {
+      // T-315 C：critical 由服务端按冻结题卡转交要求判定，客户端只传目标对象。
       await submitTrainingTransfer(sheetId.value, {
-        ...payload,
+        target: payload.target,
         clientTMs: view.value?.questionEndAt
           ? Math.max(0, serverNowMs.value - view.value.questionEndAt)
           : null

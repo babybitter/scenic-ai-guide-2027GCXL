@@ -1427,7 +1427,8 @@ export function registerTrainingPending(
 
 export function submitTrainingTransfer(
   sheetId: number,
-  payload: { target: string; critical?: boolean; clientTMs?: number | null }
+  // T-315 C：critical 由服务端按冻结题卡转交要求判定，客户端契约移除该字段。
+  payload: { target: string; clientTMs?: number | null }
 ) {
   return request.post<{
     sheetId: number
