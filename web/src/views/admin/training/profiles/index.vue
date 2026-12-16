@@ -138,6 +138,7 @@
 
           <ElTabPane label="试算影响预览" name="preview">
             <ProfileImpactPreview
+              :key="draftStamp"
               :profile-payload="{ ...draft, thresholds: { passTotalMin: draft.passTotalMin } }"
               :baseline-profile="baselineProfile"
             />
@@ -149,8 +150,8 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref } from 'vue'
-  import { ElMessage } from 'element-plus'
+  import { computed, onMounted, reactive, ref, watch } from 'vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
   import {
     createTrainingScoringProfile,
     fetchTrainingRules,
@@ -188,6 +189,16 @@
   const isCreating = ref(false)
   const activeTab = ref('weights')
   const saving = ref(false)
+
+  // T-315 D：草稿变更后旧试算结果过期——通过重挂预览组件强制重新试算。
+  const draftStamp = ref(0)
+  watch(
+    () => [draft.weights, draft.passTotalMin, draft.rules, draft.profileId],
+    () => {
+      draftStamp.value += 1
+    },
+    { deep: true }
+  )
 
   const draft = reactive({
     profileId: 'default',
@@ -256,6 +267,17 @@
   async function handleSave() {
     if (weightSum.value < 5) {
       ElMessage.error('权重之和不能小于 5.0')
+      return
+    }
+    // T-315 D：保存前展示影响并确认；关键否决规则在界面锁定（RuleSwitchList 已禁用）。
+    try {
+      await ElMessageBox.confirm(
+        `保存将生成新版本方案（及格线 ${draft.passTotalMin} 分、权重和 ${weightSum.value.toFixed(1)}），` +
+          '已签发的历史成绩不会自动重算；建议先在「试算影响预览」中核对真实答卷的达标翻转情况。确认保存？',
+        '保存评分方案新版本',
+        { type: 'warning', confirmButtonText: '确认保存', cancelButtonText: '返回检查' }
+      )
+    } catch {
       return
     }
     saving.value = true

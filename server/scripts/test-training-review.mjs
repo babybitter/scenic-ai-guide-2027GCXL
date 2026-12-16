@@ -193,9 +193,9 @@ async function driveSteps(request, sheetId, token, steps) {
     // b 与机器仅在 F1 一项上翻面（改动必填理由），其余与机器一致 → 与 a 的差异应恰为 1。
     const raterBItems = {};
     for (const key of ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]) {
-      raterBItems[key] = machineItemsB[key]?.pass === true ? { pass: true } : { pass: false, reason: "不同意机器判定" };
+      raterBItems[key] = machineItemsB[key]?.pass === true ? { pass: true } : { pass: false, reason: "不同意机器判定", reasonCode: "evidence_verified" };
     }
-    raterBItems.F1 = { pass: !(machineItemsB.F1?.pass !== false), reason: "分歧测试：b 对 F1 持不同意见" };
+    raterBItems.F1 = { pass: !(machineItemsB.F1?.pass !== false), reason: "分歧测试：b 对 F1 持不同意见", reasonCode: "rater_dispute" };
     const submitB = await request("POST", `/api/training/sheets/${sheetId}/reviews`, raterBToken, {
       role: "b", items: raterBItems, total: 9
     });
@@ -267,6 +267,32 @@ async function driveSteps(request, sheetId, token, steps) {
     assert.equal(dup.body.error.code, "RATER_ALREADY_SUBMITTED");
   });
 
+  await check("T-315 D：主副评角色唯一——同角色第二位评分人 409 RATER_ROLE_TAKEN", async () => {
+    // 该场次第二份答卷已交卷且尚无 rater 记录（此前仅触发过 422 校验）。
+    const sheet2Id = (await request("GET", "/api/training/my-sheets", traineeAToken)).body.data.records
+      .filter((sheet) => sheet.sessionId === session.body.data.sessionId)[1]?.id || sheetId;
+    // 与机器建议逐项一致（零改动 → 无需理由代码），验证角色占用与双盲判定。
+    const machineForRole = JSON.parse(db.prepare("SELECT items_json FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheet2Id).items_json || "{}");
+    const machineAlignedItems = {};
+    for (const key of ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]) {
+      machineAlignedItems[key] = { pass: machineForRole[key]?.pass === true };
+    }
+    const submitBAsA = await request("POST", `/api/training/sheets/${sheet2Id}/reviews`, raterBToken, {
+      role: "a", items: machineAlignedItems, total: 10
+    });
+    assert.equal(submitBAsA.status, 200, `b 以角色 a 提交应 200：${JSON.stringify(submitBAsA.body?.error || {})}`);
+    const submitCAsA = await request("POST", `/api/training/sheets/${sheet2Id}/reviews`, raterCToken, {
+      role: "a", items: allPassItems(), total: 10
+    });
+    assert.equal(submitCAsA.status, 409, "第二位评分人占用同一角色应 409");
+    assert.equal(submitCAsA.body.error.code, "RATER_ROLE_TAKEN");
+    // 双盲解除按 a/b 齐全判定：sheet2Id 只有角色 a 一条 → 未提交的 raterC 不应看到 b 的明细。
+    const packC = await request("GET", `/api/admin/training/sheets/${sheet2Id}/review-pack`, raterCToken);
+    assert.equal(packC.status, 200);
+    assert.equal(packC.body.data.raters.length, 0, "仅一人提交时其他评分人不应看到明细");
+    assert.equal(packC.body.data.doubleBlindComplete, false, "单侧提交不构成双评齐全");
+  });
+
   await check("GET /api/admin/training/reviews 待复核分页正确（pending/signed 过滤）", async () => {
     // 此前会话内 sheetId 与 sheet2Id 均已交卷；sheetId 即将签发 → 先断 pending 全量。
     const pendingAll = await request("GET", `/api/admin/training/reviews?sessionId=${session.body.data.sessionId}&status=pending&current=1&size=1`, instructorToken);
@@ -283,9 +309,18 @@ async function driveSteps(request, sheetId, token, steps) {
     let signedEvent = null;
     const onSigned = (payload) => { signedEvent = payload; };
     trainingEvents.on("review.signed", onSigned);
+    // T-315 D：终评总分由服务端按方案权重重算——默认等权 9 项通过 = 9 分。
+    // 改动机器建议的子项必须携带理由代码与备注（本卷机器 F1/V1/V2/G1 失败，终评翻正）。
+    const machineForFinal = JSON.parse(db.prepare("SELECT items_json FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheetId).items_json || "{}");
+    const finalItems = {};
+    for (const key of ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]) {
+      const machinePass = machineForFinal[key]?.pass === true;
+      finalItems[key] = key === "G2"
+        ? { pass: false, reason: "缺收束", reasonCode: "evidence_verified" }
+        : { pass: true, ...(machinePass ? {} : { reason: "复核原话与证据后修正", reasonCode: "evidence_verified" }) };
+    }
     const finalize = await request("POST", `/api/training/sheets/${sheetId}/finalize`, instructorToken, {
-      items: allPassItems({ G2: { pass: false, reason: "缺收束" } }),
-      total: 9,
+      items: finalItems,
       criticalCodes: [],
       reviewOutcome: "manual_full"
     });

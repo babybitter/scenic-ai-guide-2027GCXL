@@ -231,31 +231,54 @@ try {
   });
 
   await check("③ 双盲评分 a/b 互见 + 教员签发 + 审计 + 学员看终评 + 签发只读 409", async () => {
+    // T-315 D：独立评分与服务端算分同源——改动机器建议的子项带理由代码；
+    // 总分由服务端按方案权重重算（等权 9 项通过 + G2 翻负 = 9 分）。
+    const machineForE2e = JSON.parse(getDb().prepare("SELECT items_json FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheetAId).items_json || "{}");
+    const withReason = (item) => ({ ...item, reason: item.reason || "人工复听核实后修正", reasonCode: item.reasonCode || "evidence_verified" });
+    const raterAItems = {};
+    for (const key of ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]) {
+      const machinePass = machineForE2e[key]?.pass === true;
+      raterAItems[key] = machinePass ? { pass: true } : withReason({ pass: true });
+    }
     const subA = await request("POST", `/api/training/sheets/${sheetAId}/reviews`, raterAToken, {
-      role: "a", items: allPassItems(), total: 10, reviewTimeMs: 55000, overrideReason: "人工复听核实全部子项通过"
+      role: "a", items: raterAItems, reviewTimeMs: 55000, overrideReason: "人工复听核实全部子项通过"
     });
     assert.equal(subA.status, 200, `raterA 提交应 200：${JSON.stringify(subA.body?.error || {})}`);
     const packBeforeB = await request("GET", `/api/admin/training/sheets/${sheetAId}/review-pack`, raterAToken);
     assert.equal(packBeforeB.body.data.raters.length, 1, "b 未提交前 a 仅可见自己（双盲）");
 
+    // b 与机器逐项一致、仅 G2 翻负（带理由代码）→ 与 a 的分歧应恰为 G2 相关项。
+    const raterBItems = {};
+    for (const key of ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]) {
+      const machinePass = machineForE2e[key]?.pass === true;
+      raterBItems[key] = key === "G2" ? withReason({ pass: false, reason: "收束略简" }) : { pass: machinePass };
+    }
     const subB = await request("POST", `/api/training/sheets/${sheetAId}/reviews`, raterBToken, {
-      role: "b", items: allPassItems({ G2: { pass: false, reason: "收束略简" } }), total: 9, reviewTimeMs: 62000, overrideReason: "人工复核认定收束略简"
+      role: "b", items: raterBItems, reviewTimeMs: 62000, overrideReason: "人工复核认定收束略简"
     });
     assert.equal(subB.status, 200);
     const packAfterB = await request("GET", `/api/admin/training/sheets/${sheetAId}/review-pack`, raterAToken);
     assert.equal(packAfterB.body.data.raters.length, 2, "双方提交后双盲解除");
 
+    // 教员终评：全项翻正为通过（与机器不一致的子项带理由代码与备注），
+    // 服务端按等权重算总分 = 10；整卷达标供 ⑤ 的 drill passed=true 使用。
+    const finalItems = {};
+    for (const key of ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"]) {
+      const machinePass = machineForE2e[key]?.pass === true;
+      finalItems[key] = machinePass ? { pass: true } : withReason({ pass: true });
+    }
     const fin = await request("POST", `/api/training/sheets/${sheetAId}/finalize`, instructorToken, {
-      items: allPassItems(), total: 9.5, criticalCodes: [], reviewOutcome: "manual_full"
+      items: finalItems, criticalCodes: [], reviewOutcome: "manual_full"
     });
     assert.equal(fin.status, 200);
-    assert.equal(fin.body.data.total, 9.5, "签发总分应保留 0.5 精度");
+    assert.equal(fin.body.data.total, 10, `签发总分应由服务端按等权重算 = 10，实际 ${fin.body.data.total}`);
+    assert.equal(fin.body.data.sheetPass, true, "全项通过且无关键错误应整卷达标");
 
     // 学员签发后看到 final 终评成绩。
     const traineeScore = await request("GET", `/api/training/sheets/${sheetAId}/score`, traineeAToken);
     assert.equal(traineeScore.status, 200);
     assert.equal(traineeScore.body.data.layer, "final");
-    assert.equal(traineeScore.body.data.totalScore, 9.5);
+    assert.equal(traineeScore.body.data.totalScore, 10);
 
     // 签发只读 409。
     assert.equal((await request("POST", `/api/training/sheets/${sheetAId}/finalize`, instructorToken, { items: allPassItems(), total: 10 })).status, 409);
@@ -304,10 +327,13 @@ try {
         firstText: "已核对两份资料口径，并按规范说明。",
         finalText: "已为您说明两份资料口径，请问还有其他可以帮您的吗？"
       });
+      // T-315 D：终评与机器逐项一致（零改动免理由），总分由服务端重算。
+      const machineRetrain = JSON.parse(getDb().prepare("SELECT items_json FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(rs.id).items_json || "{}");
       const finRetrain = await request("POST", `/api/training/sheets/${rs.id}/finalize`, instructorToken, {
-        items: allPassItems(), total: 9, criticalCodes: [], reviewOutcome: "manual_full"
+        items: Object.fromEntries(["F1","F2","C1","C2","V1","V2","B1","B2","G1","G2"].map(k => [k, { pass: machineRetrain[k]?.pass === true }])),
+        criticalCodes: [], reviewOutcome: "manual_full"
       });
-      assert.equal(finRetrain.status, 200);
+      assert.equal(finRetrain.status, 200, `复训签发应 200：${JSON.stringify(finRetrain.body?.error || {})}`);
       if (index < retrainSheets.length - 1) {
         const midDetail = await request("GET", `/api/admin/training/retrain/${taskId}`, instructorToken);
         assert.equal(midDetail.body.data.status, "in_progress", "尚有未签发复训答卷时应保持 in_progress");

@@ -188,8 +188,7 @@ try {
     for (const sid of [ig02, ig03]) {
       await scoreSheet(sid);
       finalizeSheetScore(sid, { uid: "kpi-c-instructor", role: "instructor" }, {
-        items: Object.fromEntries(["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"].map((key) => [key, { pass: true }])),
-        total: 9,
+        items: Object.fromEntries(["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"].map((key) => [key, { pass: true, reason: "复核后确认通过", reasonCode: "evidence_verified" }])),
         criticalCodes: [],
         processCodes: [],
         reasonCodes: []

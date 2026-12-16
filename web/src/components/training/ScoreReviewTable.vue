@@ -178,6 +178,8 @@
       readonly?: boolean
       submitting?: boolean
       focusedItemKey?: TrainingScoreItemKey | null
+      /** 复核数据包携带的方案权重（T-315 D：展示总分与服务端同一算法）。 */
+      profileWeights?: Record<string, number>
     }>(),
     {
       finalItems: null,
@@ -274,9 +276,18 @@
     changedKeys.value.some((key) => !draft[key].reasonCode || !draft[key].reason.trim())
   )
 
+  // T-315 D：展示总分按方案权重计算（与服务端同一算法，0.5 精度）；
+  // 服务端会重算并覆盖，客户端总分仅作提交前参考。
   const computedTotal = computed(() => {
-    const passedCount = TRAINING_SCORE_ITEM_KEYS.filter((key) => draft[key].pass).length
-    return passedCount
+    let weightSum = 0
+    let weightedSum = 0
+    for (const key of TRAINING_SCORE_ITEM_KEYS) {
+      const weight = Math.max(Number(props.profileWeights?.[key] ?? 1), 0)
+      weightSum += weight
+      weightedSum += weight * (draft[key].pass ? 1 : 0)
+    }
+    const raw = weightSum > 0 ? (10 * weightedSum) / weightSum : 0
+    return Math.round(raw * 2) / 2
   })
 
   function onTogglePass(key: TrainingScoreItemKey) {
@@ -292,16 +303,17 @@
     }
   }
 
-  function buildSubmitItems(): Record<TrainingScoreItemKey, { pass: boolean; reason?: string }> {
+  function buildSubmitItems(): Record<TrainingScoreItemKey, { pass: boolean; reason?: string; reasonCode?: string }> {
     return Object.fromEntries(
       TRAINING_SCORE_ITEM_KEYS.map((key) => [
         key,
         {
           pass: draft[key].pass,
-          ...(draft[key].reason.trim() ? { reason: draft[key].reason.trim() } : {})
+          ...(draft[key].reason.trim() ? { reason: draft[key].reason.trim() } : {}),
+          ...(draft[key].reasonCode ? { reasonCode: draft[key].reasonCode } : {})
         }
       ])
-    ) as Record<TrainingScoreItemKey, { pass: boolean; reason?: string }>
+    ) as Record<TrainingScoreItemKey, { pass: boolean; reason?: string; reasonCode?: string }>
   }
 </script>
 

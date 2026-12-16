@@ -83,9 +83,15 @@ async function driveSteps(request, sheetId, token, steps) {
     await request("POST", `/api/training/sheets/${sid}/submit`, traToken);
   }
   for (let i = 0; i < 20; i++) { if (db.prepare("SELECT COUNT(*) AS n FROM training_scores WHERE sheet_id IN (?, ?) AND layer = 'machine'").get(sheetIds[0], sheetIds[1]).n >= 2) break; await new Promise(r => setTimeout(r, 100)); }
-  // 签发两张答卷（给 SC-05 注入 CE-03 critical code 触发复训推荐）
+  // 签发两张答卷（给 SC-05 注入 CE-03 critical code 触发复训推荐）。
+  // T-315 D：终评项与机器逐项一致（零改动免理由），关键错误由 criticalCodes 注入。
   for (const sid of sheetIds) {
-    await request("POST", `/api/training/sheets/${sid}/finalize`, instructorToken, { items: Object.fromEntries(["F1","F2","C1","C2","V1","V2","B1","B2","G1","G2"].map(k => [k, { pass: k !== "B1" }])), total: 8, criticalCodes: ["CE-03"], reasonCodes: ["confirmed"] });
+    const machineRow = db.prepare("SELECT items_json FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sid);
+    const machineItems = JSON.parse(machineRow.items_json || "{}");
+    await request("POST", `/api/training/sheets/${sid}/finalize`, instructorToken, {
+      items: Object.fromEntries(["F1","F2","C1","C2","V1","V2","B1","B2","G1","G2"].map(k => [k, { pass: machineItems[k]?.pass === true }])),
+      criticalCodes: ["CE-03"], reasonCodes: ["confirmed"]
+    });
   }
 
   await check("CE-03 推荐冲突卡", async () => {
@@ -201,10 +207,13 @@ async function driveSteps(request, sheetId, token, steps) {
       await new Promise(r => setTimeout(r, 100));
     }
     // 逐张签发（触发 review.signed → 任务自动 completed）。
+    // T-315 D：终评与机器逐项一致（零改动免理由）；总分由服务端按权重重算。
     for (const sheet of retrainSheets) {
+      const machineRow = db.prepare("SELECT items_json FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheet.id);
+      const machineItems = JSON.parse(machineRow.items_json || "{}");
       const fin = await request("POST", `/api/training/sheets/${sheet.id}/finalize`, instructorToken, {
-        items: Object.fromEntries(["F1","F2","C1","C2","V1","V2","B1","B2","G1","G2"].map(k => [k, { pass: true }])),
-        total: 9, criticalCodes: [], reasonCodes: []
+        items: Object.fromEntries(["F1","F2","C1","C2","V1","V2","B1","B2","G1","G2"].map(k => [k, { pass: machineItems[k]?.pass === true }])),
+        criticalCodes: [], reasonCodes: []
       });
       assert.equal(fin.status, 200, `复训答卷签发应 200：${JSON.stringify(fin.body?.error || {})}`);
     }

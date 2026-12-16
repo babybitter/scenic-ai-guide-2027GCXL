@@ -135,7 +135,8 @@
     try {
       const [tl, pack] = await Promise.all([
         fetchTrainingTimeline(sheetId.value),
-        fetchTrainingReviewPack(sheetId.value, true).catch(() => null)
+        // T-315 D（P0-5）：回放页默认双盲视角；双人齐全/已签发时服务端自动放开全部评分。
+        fetchTrainingReviewPack(sheetId.value, false).catch(() => null)
       ])
       timeline.value = tl
       reviewPack.value = pack

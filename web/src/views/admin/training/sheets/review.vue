@@ -86,6 +86,7 @@
           :readonly="isFinalized"
           :submitting="submitting"
           :focused-item-key="focusedItemKey"
+          :profile-weights="pack.profile?.weights"
           @focus-item="focusedItemKey = $event"
           @submit-review="handleSubmitReview"
           @open-sign="openSignDialog"
@@ -161,7 +162,8 @@
     if (!sheetId.value) return
     loading.value = true
     try {
-      pack.value = await fetchTrainingReviewPack(sheetId.value, true)
+      // T-315 D（P0-5）：复核页默认按双盲视角请求；双人齐全/已签发时服务端自动放开。
+      pack.value = await fetchTrainingReviewPack(sheetId.value, false)
     } finally {
       loading.value = false
     }
@@ -181,7 +183,6 @@
       await submitTrainingReview(sheetId.value, {
         role,
         items,
-        total,
         reviewTimeMs: elapsedSeconds.value * 1000
       })
       ElMessage.success(`独立评分（${role}）已提交`)
@@ -205,7 +206,6 @@
     try {
       await finalizeTrainingSheet(sheetId.value, {
         items: pendingSign.value.items,
-        total: pendingSign.value.total,
         criticalCodes: criticalCodes.value,
         processCodes: processCodes.value,
         reviewOutcome:

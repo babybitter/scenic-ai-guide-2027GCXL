@@ -20,6 +20,18 @@ import { recordAdminAudit } from "../../../services/adminAudit.mjs";
 import { publish } from "./eventBroker.mjs";
 import { emitTrainingEvent } from "./trainingEvents.mjs";
 import { normalizeScoreItems, countItemDisputes, ITEM_KEYS } from "./scoreItems.mjs";
+import { getScoringProfile } from "./scoring/profileService.mjs";
+
+/**
+ * @description 改分理由代码冻结词表（与复核前端 REASON_OPTIONS 一致）。
+ * @type {ReadonlyArray<string>}
+ */
+export const REASON_CODES = Object.freeze([
+  "evidence_verified",
+  "asr_ambiguity",
+  "edge_case_policy",
+  "rater_dispute"
+]);
 
 /**
  * @description 抛出 404。
@@ -45,23 +57,51 @@ function requireSheet(sheetId) {
 }
 
 /**
- * @description 读取评分方案及格线（默认方案 `thresholds_json.passTotalMin`，缺省 8）。
+ * @description 读取答卷所属场次绑定的评分方案（T-315 D：终评/独立评分与机评同一方案）。
+ * 场次 settings_json.scoringProfileId 缺省回退 default；方案不存在时回退默认方案。
  * @param {object} db 数据库实例。
- * @returns {number} 及格线。
+ * @param {object} sheet 答卷行。
+ * @returns {{profileId: string, profileVersion: number, weights: Record<string, number>,
+ *   thresholds: {passTotalMin: number}}} 方案。
  */
-function getPassTotalMin(db) {
-  const row = db
-    .prepare("SELECT thresholds_json FROM training_scoring_profiles WHERE id = 'default' ORDER BY version DESC LIMIT 1")
-    .get();
-  const thresholds = (() => {
-    try {
-      return JSON.parse(row?.thresholds_json || "{}");
-    } catch {
-      return {};
-    }
-  })();
-  const passTotalMin = Number(thresholds?.passTotalMin);
-  return Number.isFinite(passTotalMin) ? passTotalMin : 8;
+function getSessionProfile(db, sheet) {
+  const session = db
+    .prepare("SELECT settings_json FROM training_sessions WHERE id = ?")
+    .get(sheet.session_id);
+  let profileId = "default";
+  try {
+    const settings = session?.settings_json ? JSON.parse(session.settings_json) : {};
+    if (String(settings?.scoringProfileId || "").trim()) profileId = String(settings.scoringProfileId).trim();
+  } catch {
+    profileId = "default";
+  }
+  const profile = getScoringProfile(profileId);
+  const passTotalMin = Number(profile?.thresholds?.passTotalMin);
+  return {
+    profileId: String(profile.profileId || "default"),
+    profileVersion: Number(profile.profileVersion || 1),
+    weights: profile.weights || {},
+    thresholds: { passTotalMin: Number.isFinite(passTotalMin) ? passTotalMin : 8 }
+  };
+}
+
+/**
+ * @description 按方案权重计算总分：10 × Σ(w_i·pass_i)/Σ(w_i)，四舍五入到 0.5 精度。
+ * T-315 D：总分由服务端按方案权重重算，禁止简单数通过项或信任客户端总分。
+ * @param {Record<string, number>} weights 十项权重。
+ * @param {Record<string, {pass: boolean}>} normalizedItems 统一子项结构。
+ * @returns {number} 总分（0-10，0.5 精度）。
+ */
+function computeWeightedTotal(weights, normalizedItems) {
+  let weightSum = 0;
+  let weightedSum = 0;
+  for (const key of ITEM_KEYS) {
+    const weight = Math.max(Number(weights?.[key] ?? 1), 0);
+    weightSum += weight;
+    weightedSum += weight * (normalizedItems[key]?.pass === true ? 1 : 0);
+  }
+  const raw = weightSum > 0 ? (10 * weightedSum) / weightSum : 0;
+  return Math.round(raw * 2) / 2;
 }
 
 /**
@@ -145,10 +185,15 @@ export function getReviewPack(sheetId, authPayload, query = {}) {
   // 仅 1 人提交且当前用户即提交人 → 只返回自己；当前用户尚未提交且无豁免 → 返回空。
   const myRaterRow = raterRows.find((row) => row.rater_id === String(authPayload?.uid));
   const isFinalized = finalRow != null;
+  // T-315 D（P0-5）：双评齐全按"主副评各一份且来自两位不同评分人"判定——
+  // a/b 角色各占一条且 rater_id 不同；仅按记录数判定会漏掉同角色两份的情况。
+  const roles = new Set(raterRows.map((row) => row.rater_role));
+  const distinctRaters = new Set(raterRows.map((row) => row.rater_id)).size >= raterRows.length;
+  const doubleBlindComplete = roles.has("a") && roles.has("b") && distinctRaters && raterRows.length >= 2;
   const includeAll = query.includeAllRaters === true
     || query.includeAllRaters === "true"
     || isFinalized
-    || raterRows.length >= 2;
+    || doubleBlindComplete;
   const visibleRaters = includeAll
     ? raterRows
     : myRaterRow
@@ -158,6 +203,7 @@ export function getReviewPack(sheetId, authPayload, query = {}) {
     .prepare("SELECT seq, type, actor, modality, target, payload_json, client_t_ms, server_ts FROM training_events WHERE sheet_id = ? ORDER BY seq ASC")
     .all(sheet.id)
     .map((row) => ({ ...row, payload: row.payload_json ? JSON.parse(row.payload_json) : null }));
+  const profile = getSessionProfile(db, sheet);
   return {
     sheet: {
       sheetId: sheet.id,
@@ -170,6 +216,13 @@ export function getReviewPack(sheetId, authPayload, query = {}) {
     machine: machineRow ? toScoreView(machineRow) : null,
     raters: visibleRaters.map(toScoreView),
     final: finalRow ? toScoreView(finalRow) : null,
+    // 双盲状态：released = 已签发/双评齐全/显式豁免；complete = 主副评各自一份。
+    doubleBlindReleased: includeAll,
+    doubleBlindComplete,
+    isFinalized,
+    myRaterRole: myRaterRow?.rater_role || null,
+    hasMySubmission: myRaterRow != null,
+    profile,
     events,
     pendingItems: db.prepare("SELECT * FROM training_pending_items WHERE sheet_id = ?").all(sheet.id),
     transfers: db.prepare("SELECT * FROM training_transfers WHERE sheet_id = ?").all(sheet.id)
@@ -228,6 +281,17 @@ export function submitRaterScore(sheetId, authPayload, body = {}) {
     error.code = "RATER_ALREADY_SUBMITTED";
     throw error;
   }
+  // T-315 D（P0-5）：主副评角色唯一——同一答卷上同一角色只允许一位评分人，
+  // 双评齐全必须是 a、b 各一份且来自两位不同评分人。
+  const roleTaken = db
+    .prepare("SELECT rater_id FROM training_scores WHERE sheet_id = ? AND layer = 'rater' AND rater_role = ?")
+    .get(sheet.id, raterRole);
+  if (roleTaken) {
+    const error = new Error(`主评角色「${raterRole}」已由其他评分人占用，双评须各一名独立评分人。`);
+    error.statusCode = 409;
+    error.code = "RATER_ROLE_TAKEN";
+    throw error;
+  }
   const items = body?.items || {};
   const machineItems = normalizeScoreItems(machineRow.items_json);
   const normalizedItems = {};
@@ -245,18 +309,21 @@ export function submitRaterScore(sheetId, authPayload, body = {}) {
     const changed = machinePass != null && item.pass !== machinePass;
     if (changed) {
       nMachineChanged += 1;
-      if (!String(item.reason || "").trim()) {
+      // T-315 D：改动子项必须同时给出理由代码（冻结词表）与人工备注。
+      const reasonCode = String(item.reasonCode || "").trim();
+      if (!REASON_CODES.includes(reasonCode) || !String(item.reason || "").trim()) {
         missingReasons.push(key);
       }
     }
     normalizedItems[key] = {
       pass: item.pass,
       ...(item.reason ? { reason: item.reason } : {}),
+      ...(item.reasonCode ? { reasonCode: String(item.reasonCode) } : {}),
       ruleId: machineItems[key]?.ruleId || ""
     };
   }
   if (missingReasons.length > 0) {
-    const error = new Error(`改动机器建议的子项必须填写理由：${missingReasons.join("、")}`);
+    const error = new Error(`改动机器建议的子项必须填写理由代码与人工备注：${missingReasons.join("、")}`);
     error.statusCode = 422;
     error.code = "REASON_REQUIRED";
     error.details = missingReasons;
@@ -275,9 +342,11 @@ export function submitRaterScore(sheetId, authPayload, body = {}) {
     : sheet.submitted_at
       ? Math.max(0, Date.now() - Number(sheet.submitted_at))
       : null;
-  const total = Math.max(0, Math.min(10, Number(body?.total ?? 0)));
+  // T-315 D：总分由服务端按答卷所属场次方案权重重算，不信任客户端总分。
+  const profile = getSessionProfile(db, sheet);
+  const total = computeWeightedTotal(profile.weights, normalizedItems);
   const criticalCodes = (body?.criticalCodes || []).map((code) => String(code)).filter(Boolean);
-  const passTotalMin = getPassTotalMin(db);
+  const passTotalMin = profile.thresholds.passTotalMin;
   const sheetPass = computeSheetPass(criticalCodes, normalizedItems, total, passTotalMin);
   const apply = db.transaction(() => {
     db.prepare(
@@ -286,7 +355,7 @@ export function submitRaterScore(sheetId, authPayload, body = {}) {
         n_machine_changed, n_disputed_items, reason_codes, review_outcome, retrain_json,
         profile_id, profile_version, engine_version, signed_by, signed_at, created_at)
        VALUES (?, 'rater', ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, 'independent_double_score',
-        NULL, 'default', 1, '1.0.0', NULL, NULL, ?)`
+        NULL, ?, ?, '1.0.0', NULL, NULL, ?)`
     ).run(
       sheet.id,
       raterId,
@@ -299,6 +368,8 @@ export function submitRaterScore(sheetId, authPayload, body = {}) {
       nMachineChanged,
       nDisputedItems,
       (body?.reasonCodes || []).join("|") || null,
+      profile.profileId,
+      profile.profileVersion,
       Date.now()
     );
   });
@@ -350,6 +421,9 @@ export function finalizeSheetScore(sheetId, authPayload, body = {}) {
   }
   const items = body?.items || {};
   const normalizedItems = {};
+  const machineRow = getScoreRow(db, sheet.id, "machine");
+  const machineItems = machineRow ? normalizeScoreItems(machineRow.items_json) : {};
+  const missingReasons = [];
   for (const key of ITEM_KEYS) {
     const item = items[key];
     if (!item || typeof item.pass !== "boolean") {
@@ -358,29 +432,48 @@ export function finalizeSheetScore(sheetId, authPayload, body = {}) {
       error.code = "FINAL_ITEMS_INVALID";
       throw error;
     }
-    normalizedItems[key] = { pass: item.pass, ...(item.reason ? { reason: item.reason } : {}) };
+    // T-315 D：终评改动机器建议的子项必须同时给出理由代码与人工备注（422）。
+    const machinePass = machineItems[key]?.pass;
+    if (machinePass != null && item.pass !== machinePass) {
+      const reasonCode = String(item.reasonCode || "").trim();
+      if (!REASON_CODES.includes(reasonCode) || !String(item.reason || "").trim()) {
+        missingReasons.push(key);
+      }
+    }
+    normalizedItems[key] = {
+      pass: item.pass,
+      ...(item.reason ? { reason: item.reason } : {}),
+      ...(item.reasonCode ? { reasonCode: String(item.reasonCode) } : {})
+    };
   }
-  const total = Math.max(0, Math.min(10, Number(body?.total ?? 0)));
+  if (missingReasons.length > 0) {
+    const error = new Error(`终评改动机器建议的子项必须填写理由代码与人工备注：${missingReasons.join("、")}`);
+    error.statusCode = 422;
+    error.code = "REASON_REQUIRED";
+    error.details = missingReasons;
+    throw error;
+  }
+  // T-315 D（P0-5）：总分由服务端按答卷所属场次方案权重重算（归一到 10 分、0.5 精度），
+  // 不信任客户端总分；及格线与机评同一方案（非默认方案不得回落 default）。
+  const profile = getSessionProfile(db, sheet);
+  const total = computeWeightedTotal(profile.weights, normalizedItems);
   const criticalCodes = (body?.criticalCodes || []).map((code) => String(code)).filter(Boolean);
   const processCodes = (body?.processCodes || []).map((code) => String(code)).filter(Boolean);
-  // T-213 Fix-2：及格线取自评分方案（默认方案 thresholds.passTotalMin），
-  // sheetPass 计入 G1 首答一票否决，不再硬编码 8 分。
-  const passTotalMin = getPassTotalMin(db);
+  const passTotalMin = profile.thresholds.passTotalMin;
   const sheetPass = computeSheetPass(criticalCodes, normalizedItems, total, passTotalMin);
   const signedBy = String(authPayload?.uid || "");
   const signedAt = Date.now();
   const reviewOutcome = String(body?.reviewOutcome || "manual_full");
   // T-213 Fix-2：审计日志记录与机器建议对比后的真实改动子项编码列表。
-  const machineRow = getScoreRow(db, sheet.id, "machine");
   const changedItems = machineRow
-    ? countItemDisputes(normalizeScoreItems(machineRow.items_json), normalizedItems).changedKeys
+    ? countItemDisputes(machineItems, normalizedItems).changedKeys
     : [];
   const apply = db.transaction(() => {
     db.prepare(
       `INSERT INTO training_scores (sheet_id, layer, rater_id, rater_role, items_json, total,
         critical_codes, process_codes, sheet_pass, routed_to_manual, reason_codes, review_outcome,
         retrain_json, profile_id, profile_version, engine_version, signed_by, signed_at, created_at)
-       VALUES (?, 'final', NULL, NULL, ?, ?, ?, ?, ?, 0, ?, ?, NULL, 'default', 1, '1.0.0', ?, ?, ?)`
+       VALUES (?, 'final', NULL, NULL, ?, ?, ?, ?, ?, 0, ?, ?, NULL, ?, ?, '1.0.0', ?, ?, ?)`
     ).run(
       sheet.id,
       JSON.stringify(normalizedItems),
@@ -390,6 +483,8 @@ export function finalizeSheetScore(sheetId, authPayload, body = {}) {
       sheetPass ? 1 : 0,
       (body?.reasonCodes || []).join("|") || null,
       reviewOutcome,
+      profile.profileId,
+      profile.profileVersion,
       signedBy,
       signedAt,
       Date.now()

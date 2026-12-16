@@ -69,8 +69,7 @@
   import { computed, ref } from 'vue'
   import { ElMessage } from 'element-plus'
   import {
-    fetchPendingReviews,
-    previewTrainingScore,
+    previewTrainingProfileImpact,
     TRAINING_SCORE_ITEM_KEYS,
     type TrainingScoreItemKey
   } from '@/api/training'
@@ -114,96 +113,60 @@
   const newPassCount = computed(() => rows.value.filter((r) => r.newPass).length)
   const flippedCount = computed(() => rows.value.filter((r) => r.oldPass !== r.newPass).length)
 
-  function localFallbackPreview(weights: Record<TrainingScoreItemKey, number>, passMin: number) {
-    const weightSum = TRAINING_SCORE_ITEM_KEYS.reduce(
-      (sum, key) => sum + Number(weights[key] || 0),
-      0
-    )
-    const items: Record<string, { pass: boolean; ruleId: string; reason: string }> = {}
-    for (const key of TRAINING_SCORE_ITEM_KEYS) {
-      items[key] = { pass: key !== 'B1' && key !== 'F1', ruleId: 'preview', reason: 'sample' }
-    }
-    const weighted = TRAINING_SCORE_ITEM_KEYS.reduce(
-      (sum, key) => sum + (items[key].pass ? Number(weights[key] || 0) : 0),
-      0
-    )
-    return {
-      totalScore: weightSum > 0 ? Math.round(((10 * weighted) / weightSum) * 2) / 2 : 0,
-      verdict: { sheetPass: weighted >= (passMin / 10) * weightSum }
-    }
-  }
-
   async function runPreview() {
     running.value = true
     try {
-      const recent = await fetchPendingReviews({ current: 1, size: 20, status: '' })
-      const targets = (recent.records || []).slice(0, 20)
-      const nextRows: PreviewRow[] = []
-      if (targets.length > 0) {
-        for (const item of targets) {
-          try {
-            const nextOut = await previewTrainingScore(
-              { sheetId: item.sheetId },
-              {
-                profileId: props.profilePayload.profileId,
-                profileVersion: props.profilePayload.profileVersion,
-                weights: props.profilePayload.weights,
-                thresholds: props.profilePayload.thresholds,
-                rules: props.profilePayload.rules
-              }
-            )
-            const oldOut = props.baselineProfile
-              ? await previewTrainingScore(
-                  { sheetId: item.sheetId },
-                  {
-                    profileId: props.profilePayload.profileId,
-                    profileVersion: props.profilePayload.profileVersion,
-                    weights: props.baselineProfile.weights,
-                    thresholds: props.baselineProfile.thresholds,
-                    rules: props.baselineProfile.rules
-                  }
-                )
-              : {
-                  totalScore: item.machineTotal ?? nextOut.totalScore,
-                  verdict: { sheetPass: (item.machineTotal ?? 0) >= 8 }
-                }
-            nextRows.push({
-              sheetId: item.sheetId,
-              label: item.cardCode,
-              oldScore: Number(oldOut.totalScore || 0),
-              newScore: Number(nextOut.totalScore || 0),
-              oldPass: Boolean(oldOut.verdict?.sheetPass),
-              newPass: Boolean(nextOut.verdict?.sheetPass),
-              delta: Number((Number(nextOut.totalScore) - Number(oldOut.totalScore)).toFixed(2))
-            })
-          } catch {
-            // 个别未封存或非标准答卷跳过试算
+      // T-315 D：试算由服务端执行（最近至多 20 份已交卷答卷，纯内存不落库），
+      // 草稿与基线用同一样本集对照；不再构造本地虚构样例。
+      const preview = await previewTrainingProfileImpact({
+        weights: props.profilePayload.weights,
+        thresholds: props.profilePayload.thresholds,
+        rules: props.profilePayload.rules as Record<string, { enabled?: boolean }>
+      })
+      if (preview.status === 'no_samples') {
+        rows.value = []
+        ElMessage.warning(preview.note || '没有已交卷答卷可试算')
+        return
+      }
+      const baselineRows = new Map<number, { total: number; pass: boolean }>()
+      if (props.baselineProfile) {
+        const baseline = await previewTrainingProfileImpact({
+          weights: props.baselineProfile.weights,
+          thresholds: props.baselineProfile.thresholds,
+          rules: props.baselineProfile.rules as Record<string, { enabled?: boolean }>
+        })
+        for (const sample of baseline.samples || []) {
+          if (sample.error == null) {
+            baselineRows.set(sample.sheetId, { total: sample.previewTotal, pass: sample.previewPass })
           }
         }
       }
-      if (nextRows.length === 0) {
-        const newOut = localFallbackPreview(
-          props.profilePayload.weights,
-          props.profilePayload.thresholds.passTotalMin
-        )
-        const oldOut = props.baselineProfile
-          ? localFallbackPreview(
-              props.baselineProfile.weights,
-              props.baselineProfile.thresholds.passTotalMin
-            )
-          : newOut
+      const nextRows: PreviewRow[] = []
+      for (const sample of preview.samples || []) {
+        if (sample.error != null) continue
+        const baseline = baselineRows.get(sample.sheetId) || {
+          total: sample.previewTotal,
+          pass: sample.previewPass
+        }
         nextRows.push({
-          sheetId: 1,
-          label: '基准样例',
-          oldScore: oldOut.totalScore,
-          newScore: newOut.totalScore,
-          oldPass: oldOut.verdict.sheetPass,
-          newPass: newOut.verdict.sheetPass,
-          delta: Number((newOut.totalScore - oldOut.totalScore).toFixed(2))
+          sheetId: sample.sheetId,
+          label: sample.cardCode,
+          oldScore: Number(baseline.total || 0),
+          newScore: Number(sample.previewTotal || 0),
+          oldPass: Boolean(baseline.pass),
+          newPass: Boolean(sample.previewPass),
+          delta: Number((Number(sample.previewTotal || 0) - Number(baseline.total || 0)).toFixed(2))
         })
       }
       rows.value = nextRows
-      ElMessage.success(`试算完成（共 ${nextRows.length} 份样本）`)
+      const failedCount = preview.summary?.failed ?? 0
+      if (preview.status === 'all_failed') {
+        ElMessage.warning('试算完成：' + nextRows.length + ' 份样本全部未达标（请检查方案草稿）')
+      } else if (failedCount > 0) {
+        ElMessage.success('试算完成（' + nextRows.length + ' 份样本，' + failedCount + ' 份未达标）')
+      } else {
+        ElMessage.success('试算完成（共 ' + nextRows.length + ' 份样本）')
+      }
     } catch (error: any) {
       ElMessage.error(error?.message || '试算失败')
     } finally {

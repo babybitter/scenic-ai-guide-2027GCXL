@@ -60,7 +60,7 @@ import { uploadRecording, readRecordingBytes } from "./services/recordingService
 import { getScriptNodeAudio } from "./services/ttsCacheService.mjs";
 import { listRules } from "./services/scoring/registry.mjs";
 import { scoreSheet, getMachineScore, previewScore } from "./services/scoring/scoreService.mjs";
-import { listScoringProfiles, getScoringProfile, createScoringProfile, updateScoringProfile } from "./services/scoring/profileService.mjs";
+import { listScoringProfiles, previewProfileImpact, getScoringProfile, createScoringProfile, updateScoringProfile } from "./services/scoring/profileService.mjs";
 import { getReviewPack, submitRaterScore, finalizeSheetScore, listPendingReviews } from "./services/reviewService.mjs";
 import { createRetrainTask, startRetrainTask, getRetrainCompare, listRetrainTasks, listTraineeRetrainTasks, getRetrainTaskDetail } from "./services/retrainService.mjs";
 import { getKpiOverview, getKpiTrend, getKpiGroupCompare, listKpiDrillSheets } from "./services/kpiService.mjs";
@@ -624,6 +624,18 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE)) return true;
     const profileId = url.searchParams.get("profileId") || "";
     ok(res, { profiles: profileId ? listScoringProfiles({ profileId }) : listScoringProfiles({ latestOnly: true }) });
+    return true;
+  }
+  // T-315 D：方案影响试算（最近至多 20 份已交卷答卷，区分无样本/部分失败/全部失败/全部通过）。
+  if (url.pathname === "/api/admin/training/scoring-profiles/preview" && req.method === "POST") {
+    const authPayload = requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE);
+    if (!authPayload) return true;
+    try {
+      const body = await readJson(req);
+      ok(res, await previewProfileImpact(body?.profile || body, { limit: Number(body?.limit || 20) }));
+    } catch (error) {
+      fail(res, error.statusCode || 500, error.code || "PROFILE_PREVIEW_FAILED", error.message, error.details || null);
+    }
     return true;
   }
   if (url.pathname === "/api/admin/training/scoring-profiles" && req.method === "POST") {

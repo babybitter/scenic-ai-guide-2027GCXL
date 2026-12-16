@@ -207,6 +207,8 @@ export interface TrainingScoringRuleMeta {
   items: TrainingScoreItemKey[]
   errorOnFail: string | null
   description: string
+  /** T-315 D：关键否决规则（方案开关锁定）。 */
+  veto?: boolean
 }
 
 export interface TrainingScoringProfile {
@@ -463,6 +465,18 @@ export interface TrainingReviewPack {
   recordings?: TrainingRecordingItem[]
   pendingItems?: Array<Record<string, unknown>>
   transfers?: Array<Record<string, unknown>>
+  /** T-315 D：双盲状态与复核视角元数据。 */
+  doubleBlindReleased?: boolean
+  doubleBlindComplete?: boolean
+  isFinalized?: boolean
+  myRaterRole?: 'a' | 'b' | null
+  hasMySubmission?: boolean
+  profile?: {
+    profileId: string
+    profileVersion: number
+    weights: Record<string, number>
+    thresholds: { passTotalMin: number }
+  }
   machine: {
     id: number
     scoreId?: number
@@ -502,7 +516,6 @@ export interface TrainingReviewPack {
     reviewOutcome: string
     [key: string]: unknown
   } | null
-  doubleBlindReleased?: boolean
   sealValid?: boolean | null
 }
 
@@ -1113,8 +1126,9 @@ export function submitTrainingReview(
   sheetId: number,
   payload: {
     role: 'a' | 'b'
-    items: Record<string, { pass: boolean; reason?: string }>
-    total: number
+    items: Record<string, { pass: boolean; reason?: string; reasonCode?: string }>
+    /** T-315 D：服务端按方案权重重算总分，客户端总分仅作展示参考。 */
+    total?: number
     criticalCodes?: string[]
     processCodes?: string[]
     reviewTimeMs?: number
@@ -1130,8 +1144,9 @@ export function submitTrainingReview(
 export function finalizeTrainingSheet(
   sheetId: number,
   payload: {
-    items: Record<string, { pass: boolean; reason?: string }>
-    total: number
+    items: Record<string, { pass: boolean; reason?: string; reasonCode?: string }>
+    /** T-315 D：服务端按方案权重重算总分，客户端总分仅作展示参考。 */
+    total?: number
     criticalCodes?: string[]
     processCodes?: string[]
     reviewOutcome?: string
@@ -1555,5 +1570,22 @@ export function redeemTrainingDemoTicket(ticket: string) {
     url: '/api/training/demo-ticket/redeem',
     data: { ticket },
     showErrorMessage: false
+  })
+}
+
+/** T-315 D：评分方案影响试算（最近至多 20 份已交卷答卷，服务端重跑评分引擎）。 */
+export function previewTrainingProfileImpact(profile: {
+  weights: Record<string, number>
+  thresholds: { passTotalMin: number }
+  rules?: Record<string, { enabled?: boolean }>
+}) {
+  return request.post<{
+    status: 'no_samples' | 'all_passed' | 'partial_failed' | 'all_failed'
+    samples: Array<{ sheetId: number; cardCode: string; previewTotal: number; previewPass: boolean; criticalCount: number; error?: string }>
+    summary?: { total: number; evaluated: number; failed: number }
+    note?: string
+  }>({
+    url: '/api/admin/training/scoring-profiles/preview',
+    data: { profile }
   })
 }

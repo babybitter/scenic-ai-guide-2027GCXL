@@ -6,9 +6,15 @@
  */
 import { getDb } from "../../../../db/database.mjs";
 import { ITEM_KEYS } from "./evaluate.mjs";
+import { VETO_RULE_IDS } from "./registry.mjs";
 
 /**
  * @description 校验方案体（权重范围/总和、及格线），返回错误列表。
+ * @param {object} body 方案输入。
+ * @returns {string[]} 错误列表。
+ */
+/**
+ * @description 校验方案体（权重范围/总和、及格线、否决规则锁），返回错误列表。
  * @param {object} body 方案输入。
  * @returns {string[]} 错误列表。
  */
@@ -31,6 +37,12 @@ function validateProfileBody(body) {
   const passTotalMin = Number(body?.thresholds?.passTotalMin ?? 8);
   if (!Number.isFinite(passTotalMin) || passTotalMin < 0 || passTotalMin > 10) {
     errors.push(`thresholds.passTotalMin 必须为 0-10，实际 ${body?.thresholds?.passTotalMin}`);
+  }
+  // T-315 D：关键否决规则在服务端不可关闭（一票否决底线）。
+  for (const ruleId of VETO_RULE_IDS) {
+    if (body?.rules?.[ruleId]?.enabled === false) {
+      errors.push(`关键否决规则 ${ruleId} 不可关闭（一票否决底线）`);
+    }
   }
   return errors;
 }
@@ -208,4 +220,66 @@ export function updateScoringProfile(profileId, input = {}) {
     now
   );
   return getScoringProfile(String(profileId), nextVersion);
+}
+
+/**
+ * @description 方案影响试算（T-315 D）：取最近至多 20 份已交卷答卷，用方案草稿
+ * 逐卷重跑 evaluateSheet，与现行机器评分对照。试算只读、纯内存、不落库；
+ * 结果区分无样本（no_samples）/ 全部失败（all_failed）/ 部分失败（partial_failed）/
+ * 全部通过（all_passed），不存在本地虚构样例。
+ * @param {object} profileDraft 方案草稿（{weights, thresholds, rules}）。
+ * @param {{limit?: number}} [options] 选项（limit 缺省 20，上限 20）。
+ * @returns {Promise<object>} 试算结果。
+ */
+export async function previewProfileImpact(profileDraft, options = {}) {
+  const db = getDb();
+  const limit = Math.min(Math.max(Number(options.limit || 20), 1), 20);
+  const sheets = db
+    .prepare(
+      `SELECT id, card_code AS cardCode FROM training_sheets
+       WHERE state = 'SUBMITTED' ORDER BY submitted_at DESC, id DESC LIMIT ?`
+    )
+    .all(limit);
+  if (sheets.length === 0) {
+    return { status: "no_samples", samples: [], note: "没有已交卷答卷可试算（请先完成演练交卷）" };
+  }
+  const { evaluateSheet } = await import("./evaluate.mjs");
+  const { assembleScoreInput } = await import("./scoreService.mjs");
+  const draftProfile = {
+    profileId: "preview",
+    profileVersion: 0,
+    weights: profileDraft?.weights || {},
+    thresholds: { passTotalMin: Number(profileDraft?.thresholds?.passTotalMin ?? 8) },
+    rules: profileDraft?.rules || {}
+  };
+  const samples = [];
+  for (const sheet of sheets) {
+    try {
+      const input = assembleScoreInput(sheet.id);
+      const output = await evaluateSheet(input, { profile: draftProfile, sealHash: "0".repeat(64) });
+      samples.push({
+        sheetId: sheet.id,
+        cardCode: sheet.cardCode,
+        previewTotal: output.totalScore,
+        previewPass: output.verdict.sheetPass,
+        criticalCount: output.criticalErrors.length
+      });
+    } catch (error) {
+      samples.push({ sheetId: sheet.id, cardCode: sheet.cardCode, error: error.message });
+    }
+  }
+  const evaluated = samples.filter((sample) => sample.error == null);
+  const failedCount = evaluated.filter((sample) => sample.previewPass === false).length;
+  const status = evaluated.length === 0
+    ? "all_failed"
+    : failedCount === 0
+      ? "all_passed"
+      : failedCount === evaluated.length
+        ? "all_failed"
+        : "partial_failed";
+  return {
+    status,
+    samples,
+    summary: { total: samples.length, evaluated: evaluated.length, failed: failedCount }
+  };
 }

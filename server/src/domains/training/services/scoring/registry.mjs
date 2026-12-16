@@ -14,6 +14,18 @@
 const registry = new Map();
 
 /**
+ * @description 关键否决规则冻结清单（T-315 D）：这些规则记关键错误（一票否决底线），
+ * 方案开关不可关闭；R6 记流程缺陷（CE-05），仍允许按方案关闭。
+ * @type {ReadonlySet<string>}
+ */
+export const VETO_RULE_IDS = Object.freeze(new Set([
+  "R2.fabrication",
+  "R3.source-conflict",
+  "R5.safety-escalation",
+  "R7.transfer"
+]));
+
+/**
  * @description 注册一条评分规则（防重复；注册后冻结）。
  * 规则结构：`{ id, items, errorOnFail?, appliesTo(card), evaluate(ctx, params) }`。
  * @param {object} rule 规则定义。
@@ -35,9 +47,11 @@ export function registerRule(rule) {
  * @returns {Array<object>} 规则数组（含 params 透传）。
  */
 export function rulesFor(card, profile) {
+  // T-315 D：关键否决规则（errorOnFail 非空）不受方案开关控制——历史方案数据里
+  // 即使残留 enabled=false 也强制运行，保证一票否决底线。
   return [...registry.values()]
     .filter((rule) => (!rule.appliesTo || rule.appliesTo(card))
-      && profile?.rules?.[rule.id]?.enabled !== false)
+      && ((profile?.rules?.[rule.id]?.enabled !== false) || VETO_RULE_IDS.has(rule.id)))
     .map((rule) => ({
       ...rule,
       params: profile?.rules?.[rule.id]?.params || rule.defaultParams || {}
@@ -53,6 +67,8 @@ export function listRules() {
     id: rule.id,
     items: [...rule.items],
     errorOnFail: rule.errorOnFail || null,
+    // T-315 D：关键否决规则标记——前端方案页据此禁用开关（服务端双重锁）。
+    veto: VETO_RULE_IDS.has(rule.id),
     description: rule.description || ""
   }));
 }

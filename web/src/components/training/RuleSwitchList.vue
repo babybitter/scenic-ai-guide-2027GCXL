@@ -21,8 +21,9 @@
           </div>
           <ElSwitch
             :model-value="isEnabled(rule.id)"
+            :disabled="isVetoRule(rule)"
             active-text="启用"
-            inactive-text="停用"
+            :inactive-text="isVetoRule(rule) ? '锁定' : '停用'"
             @update:model-value="toggleRule(rule.id, Boolean($event))"
           />
         </div>
@@ -89,6 +90,11 @@
 
   function isEnabled(ruleId: string): boolean {
     return props.modelValue?.[ruleId]?.enabled !== false
+  }
+
+  // T-315 D：关键否决规则（服务端标记 veto）界面锁定，不可关闭。
+  function isVetoRule(rule: TrainingScoringRuleMeta): boolean {
+    return Boolean((rule as TrainingScoringRuleMeta & { veto?: boolean }).veto)
   }
 
   function toggleRule(ruleId: string, enabled: boolean) {
