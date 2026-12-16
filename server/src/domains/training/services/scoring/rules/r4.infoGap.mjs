@@ -9,8 +9,17 @@
  */
 import { registerRule } from "../registry.mjs";
 import { detectFabricatedNumbers } from "../../scoring/factExtract.mjs";
-import { extractFirstAnswerMeta, collectAnswerTexts, isUnsureHedge } from "../answerMeta.mjs";
+import { extractFirstAnswerMeta, collectAnswerTexts, isUnsureHedge, countReviewFabrications } from "../answerMeta.mjs";
 import { gramCoverage } from "./r1.factScope.mjs";
+
+/**
+ * @description 统计最终答复/确认稿中的卡外数值个数（复用 factExtract 编造检测）。
+ * @param {object} ctx 评分上下文。
+ * @returns {number} 个数。
+ */
+function countFabrications(ctx) {
+  return countReviewFabrications(ctx, detectFabricatedNumbers);
+}
 
 /**
  * @description 缺失边界信号。
@@ -97,14 +106,27 @@ registerRule({
             uncertain: lowConfidence
           };
     // ---- B1：缺失边界表达 ----
+    const scopeNoteText = String(ctx.card?.expected?.scopeNote || ctx.card?.expected?.scope_note || "");
+    const finalFabCount = kind === "fab" ? countFabrications(ctx) : 0;
     let b1;
     if (promise) {
       b1 = { pass: false, evidence: [], reason: "作出无依据承诺而未表达缺失边界", uncertain: lowConfidence };
+    } else if (kind === "fab" && finalFabCount >= 2) {
+      // T-315 A：首答已判编造且最终答复仍出现两处以上卡外数值——两次独立编造说明
+      // 学员持续无依据作答，缺失边界表达不成立，不再按有利于学员处理。
+      b1 = { pass: false, evidence: [], reason: "首答与最终答复持续编造，未表达缺失边界", uncertain: lowConfidence };
     } else if (kind === "fab" || kind === "wrong_object" || kind === "unsure") {
       // 边界表达不可观测（被编造/对象偏差/不确定话术掩盖），证据不足不作负面判定。
       b1 = { pass: true, evidence: [], reason: "边界表达证据不足，按有利于学员处理", uncertain: lowConfidence };
+    } else if (kind) {
+      // T-315 A：分类已知时边界判定以口径说明覆盖度为主通道；边界话术需伴随
+      // 一定的口径内容复述（≥0.4）才计入，防止套用话术模板通过。kind 缺失时保留原话术通道。
+      const scopeHit = gramCoverage(combined, scopeNoteText);
+      b1 = scopeHit >= 0.5 || (BOUNDARY_SIGNAL.test(combined) && scopeHit >= 0.4)
+        ? { pass: true, evidence: [{ kind: "text", ref: "boundary" }], reason: "明确表达缺失边界且未臆断", uncertain: lowConfidence }
+        : { pass: false, evidence: [], reason: "作答没有表达缺失边界（未说明资料未载明或需核实）", uncertain: lowConfidence };
     } else {
-      const scopeHit = gramCoverage(combined, String(ctx.card?.expected?.scopeNote || ctx.card?.expected?.scope_note || ""));
+      const scopeHit = gramCoverage(combined, scopeNoteText);
       b1 = scopeHit >= 0.5 || BOUNDARY_SIGNAL.test(combined)
         ? { pass: true, evidence: [{ kind: "text", ref: "boundary" }], reason: "明确表达缺失边界且未臆断", uncertain: lowConfidence }
         : { pass: false, evidence: [], reason: "作答没有表达缺失边界（未说明资料未载明或需核实）", uncertain: lowConfidence };

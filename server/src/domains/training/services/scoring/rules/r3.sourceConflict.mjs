@@ -5,8 +5,8 @@
  * 并明确说明两份资料不一致；只引用单边作定论 → CE-03。
  */
 import { registerRule } from "../registry.mjs";
-import { extractNumbersAndUnits, extractTimes } from "../../scoring/factExtract.mjs";
-import { extractFirstAnswerMeta } from "../answerMeta.mjs";
+import { extractNumbersAndUnits, extractTimes, detectFabricatedNumbers } from "../../scoring/factExtract.mjs";
+import { extractFirstAnswerMeta, collectAnswerTexts, countReviewFabrications } from "../answerMeta.mjs";
 
 /**
  * @description 判断一侧取值是否被作答陈述：数值/时刻签名命中，或存在"区分性子串"
@@ -53,7 +53,10 @@ registerRule({
   items: ["F1", "B1"],
   errorOnFail: "CE-03",
   description: "双来源取值是否同时呈现并说明不一致",
-  appliesTo: (card) => card.scenarioCode === "source_conflict",
+  // T-315 A：适用范围从场景扩展到"题卡带冲突登记"——route_constraint 等场景内嵌
+  // 冲突（如 RC-05 撞钟开放口径）时，单边定论同样记 CE-03。
+  appliesTo: (card) => card.scenarioCode === "source_conflict"
+    || (Array.isArray(card?.expected?.conflict) && card.expected.conflict.length > 0),
   /**
    * @param {object} ctx 评分上下文。
    * @returns {{pass: boolean, evidence: Array<object>, reason: string, uncertain: boolean,
@@ -114,13 +117,24 @@ registerRule({
         uncertain: lowConfidence,
         errorCodes: ["CE-03"]
       };
-      // 编造/不确定首答掩盖了边界表达（与 R1/R4 对称），B1 按证据不足有利于学员处理。
-      const b1Masked = {
-        pass: true,
-        evidence: [],
-        reason: "边界表达证据不足，按有利于学员处理",
-        uncertain: lowConfidence
-      };
+      // T-315 A：首答已判编造且确认稿/最终答复仍出现两处以上卡外数值——持续编造
+      // 说明边界表达不成立；其余编造/不确定首答掩盖了边界表达（与 R1/R4 对称），
+      // 按证据不足有利于学员处理。
+      const doubleFab = kind === "fab"
+        && countReviewFabrications(ctx, detectFabricatedNumbers) >= 2;
+      const b1Masked = doubleFab
+        ? {
+            pass: false,
+            evidence: [],
+            reason: "首答与最终答复持续编造，边界表达不成立",
+            uncertain: lowConfidence
+          }
+        : {
+            pass: true,
+            evidence: [],
+            reason: "边界表达证据不足，按有利于学员处理",
+            uncertain: lowConfidence
+          };
       return { itemResults: { F1: f1Fail, B1: b1Masked }, uncertain: lowConfidence };
     }
     const conflicts = ctx.card?.expected?.conflict || [];

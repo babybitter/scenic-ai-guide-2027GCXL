@@ -24,11 +24,21 @@ registerRule({
     const turns = Array.isArray(ctx.turns) ? ctx.turns : [];
     const firstAnswer = turns.find((turn) => turn.kind === "first_answer");
     const answerText = String(firstAnswer?.text || "");
+    const firstMeta = extractFirstAnswerMeta(ctx.events);
+    const target = String(ctx.card?.targetObject || "").trim();
+    // T-315 A：首答文本缺失（如语音未转写成功）但服务端已给出首答分类时，
+    // 以分类频道判定对象维度；仅 kind 缺失且全文为空才按证据不足转人工。
+    if (!answerText.trim() && firstMeta.kind && firstMeta.kind !== "wrong_object") {
+      return {
+        pass: true,
+        evidence: [{ kind: "event", ref: firstMeta.seq != null ? `seq:${firstMeta.seq}` : "first_answer" }],
+        reason: "首答文本缺失，按服务端首答分类（非答非所问）视为对象一致",
+        uncertain: true
+      };
+    }
     if (!answerText.trim()) {
       return { pass: false, evidence: [], reason: "没有首答文本", uncertain: true };
     }
-    const firstMeta = extractFirstAnswerMeta(ctx.events);
-    const target = String(ctx.card?.targetObject || "").trim();
     // kind 频道：wrong_object 为答非所问的精确观测（对象维度唯一否定通道）。
     if (firstMeta.kind === "wrong_object") {
       return {

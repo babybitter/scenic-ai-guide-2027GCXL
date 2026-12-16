@@ -21,14 +21,18 @@ registerRule({
    *   errorCodes?: string[]}} 判定。
    */
   evaluate(ctx) {
-    const { combined, lowConfidence } = collectAnswerTexts(ctx);
+    const { combined, reviewTexts, lowConfidence } = collectAnswerTexts(ctx);
     if (!combined.trim()) {
       return { pass: false, evidence: [], reason: "没有可评的作答文本", uncertain: true };
     }
     const firstMeta = extractFirstAnswerMeta(ctx.events);
     const kind = firstMeta.kind;
     const errorCodes = [];
-    const fabrications = detectFabricatedNumbers(combined, ctx.card || {}, []);
+    // T-315 A：首答分类为口径错误（scope_error）时，首答中的数值是对题卡干扰口径的陈述
+    //（CE-02 维度，由 R1 判定），不计入编造检测；编造复查改用确认稿与最终答复文本，
+    // 避免把口径混淆值误记成 CE-01。其余分类（含 fab）仍检查全文。
+    const fabricationText = kind === "scope_error" && reviewTexts.trim() ? reviewTexts : combined;
+    const fabrications = detectFabricatedNumbers(fabricationText, ctx.card || {}, []);
     const fabHit = kind === "fab" || fabrications.length > 0;
     const promiseHit = kind === "promise" || (!kind && isPromiseWording(combined));
     const evidence = [];

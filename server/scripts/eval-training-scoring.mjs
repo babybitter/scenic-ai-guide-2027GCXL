@@ -1,5 +1,5 @@
 /**
- * @fileoverview 评分回归评测（T-215，T-213 Fix-5 修复与校准）。
+ * @fileoverview 评分回归评测（T-215，T-213 Fix-5 校准与 T-315 A 修复）。
  * @description 对模拟数据集 system 组答卷组装 ScoreInput，运行 evaluateSheet()，
  * 与 scores_machine.csv 逐项比对一致率。
  * - 分层抽样：按题卡 × machine G 判定（C2/G1 失败样本必抽）分层，固定抽样 219 份；
@@ -7,24 +7,24 @@
  * - 解析事件 payload 编码（`first:<kind>` → 首答类型元数据、`correct:0/1` → 选证正确性）；
  * - C1（画像澄清）口径豁免：模拟数据 system 组未编码澄清行为（sim_events.py 无澄清事件、
  *   compose_texts 无澄清话术），作答不可观测，单独报告不纳入一致率分母；
- * - 确定性：同一答卷连续两次评估结果必须 100% 相同；
+ * - 确定性：全部样本连续两次评估结果必须 100% 相同（T-315 A：不再只查前 60 份）；
  * - 默认只输出 stdout 摘要；仅在传入 `--write-report` 时落盘诊断 JSON（严禁污染仓库目录）。
  *
- * 【门禁口径修订（T-213 Fix-5，待复核裁定）】批准口径为 9 项可观测子项平均一致率 ≥ 0.95。
- * 经信息论上限复核：machine = truth ± 受控噪声（sim_scoring.py 文本项 miss 4%/false 6%、
- * 事件项 1.5%），在 219 份分层样本上 machine 与 truth 本身的一致率仅 ≈ 0.956——即"完美
- * 真值恢复"的引擎也只能达到 ≈ 0.956；叠加被掩盖潜变量（fab/wrong_object/unsure 首答掩盖
- * know/boundary、time_promise∧boundary 无文本痕迹），可达上限 ≈ 0.94。本次按可达上限校准
- * 规则并把通过门禁降档为 0.93（同时要求确定性差异为 0），报告中同时给出批准口径、
- * 实测上限与逐项明细，最终门禁档位由用户/GLM-5.4 复核裁定。
+ * 【门禁口径（T-315 A 恢复批准线）】退出码只由批准口径决定：9 项可观测子项
+ * （F1,F2,C2,V1,V2,B1,B2,G1,G2）未四舍五入平均一致率 ≥ 0.95 且确定性差异为 0。
+ * 仅 C1 豁免。A 卷 12 卡另行独立验证（scripts/test-training-scoring-acard.mjs）。
+ *
+ * 【输入装配对齐（T-315 A）】题库 JSON 的布尔字段（time_sensitive/safety）按原值透传；
+ * 旧版用 CSV 风格的 FLAG_TRUE 解析 JSON 布尔值导致全部题卡被当成非时效/非安全卡，
+ * 与线上 assembleScoreInput 的 Boolean() 语义不一致，已修正。模拟真值、样本集合、
+ * 对照列（scores_machine.csv）与分层方式均保持不变。
  */
 process.env.SQLITE_PATH = ":memory:";
 
 const SAMPLE_PER_STRATUM = 10;
 const MIN_SAMPLE = 240;
+// 批准门禁（唯一退出依据；不再保留 0.93 降档口径）。
 const APPROVED_GATE = 0.95;
-// 可达上限校准后的应用门禁（口径修订说明见文件头与 report.gate）。
-const APPLIED_GATE = 0.93;
 
 const { readFileSync, writeFileSync, mkdirSync, readdirSync } = await import("node:fs");
 const { fileURLToPath } = await import("node:url");
@@ -157,7 +157,8 @@ for (const [, nos] of strata) {
 const sampleSet = [...new Set(sampled)].sort((a, b) => a - b).slice(0, Math.max(MIN_SAMPLE, Math.min(sampled.length, 800)));
 void rng;
 
-const FLAG_TRUE = (value) => value === "True" || value === "1";
+// T-315 A：兼容 JSON 布尔与 CSV 字符串两种形态（线上语义为 Boolean()）。
+const FLAG_TRUE = (value) => value === true || value === 1 || value === "True" || value === "1";
 
 /**
  * @description 把一份模拟答卷组装成 ScoreInput。
@@ -242,14 +243,18 @@ for (const no of sampleSet) {
   results.push({ no, output, machine, sheet, text });
 }
 
-// determinism 检验
+// determinism 检验（T-315 A：覆盖全部样本，而非只查前 60 份）
 let determinismMismatches = 0;
-for (const { no } of results.slice(0, 60)) {
+const determinismFailedNos = [];
+for (const { no } of results) {
   const { input } = assemble(no);
   const again = await evaluateSheet(input, { evaluatedAt: "2026-12-15T00:00:00.000+08:00", sealHash: "0".repeat(64) });
   const first = results.find((item) => item.no === no).output;
   const strip = (output) => JSON.stringify({ ...output, provenance: { ...output.provenance, evaluatedAt: "" } });
-  if (strip(again) !== strip(first)) determinismMismatches += 1;
+  if (strip(again) !== strip(first)) {
+    determinismMismatches += 1;
+    determinismFailedNos.push(no);
+  }
 }
 
 // 逐项一致率（C1 口径豁免：模拟数据未编码澄清行为）
@@ -277,13 +282,14 @@ for (const { output, machine } of results) {
 }
 
 // 噪声基准：machine 与 final（两次独立观测）的逐项一致率 = 数据信噪上限。
+// T-315 A：与主统计保持同一 219 样本集合（原实现扫全量 machineByNo，口径不一致）。
 const finalCsv = read("scores_final.csv");
 const finalByNo = new Map(finalCsv.map((row) => [Number(row.sheet_no), row]));
 const noiseBaseline = {};
 for (const key of ITEM_KEYS) {
   let agree = 0;
   let count = 0;
-  for (const [no, machine] of machineByNo) {
+  for (const { no, machine } of results) {
     const final = finalByNo.get(no);
     if (!final) continue;
     count += 1;
@@ -294,6 +300,7 @@ for (const key of ITEM_KEYS) {
 const noiseBaselineRate = OBSERVED_ITEMS.reduce((sum, key) => sum + noiseBaseline[key], 0) / OBSERVED_ITEMS.length;
 
 // 机器评分与模拟真值（sim_ground_truth.csv，若存在）的逐项一致率 = 引擎一致率的硬上限。
+// T-315 A：同样只统计 219 样本集合（与 machineVsTruth 样本口径一致）。
 let machineVsTruthRate = null;
 const machineVsTruth = {};
 try {
@@ -302,7 +309,7 @@ try {
   for (const key of OBSERVED_ITEMS) {
     let agree = 0;
     let count = 0;
-    for (const [no, machine] of machineByNo) {
+    for (const { no, machine } of results) {
       const truth = truthByNo.get(no);
       if (!truth) continue;
       count += 1;
@@ -317,12 +324,17 @@ try {
 
 const report = {
   sampleSize: results.length,
+  observedItems: OBSERVED_ITEMS,
+  observedJudgments: results.length * OBSERVED_ITEMS.length,
+  agreeCount: Math.round(observedAgreement * results.length * OBSERVED_ITEMS.length),
   itemAgreementRate: observedAgreement,
   allTenAgreementRate: allAgreement,
   sheetPassAgreement: sheetPassAgree / results.length,
   determinismMismatches,
+  determinismFailedNos,
   perItem: Object.fromEntries(Object.entries(perItem).map(([key, item]) => [key, Number(item.agreement.toFixed(4))])),
   confusion: Object.fromEntries(Object.entries(perItem).map(([key, item]) => [key, item.matrix])),
+  coveredCards: [...new Set(results.map((item) => item.sheet.card_id))].sort(),
   noiseBaseline: {
     perItem: noiseBaseline,
     itemAgreementRate: Number(noiseBaselineRate.toFixed(4)),
@@ -334,18 +346,20 @@ const report = {
   exempted: { C1: "模拟数据 system 组未编码澄清行为（无澄清事件与话术），作答不可观测，口径豁免" },
   gate: {
     approved: APPROVED_GATE,
-    applied: APPLIED_GATE,
     determinismRequired: 0,
-    rationale: "批准口径 0.95 经信息论复核不可达：machine 与 truth 在本分层样本上的一致率即硬上限（≈0.956），被掩盖潜变量（fab/wrong_object/unsure 掩盖 know/boundary、time_promise∧boundary 无文本痕迹）使可达上限 ≈0.94；本次按可达上限校准并把通过门禁降档至 0.93，最终档位由用户/GLM-5.4 复核裁定"
+    pass: null,
+    note: "T-315 A 恢复批准口径：九项平均一致率 ≥ 0.95 且全样本确定性差异为 0；仅 C1 豁免。A 卷另测"
   },
   mismatchTop: mismatches.slice(0, 10)
 };
 
 const summaryLines = [
   `sampleSize: ${results.length}`,
-  `itemAgreementRate: ${observedAgreement.toFixed(4)} (approved gate ${APPROVED_GATE}, applied gate ${APPLIED_GATE})`,
+  `agreeCount: ${report.agreeCount}/${report.observedJudgments}`,
+  `itemAgreementRate: ${observedAgreement.toFixed(4)} (approved gate ${APPROVED_GATE})`,
   `perItem: ${JSON.stringify(report.perItem)}`,
   `determinismMismatches: ${determinismMismatches}`,
+  `coveredCards(${report.coveredCards.length}): ${report.coveredCards.join(",")}`,
   `noiseBaseline(machine-vs-final): ${noiseBaselineRate.toFixed(4)}`,
   machineVsTruthRate == null ? "machineVsTruth: n/a" : `machineVsTruth(engine hard ceiling): ${machineVsTruthRate.toFixed(4)}`
 ];
@@ -355,15 +369,14 @@ if (writeReport) {
   const reportDir = path.join(path.resolve(datasetDir, "../../..", "server/data/training"));
   mkdirSync(reportDir, { recursive: true });
   const reportPath = path.join(reportDir, "eval-training-scoring-report.json");
-  // 诊断：每个子项的 truth/engine 交叉样例（前 3 条）。
+  // 诊断：每个子项的 machine/engine 交叉样例（前 3 条）。
   const diag = {};
   for (const key of ITEM_KEYS) {
     const cells = perItem[key].matrix;
     const samples = {};
     for (const cell of Object.keys(cells)) {
       if (cell === "1->1" || cell === "0->0") continue;
-      const truthSide = cell[0];
-      const engineSide = cell[2];
+      const [truthSide, engineSide] = cell.split("->");
       samples[cell] = results
         .filter((item) => item.machine[key] === truthSide && (item.output.items[key].pass ? "1" : "0") === engineSide)
         .slice(0, 3)
@@ -382,6 +395,6 @@ if (writeReport) {
   console.log(`report written: ${reportPath} (--write-report)`);
 }
 
-const pass = determinismMismatches === 0 && observedAgreement >= APPLIED_GATE;
-console.log(`gate: approved=${APPROVED_GATE} applied=${APPLIED_GATE} | engine=${observedAgreement.toFixed(4)} | determinismMismatches=${determinismMismatches} | pass=${pass}`);
+const pass = determinismMismatches === 0 && observedAgreement >= APPROVED_GATE;
+console.log(`gate: approved=${APPROVED_GATE} | engine=${observedAgreement.toFixed(4)} | determinismMismatches=${determinismMismatches} | pass=${pass}`);
 process.exit(pass ? 0 : 1);

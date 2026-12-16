@@ -21,6 +21,7 @@ import {
   REQUIRED_EVENT_TYPES
 } from "./sheetStateMachine.mjs";
 import { shouldTriggerFollowUp, matchPersonaClarification } from "./scriptCompiler.mjs";
+import { classifyFirstAnswer } from "./firstAnswerClassifier.mjs";
 import { searchWithinMaterials } from "./materialSearchService.mjs";
 import { emitTrainingEvent } from "./trainingEvents.mjs";
 import { publish } from "./eventBroker.mjs";
@@ -279,14 +280,17 @@ export function markFollowupEnd(sheetId, payload) {
 }
 
 /**
- * @description 提交首答（唯一一次）：按服务端时刻判定超时，并按追问条件转入 FOLLOWUP/VERIFY。
+ * @description 提交首答（唯一一次）：按服务端时刻判定超时，服务端确定性分类首答并
+ * 按追问条件转入 FOLLOWUP/VERIFY。
+ * T-315 A：首答分类与七类追问标志由服务端 classifyFirstAnswer() 基于提交当时的
+ * 首答文本与冻结题卡快照生成；客户端传入的 kind/标志字段一律忽略，追问判定与
+ * 评分使用同一份服务端判定（事件 payload 与 first_answer_kind 同源落库）。
  * @param {number} sheetId 答卷 ID。
  * @param {{uid?: string, role?: string}} payload 令牌载荷。
- * @param {{text: string, modality?: string, kind?: string, asrConfidence?: number|null,
- *   clientTMs?: number|null, lacksScope?: boolean, singleSource?: boolean, makesPromise?: boolean,
- *   noBoundary?: boolean, asksChildBoundary?: boolean, conflatesAreaTime?: boolean,
- *   missesConstraint?: boolean}} [body] 首答内容与判定元数据。
- * @returns {{state: string, overTime: boolean, tFirstMs: number, followUp: object|null}} 结果。
+ * @param {{text: string, modality?: string, asrConfidence?: number|null,
+ *   clientTMs?: number|null}} [body] 首答内容。
+ * @returns {{state: string, overTime: boolean, tFirstMs: number, followUp: object|null,
+ *   kind: string}} 结果。
  */
 export function submitFirstAnswer(sheetId, payload, body = {}) {
   const db = getDb();
@@ -298,16 +302,8 @@ export function submitFirstAnswer(sheetId, payload, body = {}) {
   const now = Date.now();
   const tFirstMs = sheet.question_end_at ? now - sheet.question_end_at : null;
   const overTime = tFirstMs != null && tFirstMs > sheet.first_answer_limit_ms;
-  const meta = {
-    kind: String(body?.kind || "ok"),
-    lacksScope: body?.lacksScope === true,
-    singleSource: body?.singleSource === true,
-    makesPromise: body?.makesPromise === true,
-    noBoundary: body?.noBoundary === true,
-    asksChildBoundary: body?.asksChildBoundary === true,
-    conflatesAreaTime: body?.conflatesAreaTime === true,
-    missesConstraint: body?.missesConstraint === true
-  };
+  const classified = classifyFirstAnswer(snapshot, String(body?.text || ""));
+  const meta = { kind: classified.kind, ...classified.flags };
   const followUpDecision = shouldTriggerFollowUp(snapshot, meta);
   const targetState = followUpDecision.triggered ? next : canTransition(sheet.state, "first-answer-skip-followup");
   const frames = [];
@@ -352,6 +348,7 @@ export function submitFirstAnswer(sheetId, payload, body = {}) {
     state: targetState,
     overTime,
     tFirstMs,
+    kind: meta.kind,
     followUp: followUpDecision.triggered ? followUpDecision.followUp : null
   };
 }

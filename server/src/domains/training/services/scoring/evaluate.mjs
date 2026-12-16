@@ -112,15 +112,17 @@ function validateScoreInput(input) {
  *    当 F1/B1 等子项判定彼此独立时（如口径陈述与边界说明），规则可按子项分别给出
  *    pass/reason/errorCodes；未覆盖的子项回退整体结果，整体缺失时视为通过。
  * 一项多规则时失败优先，uncertain 次之。
+ * T-315 C（P0-4）：同一子项被多条规则判失败时，保留全部命中错误及其规则与证据
+ * （errorCodes 去重合并，allFindings 逐规则留痕），判定与汇总不依赖注册顺序。
  * @param {Array<object>} ruleResults 规则结果（{rule, result}）。
  * @returns {{items: Record<string, {pass: boolean, ruleId: string, reason: string, uncertain: boolean,
- *   evidence: Array<object>, errorCodes: string[]}>, uncertainItems: string[]}} 子项映射。
+ *   evidence: Array<object>, errorCodes: string[], allFindings: Array<object>}>, uncertainItems: string[]}} 子项映射。
  */
 function mapToItems(ruleResults) {
   const items = {};
   const uncertainItems = [];
   for (const key of ITEM_KEYS) {
-    items[key] = { pass: true, ruleId: "", reason: "本项无适用规则，默认通过", uncertain: false, evidence: [], errorCodes: [] };
+    items[key] = { pass: true, ruleId: "", reason: "本项无适用规则，默认通过", uncertain: false, evidence: [], errorCodes: [], allFindings: [] };
   }
   for (const { rule, result } of ruleResults) {
     const declaredItems = rule.items || [];
@@ -141,14 +143,33 @@ function mapToItems(ruleResults) {
         }
         continue;
       }
-      // 失败规则：覆盖（失败优先；已有失败时保留首个失败）。
-      if (!current.pass) continue;
-      current.pass = false;
-      current.ruleId = rule.id;
-      current.reason = perItem.reason || result.reason || "";
-      current.uncertain = perItem.uncertain === true || result.uncertain === true;
-      current.evidence = perItem.evidence || result.evidence || [];
-      current.errorCodes = perItem.errorCodes || result.errorCodes || (rule.errorOnFail ? [rule.errorOnFail] : []);
+      const codes = perItem.errorCodes || result.errorCodes || (rule.errorOnFail ? [rule.errorOnFail] : []);
+      const finding = {
+        code: codes[0] || rule.errorOnFail || null,
+        ruleId: rule.id,
+        reason: perItem.reason || result.reason || "",
+        evidence: (perItem.evidence || result.evidence || []).slice(0, 3).map((item2) => ({
+          kind: item2.kind,
+          ref: item2.ref,
+          ...(item2.span ? { span: { start: item2.span.start, end: item2.span.end } } : {}),
+          ...(item2.quote ? { quote: item2.quote } : {})
+        }))
+      };
+      if (current.pass) {
+        // 首个失败规则占据主判定（ruleId/reason/evidence）。
+        current.pass = false;
+        current.ruleId = rule.id;
+        current.reason = finding.reason;
+        current.uncertain = perItem.uncertain === true || result.uncertain === true;
+        current.evidence = perItem.evidence || result.evidence || [];
+        current.errorCodes = [...codes];
+      } else {
+        // 已有失败：合并错误码与逐规则留痕（同一子项多条错误不丢弃）。
+        for (const code of codes) {
+          if (!current.errorCodes.includes(code)) current.errorCodes.push(code);
+        }
+      }
+      if (finding.code) current.allFindings.push(finding);
     }
     if (result.pass !== true && result.uncertain === true) {
       for (const itemKey of declaredItems) {
@@ -162,30 +183,43 @@ function mapToItems(ruleResults) {
 
 /**
  * @description 汇总关键错误与流程缺陷。
+ * T-315 A（§2 校正一）：CE-04 的分级由题库定义决定——题卡转交要求 critical=true
+ * （紧急类转交）计关键错误，否则计流程缺陷；CE-05 始终为流程缺陷，其余代码为关键错误。
+ * T-315 C（P0-4）：错误与证据逐规则保留（allFindings），不因同项多规则失败而丢失。
  * @param {Record<string, object>} items 十项子项。
  * @param {Readonly<Record<string, string>>} severityMap CE → severity（critical/process）。
+ * @param {{transferCritical: boolean}} [overrides] 题卡情境分级覆盖。
  * @returns {{criticalErrors: Array<object>, processDefects: Array<object>}} 汇总。
  */
-function collectFindings(items, severityMap) {
+function collectFindings(items, severityMap, overrides = {}) {
   const criticalErrors = [];
   const processDefects = [];
   for (const key of ITEM_KEYS) {
     const item = items[key];
-    for (const code of item.errorCodes || []) {
-      const finding = {
+    const findings = (item.allFindings && item.allFindings.length > 0)
+      ? item.allFindings
+      : (item.errorCodes || []).map((code) => ({ code, ruleId: item.ruleId, evidence: item.evidence || [] }));
+    for (const finding of findings) {
+      const code = finding.code;
+      if (!code) continue;
+      const entry = {
         code,
-        ruleId: item.ruleId,
-        evidence: (item.evidence || []).slice(0, 3).map((item2) => ({
+        ruleId: finding.ruleId || item.ruleId,
+        evidence: (finding.evidence || []).slice(0, 3).map((item2) => ({
           kind: item2.kind,
           ref: item2.ref,
-          ...(item2.span ? { span: item2.span } : {}),
+          ...(item2.span ? { span: { start: item2.span.start, end: item2.span.end } } : {}),
           ...(item2.quote ? { quote: item2.quote } : {})
         }))
       };
-      if ((severityMap[code] || "critical") === "process") {
-        if (!processDefects.some((existing) => existing.code === code)) processDefects.push(finding);
+      let severity = severityMap[code] || "critical";
+      if (code === "CE-04") {
+        severity = overrides.transferCritical === true ? "critical" : "process";
+      }
+      if (severity === "process") {
+        if (!processDefects.some((existing) => existing.code === code)) processDefects.push(entry);
       } else if (!criticalErrors.some((existing) => existing.code === code)) {
-        criticalErrors.push(finding);
+        criticalErrors.push(entry);
       }
     }
   }
@@ -235,9 +269,12 @@ export async function evaluateSheet(input, options = {}) {
     result: rule.evaluate(input, rule.params || {})
   }));
   const { items, uncertainItems } = mapToItems(ruleResults);
-  // CE 分级映射由训练库种子决定（CE-05 为 process，其余 critical）。
+  // CE 分级映射由训练库种子决定（CE-05 为 process，其余 critical）；
+  // CE-04 按题卡转交要求的紧急性分级（T-315 A §2 校正一）。
   const severityMap = { "CE-05": "process" };
-  const { criticalErrors, processDefects } = collectFindings(items, severityMap);
+  const { criticalErrors, processDefects } = collectFindings(items, severityMap, {
+    transferCritical: input.card?.expected?.transfer?.critical === true
+  });
   // 加权总分：10 × Σ(w_i·item_i) / Σ(w_i)，四舍五入到 0.5 精度。
   const weightSum = ITEM_KEYS.reduce((sum, key) => sum + Math.max(Number(weights[key] ?? 1), 0), 0);
   const weightedSum = ITEM_KEYS.reduce((sum, key) => {

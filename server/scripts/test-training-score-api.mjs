@@ -89,7 +89,11 @@ async function request(method, path, token, body) {
 async function driveToSubmitted(sheetId, token, finalText) {
   await request("POST", `/api/training/sheets/${sheetId}/open`, token);
   await request("POST", `/api/training/sheets/${sheetId}/question-end`, token);
-  await request("POST", `/api/training/sheets/${sheetId}/first-answer`, token, { text: "首答内容。" });
+  // T-315 A：首答分类改由服务端判定，触发追问时先结束追问进入 VERIFY 再继续。
+  const first = await request("POST", `/api/training/sheets/${sheetId}/first-answer`, token, { text: "首答内容。" });
+  if (first.body?.data?.state === "FOLLOWUP") {
+    await request("POST", `/api/training/sheets/${sheetId}/followup-end`, token);
+  }
   await request("POST", `/api/training/sheets/${sheetId}/draft-confirm`, token, { text: "确认稿内容。" });
   await request("POST", `/api/training/sheets/${sheetId}/final-reply`, token, { text: finalText });
   const submit = await request("POST", `/api/training/sheets/${sheetId}/submit`, token);

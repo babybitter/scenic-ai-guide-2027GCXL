@@ -190,7 +190,11 @@ try {
     // 把 B 的答卷走完并交卷，再上报事件。
     await request("POST", `/api/training/sheets/${sheetBId}/open`, traineeBToken);
     await request("POST", `/api/training/sheets/${sheetBId}/question-end`, traineeBToken);
-    await request("POST", `/api/training/sheets/${sheetBId}/first-answer`, traineeBToken, { text: "通高88米。" });
+    const sealedFirst = await request("POST", `/api/training/sheets/${sheetBId}/first-answer`, traineeBToken, { text: "通高88米。" });
+    // T-315 A：服务端分类触发追问时，先结束追问进入 VERIFY。
+    if (sealedFirst.body?.data?.state === "FOLLOWUP") {
+      await request("POST", `/api/training/sheets/${sheetBId}/followup-end`, traineeBToken);
+    }
     await request("POST", `/api/training/sheets/${sheetBId}/draft-confirm`, traineeBToken, { text: "确认稿。" });
     await request("POST", `/api/training/sheets/${sheetBId}/final-reply`, traineeBToken, { text: "最终答复。" });
     const submit = await request("POST", `/api/training/sheets/${sheetBId}/submit`, traineeBToken);

@@ -164,6 +164,10 @@ try {
     modality: "voice"
   });
   assert.equal(first.status, 200, `首答应 200：${JSON.stringify(first.body?.error || first.body).slice(0, 300)}`);
+  // T-315 A：空文本语音首答在缺失类卡上会触发追问，先结束追问进入 VERIFY。
+  if (first.body?.data?.state === "FOLLOWUP") {
+    await request("POST", `/api/training/sheets/${sheetId}/followup-end`, traineeAToken);
+  }
   const db = getDb();
   const firstTurn = db
     .prepare("SELECT id FROM training_turns WHERE sheet_id = ? AND kind = 'first_answer' ORDER BY seq_no DESC")

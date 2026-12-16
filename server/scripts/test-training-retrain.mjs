@@ -57,14 +57,29 @@ try {
   const sheets = (await request("GET", "/api/training/my-sheets", traToken)).body.data.records
     .filter((s) => s.sessionId === sessionId).sort((a, b) => a.slot - b.slot);
   // 交卷全部 8 张并签发
+
+/**
+ * @description 顺序驱动答卷步骤；首答触发追问时自动插入 followup-end（T-315 A）。
+ * @param {Function} request HTTP 请求函数。
+ * @param {number} sheetId 答卷 ID。
+ * @param {string} token 学员令牌。
+ * @param {Array<[string, object]>} steps 步骤列表。
+ */
+async function driveSteps(request, sheetId, token, steps) {
+  for (const [path, body] of steps) {
+    const res = await request("POST", `/api/training/sheets/${sheetId}${path}`, token, body);
+    if (path === "/first-answer" && res.body?.data?.state === "FOLLOWUP") {
+      await request("POST", `/api/training/sheets/${sheetId}/followup-end`, token);
+    }
+  }
+}
+
   const db = getDb();
   const sheetIds = [];
   for (const sheet of sheets.slice(0, 2)) {
     const sid = sheet.id;
     sheetIds.push(sid);
-    for (const [path, body] of [["/open", {}], ["/question-end", {}], ["/first-answer", { text: "答案" }], ["/draft-confirm", { text: "确认" }], ["/final-reply", { text: "最终。" }]]) {
-      await request("POST", `/api/training/sheets/${sid}${path}`, traToken, body);
-    }
+    await driveSteps(request, sid, traToken, [["/open", {}], ["/question-end", {}], ["/first-answer", { text: "答案" }], ["/draft-confirm", { text: "确认" }], ["/final-reply", { text: "最终。" }]]);
     await request("POST", `/api/training/sheets/${sid}/submit`, traToken);
   }
   for (let i = 0; i < 20; i++) { if (db.prepare("SELECT COUNT(*) AS n FROM training_scores WHERE sheet_id IN (?, ?) AND layer = 'machine'").get(sheetIds[0], sheetIds[1]).n >= 2) break; await new Promise(r => setTimeout(r, 100)); }
@@ -174,9 +189,7 @@ try {
     const retrainSheets = mySheets.filter((s) => s.sessionMode === "retrain" || s.sessionTitle?.includes("复训"));
     assert.ok(retrainSheets.length > 0, "应存在复训答卷");
     for (const sheet of retrainSheets) {
-      for (const [path, body] of [["/open", {}], ["/question-end", {}], ["/first-answer", { text: "改进" }], ["/draft-confirm", { text: "确认" }], ["/final-reply", { text: "最终。" }]]) {
-        await request("POST", `/api/training/sheets/${sheet.id}${path}`, traToken, body);
-      }
+      await driveSteps(request, sheet.id, traToken, [["/open", {}], ["/question-end", {}], ["/first-answer", { text: "改进" }], ["/draft-confirm", { text: "确认" }], ["/final-reply", { text: "最终。" }]]);
       await request("POST", `/api/training/sheets/${sheet.id}/submit`, traToken);
     }
     // 等机器评分全部完成。

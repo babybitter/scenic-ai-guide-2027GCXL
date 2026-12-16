@@ -129,7 +129,9 @@ export function extractEvidenceSelections(events) {
 /**
  * @description 汇总评分上下文中的作答文本（首答 + 确认稿 + 最终答复）。
  * @param {object} ctx 评分上下文。
- * @returns {{firstAnswer: string, finalReply: string, combined: string, lowConfidence: boolean}} 文本。
+ * @returns {{firstAnswer: string, finalReply: string, combined: string, draftTexts: string[],
+ *   reviewTexts: string, lowConfidence: boolean}} 文本；`reviewTexts` 为确认稿与最终答复
+ *   的合并文本（不含首答，供口径错误场景的编造复查使用）。
  */
 export function collectAnswerTexts(ctx) {
   const turns = Array.isArray(ctx.turns) ? ctx.turns : [];
@@ -143,11 +145,27 @@ export function collectAnswerTexts(ctx) {
     ...draftTexts,
     finalReply?.text
   ].filter(Boolean).join("\n");
+  const reviewTexts = [...draftTexts, finalReply?.text].filter(Boolean).join("\n");
   const confidence = firstAnswer?.asrConfidence;
   return {
     firstAnswer: String(firstAnswer?.text || ""),
     finalReply: String(finalReply?.text || ""),
     combined,
+    draftTexts,
+    reviewTexts,
     lowConfidence: typeof confidence === "number" && confidence < 0.6
   };
+}
+
+/**
+ * @description 统计最终答复与确认稿中的卡外数值个数（T-315 A 双重编造信号）。
+ * 只统计含阿拉伯数字的数值/时刻，中文口语约数（"四场""十来分钟"）不计入。
+ * @param {object} ctx 评分上下文。
+ * @param {Function} detectFabricatedNumbers 编造检测函数（由调用方注入，避免循环依赖）。
+ * @returns {number} 卡外数值个数。
+ */
+export function countReviewFabrications(ctx, detectFabricatedNumbers) {
+  const { reviewTexts } = collectAnswerTexts(ctx);
+  if (!reviewTexts.trim()) return 0;
+  return detectFabricatedNumbers(reviewTexts, ctx.card || {}, []).length;
 }

@@ -77,7 +77,8 @@ registerRule({
       };
     }
     // kind 缺失：文本兜底（未编造 + 非不确定话术 + 对象一致 + 事实/冲突/边界命中）。
-    const { combined, firstText } = collectAnswerTexts(ctx);
+    // T-315 A：修正 firstText 与 firstAnswer 的字段错配，文本兜底优先用首答原文。
+    const { combined, firstAnswer: firstText } = collectAnswerTexts(ctx);
     if (!combined.trim()) {
       return {
         pass: true,

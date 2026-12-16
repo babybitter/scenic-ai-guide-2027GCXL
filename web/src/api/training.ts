@@ -1342,7 +1342,6 @@ export function submitTrainingFirstAnswer(
   payload: {
     text: string
     modality?: 'voice' | 'text'
-    kind?: string
     asrConfidence?: number | null
     clientTMs?: number | null
   }
@@ -1352,6 +1351,8 @@ export function submitTrainingFirstAnswer(
     state: TrainingSheetState
     overTime: boolean
     tFirstMs: number | null
+    /** T-315 A：服务端确定性分类的首答类型（与 first_answer_kind 同源）。 */
+    kind?: string
     followUp: { nodeId?: string; text: string; emotion?: string; trigger?: string } | null
   }>({
     url: `/api/training/sheets/${sheetId}/first-answer`,

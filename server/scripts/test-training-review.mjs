@@ -131,13 +131,28 @@ try {
   assert.equal(session.status, 201);
   const sheetId = (await request("GET", "/api/training/my-sheets", traineeAToken)).body.data.records
     .filter((sheet) => sheet.sessionId === session.body.data.sessionId)[0].id;
+
+/**
+ * @description 顺序驱动答卷步骤；首答触发追问时自动插入 followup-end（T-315 A）。
+ * @param {Function} request HTTP 请求函数。
+ * @param {number} sheetId 答卷 ID。
+ * @param {string} token 学员令牌。
+ * @param {Array<[string, object]>} steps 步骤列表。
+ */
+async function driveSteps(request, sheetId, token, steps) {
+  for (const [path, body] of steps) {
+    const res = await request("POST", `/api/training/sheets/${sheetId}${path}`, token, body);
+    if (path === "/first-answer" && res.body?.data?.state === "FOLLOWUP") {
+      await request("POST", `/api/training/sheets/${sheetId}/followup-end`, token);
+    }
+  }
+}
+
   // 驱动到已交卷（触发自动评分）。
-  for (const [path, body] of [
+  await driveSteps(request, sheetId, traineeAToken, [
     ["/open", {}], ["/question-end", {}], ["/first-answer", { text: "通高88米。" }],
     ["/draft-confirm", { text: "确认稿。" }], ["/final-reply", { text: "最终答复。" }]
-  ]) {
-    await request("POST", `/api/training/sheets/${sheetId}${path}`, traineeAToken, body);
-  }
+  ]);
   const submit = await request("POST", `/api/training/sheets/${sheetId}/submit`, traineeAToken);
   assert.equal(submit.status, 200);
   // 等待自动评分。
@@ -218,12 +233,10 @@ try {
       .filter((sheet) => sheet.sessionId === session.body.data.sessionId);
     const sheet2Id = mineA[1]?.id;
     if (sheet2Id) {
-      for (const [path, body] of [
+      await driveSteps(request, sheet2Id, traineeAToken, [
         ["/open", {}], ["/question-end", {}], ["/first-answer", { text: "x" }],
         ["/draft-confirm", { text: "y" }], ["/final-reply", { text: "z" }]
-      ]) {
-        await request("POST", `/api/training/sheets/${sheet2Id}${path}`, traineeAToken, body);
-      }
+      ]);
       await request("POST", `/api/training/sheets/${sheet2Id}/submit`, traineeAToken);
       for (let attempt = 0; attempt < 20; attempt += 1) {
         if (db.prepare("SELECT id FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sheet2Id)) break;

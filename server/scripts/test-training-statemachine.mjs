@@ -249,7 +249,11 @@ try {
     const sheetId = sheetIds[0];
     await request("POST", `/api/training/sheets/${sheetId}/open`, traineeBToken);
     await request("POST", `/api/training/sheets/${sheetId}/question-end`, traineeBToken);
-    await request("POST", `/api/training/sheets/${sheetId}/first-answer`, traineeBToken, { text: "通高88米。" });
+    const sealFirst = await request("POST", `/api/training/sheets/${sheetId}/first-answer`, traineeBToken, { text: "通高88米。" });
+    // T-315 A：服务端分类触发追问时，先结束追问进入 VERIFY。
+    if (sealFirst.body?.data?.state === "FOLLOWUP") {
+      await request("POST", `/api/training/sheets/${sheetId}/followup-end`, traineeBToken);
+    }
     await request("POST", `/api/training/sheets/${sheetId}/draft-confirm`, traineeBToken, { text: "确认稿。" });
     await request("POST", `/api/training/sheets/${sheetId}/final-reply`, traineeBToken, { text: "最终答复。" });
     const submit = await request("POST", `/api/training/sheets/${sheetId}/submit`, traineeBToken);
