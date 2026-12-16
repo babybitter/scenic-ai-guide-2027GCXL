@@ -303,7 +303,10 @@
     }
   }
 
-  function buildSubmitItems(): Record<TrainingScoreItemKey, { pass: boolean; reason?: string; reasonCode?: string }> {
+  function buildSubmitItems(): Record<
+    TrainingScoreItemKey,
+    { pass: boolean; reason?: string; reasonCode?: string }
+  > {
     return Object.fromEntries(
       TRAINING_SCORE_ITEM_KEYS.map((key) => [
         key,

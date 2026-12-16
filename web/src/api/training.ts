@@ -1036,7 +1036,6 @@ export function controlTrainingSheet(
   })
 }
 
-
 /** T-315 E：实训域参训学员只读列表（普通教员可用，最小字段）。 */
 export function fetchTrainingTrainees(params?: { keyword?: string; size?: number }) {
   return request.get<{
@@ -1598,7 +1597,14 @@ export function previewTrainingProfileImpact(profile: {
 }) {
   return request.post<{
     status: 'no_samples' | 'all_passed' | 'partial_failed' | 'all_failed'
-    samples: Array<{ sheetId: number; cardCode: string; previewTotal: number; previewPass: boolean; criticalCount: number; error?: string }>
+    samples: Array<{
+      sheetId: number
+      cardCode: string
+      previewTotal: number
+      previewPass: boolean
+      criticalCount: number
+      error?: string
+    }>
     summary?: { total: number; evaluated: number; failed: number }
     note?: string
   }>({

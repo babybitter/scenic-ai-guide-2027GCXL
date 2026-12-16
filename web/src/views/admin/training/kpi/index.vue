@@ -128,7 +128,9 @@
       <ElCard shadow="never" class="xl:col-span-5">
         <template #header>
           <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold">结业测：系统组相对对照组净提升（率为百分点差 pp，降幅为相对百分比 %）</span>
+            <span class="text-sm font-semibold"
+              >结业测：系统组相对对照组净提升（率为百分点差 pp，降幅为相对百分比 %）</span
+            >
             <ElTag size="small" type="info">正=系统组更优</ElTag>
           </div>
         </template>

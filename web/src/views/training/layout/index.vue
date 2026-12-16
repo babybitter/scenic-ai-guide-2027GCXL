@@ -8,7 +8,15 @@
       </div>
       <div class="training-topbar-right">
         <span v-if="topbarUserName" class="training-user-chip">
-          {{ topbarUserName }}<ElTag v-if="demoIdentity?.userName" size="small" type="warning" effect="plain" class="ml-1">演示</ElTag>
+          {{ topbarUserName
+          }}<ElTag
+            v-if="demoIdentity?.userName"
+            size="small"
+            type="warning"
+            effect="plain"
+            class="ml-1"
+            >演示</ElTag
+          >
         </span>
         <ElButton size="small" text @click="goLobby">
           {{ $t('app.navTrainingLobby') }}

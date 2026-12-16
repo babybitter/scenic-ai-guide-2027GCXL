@@ -175,8 +175,7 @@
 
   async function handleSubmitReview(
     role: 'a' | 'b',
-    items: Record<TrainingScoreItemKey, { pass: boolean; reason?: string }>,
-    total: number
+    items: Record<TrainingScoreItemKey, { pass: boolean; reason?: string }>
   ) {
     submitting.value = true
     try {

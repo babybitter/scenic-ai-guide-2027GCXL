@@ -68,11 +68,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue'
   import { ElMessage } from 'element-plus'
-  import {
-    previewTrainingProfileImpact,
-    TRAINING_SCORE_ITEM_KEYS,
-    type TrainingScoreItemKey
-  } from '@/api/training'
+  import { previewTrainingProfileImpact, type TrainingScoreItemKey } from '@/api/training'
 
   const props = defineProps<{
     profilePayload: {
@@ -137,7 +133,10 @@
         })
         for (const sample of baseline.samples || []) {
           if (sample.error == null) {
-            baselineRows.set(sample.sheetId, { total: sample.previewTotal, pass: sample.previewPass })
+            baselineRows.set(sample.sheetId, {
+              total: sample.previewTotal,
+              pass: sample.previewPass
+            })
           }
         }
       }
@@ -163,7 +162,9 @@
       if (preview.status === 'all_failed') {
         ElMessage.warning('试算完成：' + nextRows.length + ' 份样本全部未达标（请检查方案草稿）')
       } else if (failedCount > 0) {
-        ElMessage.success('试算完成（' + nextRows.length + ' 份样本，' + failedCount + ' 份未达标）')
+        ElMessage.success(
+          '试算完成（' + nextRows.length + ' 份样本，' + failedCount + ' 份未达标）'
+        )
       } else {
         ElMessage.success('试算完成（共 ' + nextRows.length + ' 份样本）')
       }

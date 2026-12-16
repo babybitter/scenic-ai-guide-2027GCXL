@@ -24,12 +24,18 @@
         <ArtSearchBar
           v-model="draftFilters"
           :items="[
-            { key: 'status', label: '状态', type: 'select', props: { placeholder: '全部状态', clearable: true }, options: [
-              { label: '草稿', value: 'draft' },
-              { label: '已校验', value: 'validated' },
-              { label: '已发布', value: 'published' },
-              { label: '已归档', value: 'archived' }
-            ] }
+            {
+              key: 'status',
+              label: '状态',
+              type: 'select',
+              props: { placeholder: '全部状态', clearable: true },
+              options: [
+                { label: '草稿', value: 'draft' },
+                { label: '已校验', value: 'validated' },
+                { label: '已发布', value: 'published' },
+                { label: '已归档', value: 'archived' }
+              ]
+            }
           ]"
           @search="handleSearch"
           @reset="handleReset"
