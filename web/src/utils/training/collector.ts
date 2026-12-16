@@ -174,6 +174,22 @@ export function createCollector(options: CollectorOptions): CollectorHandle {
     }, delay)
   }
 
+  // T-315 I（P1）：以 eventId 管理在途/未确认事件——常规批次与离页批次互不覆盖：
+  // 在途批次完成回调只确认各自批次的事件（按 eventId 删除），不再从队首 splice。
+  const inFlightIds = new Set<string>()
+
+  function removeFromQueueByIds(events: TrainingEventEnvelope[]): number {
+    const ids = new Set(events.map((event) => event.eventId))
+    let removed = 0
+    for (let index = queue.length - 1; index >= 0; index -= 1) {
+      if (ids.has(queue[index].eventId)) {
+        queue.splice(index, 1)
+        removed += 1
+      }
+    }
+    return removed
+  }
+
   async function flush(): Promise<void> {
     if (destroyed || flushing || queue.length === 0) return
     if (retryTimer) {
@@ -181,17 +197,20 @@ export function createCollector(options: CollectorOptions): CollectorHandle {
       retryTimer = null
     }
     flushing = true
-    // 每次按 maxBatchSize 切片，成功才出队，保证失败后严格保序重发（同一 eventId 由服务端幂等去重）。
-    const batch = queue.slice(0, maxBatchSize)
+    // 每次按 maxBatchSize 切片（跳过在途事件），成功仅确认本批，失败严格保序重发。
+    const batch = queue.filter((event) => !inFlightIds.has(event.eventId)).slice(0, maxBatchSize)
+    for (const event of batch) inFlightIds.add(event.eventId)
     try {
       await options.transport.sendBatch(options.sheetId, batch)
-      queue.splice(0, batch.length)
+      removeFromQueueByIds(batch)
+      for (const event of batch) inFlightIds.delete(event.eventId)
       retryAttempt = 0
       flushing = false
       if (queue.length > 0) {
         void flush()
       }
     } catch {
+      for (const event of batch) inFlightIds.delete(event.eventId)
       flushing = false
       retryAttempt += 1
       scheduleRetry()
@@ -200,7 +219,12 @@ export function createCollector(options: CollectorOptions): CollectorHandle {
 
   function flushOnUnload(): boolean {
     if (destroyed || queue.length === 0) return false
-    const batch = queue.splice(0, maxBatchSize)
+    // 离页只发送不在常规在途批次中的事件（在途批次由其自身的 keepalive 兜底或常规完成确认），
+    // 避免同一事件双通道重复发送与"旧请求返回后从队首再次删除"的竞态。
+    const batch = queue.filter((event) => !inFlightIds.has(event.eventId)).slice(0, maxBatchSize)
+    if (batch.length === 0) return false
+    for (const event of batch) inFlightIds.add(event.eventId)
+    const removed = removeFromQueueByIds(batch)
     const body = JSON.stringify({ events: batch })
     let sent = false
     if (options.transport.sendKeepalive) {
@@ -212,6 +236,9 @@ export function createCollector(options: CollectorOptions): CollectorHandle {
     if (!sent) {
       // 若离页通道不可用且页面未卸载，退回队列
       queue.unshift(...batch)
+      for (const event of batch) inFlightIds.delete(event.eventId)
+    } else {
+      void removed
     }
     return sent
   }
@@ -318,7 +345,8 @@ export function createCollector(options: CollectorOptions): CollectorHandle {
   }
 
   flushTimer = setInterval(() => {
-    if (queue.length > 0) void flush()
+    // T-315 I：退避等待期不触发常规刷盘（retryTimer 到点重试），避免反复取消退避。
+    if (queue.length > 0 && !retryTimer) void flush()
   }, flushIntervalMs)
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {

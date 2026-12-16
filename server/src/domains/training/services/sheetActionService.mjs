@@ -862,6 +862,8 @@ export async function getSheetView(sheetId, payload) {
     sheetCode: sheet.sheet_code,
     sessionId: sheet.session_id,
     slot: sheet.slot,
+    // T-315 I：服务端时刻随视图下发，学员端每次刷新做时钟漂移检查（>2s 重同步）。
+    serverNowMs: Date.now(),
     cardCode: sheet.card_code,
     bankVersion: sheet.bank_version,
     indexVersion: sheet.index_version,

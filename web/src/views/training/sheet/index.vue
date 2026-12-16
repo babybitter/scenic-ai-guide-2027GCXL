@@ -319,6 +319,12 @@
     if (!silent) loading.value = true
     try {
       view.value = await fetchTrainingSheetView(sheetId.value)
+      // T-315 I（P1）：刷新视图时用响应携带的服务端时刻做漂移检查（>2s 自动重同步）。
+      const serverRef = (view.value as unknown as { serverNowMs?: number } | null)?.serverNowMs
+      if (clockSync && serverRef != null) {
+        await clockSync.checkDriftAndResync(Number(serverRef))
+        serverNowMs.value = clockSync.getServerNowMs()
+      }
     } finally {
       if (!silent) loading.value = false
     }
