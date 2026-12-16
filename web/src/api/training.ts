@@ -355,6 +355,8 @@ export interface TrainingTraineeScript {
   followup: (TrainingScriptNode & { trigger?: string }) | null
   personaAnswers: Array<{ nodeId: string; forQuestion: string; text: string }>
   closing: TrainingScriptNode
+  /** T-315 H：本卡开放资料范围（查证面板按卡显示标签与分来源检索）。 */
+  openMaterials?: string[]
 }
 
 export interface TrainingTurnItem {
@@ -1277,6 +1279,8 @@ export function fetchTrainingKpiDrill(params: {
   groupLabel?: string
   bankVersion?: string
   purpose?: string
+  /** T-315 F：指标化下钻（firstAnswer/criticalError/correctTransfer/pendingClosure/sheetPass）。 */
+  metric?: string
   passed?: boolean
   current?: number
   size?: number

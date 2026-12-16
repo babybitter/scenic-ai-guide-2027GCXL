@@ -92,6 +92,12 @@ export function compileCardToScript(card) {
   const answers = Array.isArray(visitor.answers) ? visitor.answers : [];
   return {
     cardCode,
+    // T-315 H：开放资料范围（学员可见）透传给安全视图。
+    openMaterials: Array.isArray(card?.open_materials)
+      ? card.open_materials.map((item) => String(item))
+      : Array.isArray(card?.openMaterials)
+        ? card.openMaterials.map((item) => String(item))
+        : [],
     ask: {
       nodeId: `${cardCode}:ask`,
       text: String(visitor.question || "").trim(),
@@ -149,7 +155,10 @@ export function toTraineeSafeScript(script) {
       : null,
     personaAnswers: (Array.isArray(script?.personaAnswers) ? script.personaAnswers : [])
       .map((answer) => pickFields(answer, ["nodeId", "forQuestion", "text"])),
-    closing: pickFields(script?.closing, ["nodeId", "text"])
+    closing: pickFields(script?.closing, ["nodeId", "text"]),
+    // T-315 H（P1）：本卡开放资料范围对学员可见（查证面板按卡显示标签、分来源检索），
+    // 不属于评分敏感字段。compileCardToScript 透传 raw card.open_materials。
+    openMaterials: Array.isArray(script?.openMaterials) ? script.openMaterials.slice() : []
   };
 }
 

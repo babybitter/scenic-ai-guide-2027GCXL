@@ -7,8 +7,8 @@
         <span class="training-brand-sub">{{ $t('app.navTrainingLobby') }}</span>
       </div>
       <div class="training-topbar-right">
-        <span v-if="userStore.info?.userName" class="training-user-chip">
-          {{ userStore.info.userName }}
+        <span v-if="topbarUserName" class="training-user-chip">
+          {{ topbarUserName }}<ElTag v-if="demoIdentity?.userName" size="small" type="warning" effect="plain" class="ml-1">演示</ElTag>
         </span>
         <ElButton size="small" text @click="goLobby">
           {{ $t('app.navTrainingLobby') }}
@@ -22,11 +22,30 @@
 </template>
 
 <script setup lang="ts">
+  import { computed } from 'vue'
   import { useRouter } from 'vue-router'
   import { useUserStore } from '@/store/modules/user'
 
   const router = useRouter()
   const userStore = useUserStore()
+
+  // T-315 H（P1）：演示票据打开的标签页顶栏显示已兑换学员身份（普通教员/管理员
+  // 的原身份不受影响）；退出演示后回退原身份。
+  const demoIdentity = computed<{ userName?: string; displayName?: string } | null>(() => {
+    if (typeof sessionStorage === 'undefined') return null
+    if (!sessionStorage.getItem('training_demo_token')) return null
+    try {
+      const raw = sessionStorage.getItem('training_demo_identity')
+      return raw ? (JSON.parse(raw) as { userName?: string; displayName?: string }) : null
+    } catch {
+      return null
+    }
+  })
+
+  const topbarUserName = computed(() => {
+    if (demoIdentity.value?.userName) return demoIdentity.value.userName
+    return userStore.info?.userName || ''
+  })
 
   function goLobby() {
     router.push('/training/lobby')

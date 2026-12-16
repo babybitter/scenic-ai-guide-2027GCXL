@@ -214,6 +214,7 @@
     for (const s of sheets.value) {
       if (s.state === 'SUBMITTED') {
         submitted += 1
+        // T-315 H（P1）：待复核 = 已交卷且未签发（已签发卷不计入待复核）。
         if (s.finalTotal == null) pendingReview += 1
       } else if (s.state === 'ABORTED') {
         abnormal += 1
@@ -235,15 +236,20 @@
     )
   })
 
+  // T-315 H（P1）：请求序号守卫——并发/乱序返回时只应用最新一次详情响应，
+  // 修复 SSE 高频触发下"机评/终评显示后又回退为未评分"的旧响应覆盖。
+  let detailRequestId = 0
   async function loadDetail(silent = false) {
     if (!props.sessionId) return
+    const requestId = ++detailRequestId
     if (!silent) loading.value = true
     try {
       const detail = await fetchTrainingSessionDetail(props.sessionId)
+      if (requestId !== detailRequestId) return
       session.value = detail
       sheets.value = detail.sheets || []
     } finally {
-      loading.value = false
+      if (requestId === detailRequestId) loading.value = false
     }
   }
 
@@ -301,7 +307,13 @@
           const target = sheets.value.find((item) => item.id === sheetId)
           if (target) {
             if (typeof data.state === 'string') target.state = data.state as TrainingSheetState
-            if (typeof data.totalScore === 'number') target.machineTotal = data.totalScore
+            if (typeof data.totalScore === 'number') {
+              // T-315 H：score 帧只在新值时合并（终评已显示时不被旧机评帧回退）。
+              const frameIsFinal = frame.event === 'review'
+              if (frameIsFinal || target.machineTotal == null) {
+                target.machineTotal = data.totalScore as number
+              }
+            }
           }
         }
         if (['state', 'key-event', 'control', 'score', 'review'].includes(frame.event)) {

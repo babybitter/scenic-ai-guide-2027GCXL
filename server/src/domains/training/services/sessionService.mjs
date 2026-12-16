@@ -349,14 +349,26 @@ export function getSessionDetail(sessionId) {
     .get(session.bank_row_id);
   const sheets = db
     .prepare(
-      `SELECT id, sheet_code AS sheetCode, trainee_id AS traineeId, slot, card_code AS cardCode,
-         state, bank_version AS bankVersion, index_version AS indexVersion,
-         first_answer_limit_ms AS firstAnswerLimitMs, total_limit_ms AS totalLimitMs,
-         over_time, seal_hash IS NOT NULL AS sealed, submitted_at AS submittedAt
-       FROM training_sheets WHERE session_id = ? ORDER BY trainee_id ASC, slot ASC`
+      `SELECT sh.id, sh.sheet_code AS sheetCode, sh.trainee_id AS traineeId, sh.slot,
+         sh.card_code AS cardCode, sh.state, sh.bank_version AS bankVersion,
+         sh.index_version AS indexVersion,
+         sh.first_answer_limit_ms AS firstAnswerLimitMs, sh.total_limit_ms AS totalLimitMs,
+         sh.over_time, sh.seal_hash IS NOT NULL AS sealed, sh.submitted_at AS submittedAt,
+         sh.question_end_at AS questionEndAt, sh.first_answer_kind AS firstAnswerKind,
+         sh.follow_up_happened AS followUpHappened,
+         m.total AS machineTotal, m.sheet_pass AS machineSheetPass,
+         f.total AS finalTotal, f.sheet_pass AS finalSheetPass
+       FROM training_sheets sh
+       LEFT JOIN training_scores m ON m.sheet_id = sh.id AND m.layer = 'machine'
+       LEFT JOIN training_scores f ON f.sheet_id = sh.id AND f.layer = 'final'
+       WHERE sh.session_id = ? ORDER BY sh.trainee_id ASC, sh.slot ASC`
     )
     .all(session.id);
+  // T-315 H（P1）：待复核统计按"已交卷且未签发"口径（已签发卷不再计入待复核）。
+  const pendingReviewCount = sheets.filter((row) => row.state === "SUBMITTED" && row.finalTotal == null).length;
+  const now = Date.now();
   return {
+    pendingReviewCount,
     id: session.id,
     title: session.title,
     mode: session.mode,
@@ -368,6 +380,8 @@ export function getSessionDetail(sessionId) {
     status: session.status,
     startedAt: session.started_at,
     createdBy: session.created_by,
+    // T-315 H（P1）：服务端时刻与全卷剩余时间（未交卷答卷按问句结束+总时限估算下限）。
+    serverNowMs: now,
     sheets
   };
 }

@@ -247,6 +247,15 @@
       try {
         const redeemed = await redeemTrainingDemoTicket(String(ticket).trim())
         sessionStorage.setItem('training_demo_token', redeemed.token)
+        // T-315 H（P1）：已兑换学员身份持久到本标签页 sessionStorage，顶栏显示演示学员
+        //（而非打开票据的管理员身份）；退出演示时一并清除。
+        sessionStorage.setItem(
+          'training_demo_identity',
+          JSON.stringify({
+            userName: redeemed.user?.userName || '',
+            displayName: redeemed.user?.displayName || ''
+          })
+        )
         isDemoSession.value = true
         ElMessage.success(`已进入学员 ${redeemed.user?.userName || ''} 的独立演示视图`)
       } catch {
@@ -265,6 +274,7 @@
 
   function exitDemoSession() {
     sessionStorage.removeItem('training_demo_token')
+    sessionStorage.removeItem('training_demo_identity')
     isDemoSession.value = false
     ElMessage.info('已清除当前标签页的演示学员令牌')
     if (window.opener) {

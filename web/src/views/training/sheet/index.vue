@@ -140,6 +140,7 @@
           :sheet-id="sheetId"
           :state="view.state"
           :retrieval-count="view.retrievalCount"
+          :open-materials="view.script?.openMaterials"
           @material-open="handleMaterialOpen"
           @evidence-select="handleEvidenceSelect"
         />

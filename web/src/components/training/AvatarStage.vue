@@ -51,7 +51,7 @@
   interface AvatarChild {
     enableAudio: () => void | Promise<void>
     speak: (text: string, emotion?: string) => Promise<boolean>
-    speakAudio?: (url: string) => Promise<boolean>
+    speakAudio?: (url: string, opts?: { emotion?: string; subtitle?: string }) => Promise<boolean>
     interrupt: () => void | Promise<void>
     getStatus: () => 'idle' | 'connecting' | 'ready' | 'speaking' | 'error'
   }
@@ -180,7 +180,11 @@
     playbackToken += 1
     const token = playbackToken
     speaking.value = true
-    subtitleSegments.value = [{ id: `${node.nodeId}-${playbackToken}`, text, emotion: 'neutral' }]
+    // T-315 H（P1）：透传节点情绪到字幕与 Live2D 驱动（不再固定 neutral）。
+    const emotion = String(node?.emotion || 'neutral')
+    subtitleSegments.value = [
+      { id: `${node.nodeId}-${playbackToken}`, text, emotion } as NarrationSegment
+    ]
     activeSubtitleIndex.value = 0
     fallbackText.value = text
 
@@ -195,7 +199,7 @@
         objectUrl = url
         const durationMs = await measureDurationMs(url)
         if (token !== playbackToken) return
-        const queued = await avatarRef.value.speakAudio(url)
+        const queued = await avatarRef.value.speakAudio(url, { emotion, subtitle: text })
         if (token !== playbackToken) return
         if (queued) {
           await waitForAvatarIdle(durationMs)
@@ -206,7 +210,7 @@
         objectUrl = url
         await playWithAudioElement(url)
       } else if (avatarUsable && avatarRef.value?.speak) {
-        const started = await avatarRef.value.speak(text)
+        const started = await avatarRef.value.speak(text, emotion)
         if (token !== playbackToken) return
         if (started) {
           await waitForAvatarIdle(null)
