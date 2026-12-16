@@ -801,18 +801,9 @@ export function controlSheet(sheetId, payload, body = {}) {
       if (firstAnswerExtendable) fields.first_answer_limit_ms = sheet.first_answer_limit_ms + extendFirstMs;
       updateSheet(db, sheet.id, fields);
     }
-    frames.push(...appendEvent(db, sheet, {
-      type: "HINT_SHOW",
-      actor: "instructor",
-      modality: "none",
-      target: sheet.id ? `sheet:${sheet.id}` : "",
-      payload: {
-        control: action,
-        extendMs: action === "extend" ? extendMs : null,
-        extendFirstMs: firstAnswerExtendable ? extendFirstMs : null,
-        reason: body?.reason || ""
-      }
-    }).frames);
+    // T-315 B（P0-3）：监考控制（暂停/继续/延时/中止）不再写入 HINT_SHOW 行为事件——
+    // 控制动作不是答题提示，不得让 G1"无提示首答"失败。审计保留在管理审计日志
+    // （recordAdminAudit）与 SSE control 帧中，冻结事件词表不变。
   });
   apply();
   publishFrames(frames);

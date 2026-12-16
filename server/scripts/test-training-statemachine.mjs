@@ -325,6 +325,27 @@ try {
     assert.ok(audit.n >= 1, "中止应写入审计日志");
   });
 
+  await check("T-315 B：监考控制（pause/extend）不写 HINT_SHOW 事件，与答题提示分离", async () => {
+    const { sheetIds } = await createSessionFor(traineeBToken, traineeB, "控制分离测试");
+    const sheetId = sheetIds[0];
+    await request("POST", `/api/training/sheets/${sheetId}/open`, traineeBToken);
+    const db = getDb();
+    const countBefore = db.prepare("SELECT COUNT(*) AS n FROM training_events WHERE sheet_id = ?").get(sheetId).n;
+    const limitBefore = db.prepare("SELECT total_limit_ms FROM training_sheets WHERE id = ?").get(sheetId).total_limit_ms;
+    await request("POST", `/api/training/sheets/${sheetId}/control`, instructorToken, { action: "pause", reason: "维持秩序" });
+    await request("POST", `/api/training/sheets/${sheetId}/control`, instructorToken, { action: "extend", extendMs: 30000 });
+    await request("POST", `/api/training/sheets/${sheetId}/control`, instructorToken, { action: "resume" });
+    const hintRows = db
+      .prepare("SELECT COUNT(*) AS n FROM training_events WHERE sheet_id = ? AND type = 'HINT_SHOW'")
+      .get(sheetId).n;
+    assert.equal(hintRows, 0, "监考控制不得写 HINT_SHOW（答题提示与监考控制分离）");
+    const countAfter = db.prepare("SELECT COUNT(*) AS n FROM training_events WHERE sheet_id = ?").get(sheetId).n;
+    assert.equal(countAfter, countBefore, "监考控制不得新增任何行为事件");
+    // 时限确实被延长。
+    const limitAfter = db.prepare("SELECT total_limit_ms FROM training_sheets WHERE id = ?").get(sheetId).total_limit_ms;
+    assert.equal(limitAfter, limitBefore + 30000, `extend 应更新总限时 ${limitBefore} → ${limitAfter}`);
+  });
+
   await check("⑧ 已封存答卷拒绝全部控制动作（含 pause/resume/extend/abort）且封存哈希完好（T-213 Fix-1）", async () => {
     const db = getDb();
     const sheet = db

@@ -206,6 +206,15 @@ if (groupFlag === "event" || groupFlag === "all") {
       { pass: false, reasonIncludes: "超时" }, "超时首答");
     assertRule(rules, "R8.first-answer-time", ctx({ events: [event(8, "SEARCH")] }),
       { pass: false, uncertain: true }, "无首答事件 uncertain");
+    // T-315 B：恰好等于时限判通过（tMs > limit 才失败）；tMs 缺失不得当 0 秒。
+    assertRule(rules, "R8.first-answer-time", ctx({ events: [event(8, "FIRST_ANSWER", { tMs: 15000 })] }),
+      { pass: true, reasonIncludes: "15 秒" }, "恰好等于 15 秒时限");
+    assertRule(rules, "R8.first-answer-time", ctx({ events: [event(8, "FIRST_ANSWER", { tMs: 15763 })] }),
+      { pass: false, reasonIncludes: "15.8 秒" }, "15,763ms 超时（P0-3 复现场景）");
+    assertRule(rules, "R8.first-answer-time", ctx({ events: [event(8, "FIRST_ANSWER", { payload: { kind: "ok", overTime: false } })] }),
+      { pass: false, uncertain: true }, "tMs 缺失 uncertain（不得按 0 秒通过）");
+    assertRule(rules, "R8.first-answer-time", ctx({ events: [event(8, "FIRST_ANSWER", { tMs: 0 })] }),
+      { pass: true, reasonIncludes: "0 秒" }, "tMs=0 是合法即时提交，区别于缺失");
   });
 
   check("R9.verify-happened：确认稿前有查证/无查证/无确认稿 uncertain", () => {

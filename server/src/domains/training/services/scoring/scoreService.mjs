@@ -60,15 +60,25 @@ export function assembleScoreInput(sheetId) {
        FROM training_events WHERE sheet_id = ? ORDER BY seq ASC`
     )
     .all(sheet.id)
-    .map((row) => ({
-      seq: row.seq,
-      type: row.type,
-      actor: row.actor,
-      modality: row.modality,
-      tMs: row.client_t_ms,
-      target: row.target,
-      payload: row.payload_json ? JSON.parse(row.payload_json) : {}
-    }));
+    .map((row) => {
+      // T-315 B：首答计时以服务端实耗为准（submitFirstAnswer 写入的 t_first_ms =
+      // 服务端收到首答时刻 - 问句结束确认时刻），客户端相对时间仅供展示与回放。
+      // 模拟导入链路两值同源；t_first_ms 缺失时回退事件自身时刻（兼容历史数据）。
+      const serverFirstMs = sheet.t_first_ms == null ? null : Number(sheet.t_first_ms);
+      const isFirstAnswer = row.type === "FIRST_ANSWER";
+      const tMs = isFirstAnswer && serverFirstMs != null && Number.isFinite(serverFirstMs)
+        ? serverFirstMs
+        : row.client_t_ms;
+      return {
+        seq: row.seq,
+        type: row.type,
+        actor: row.actor,
+        modality: row.modality,
+        tMs,
+        target: row.target,
+        payload: row.payload_json ? JSON.parse(row.payload_json) : {}
+      };
+    });
   const pendingRows = db
     .prepare("SELECT * FROM training_pending_items WHERE sheet_id = ? AND registered = 1 ORDER BY id DESC")
     .all(sheet.id);
@@ -171,6 +181,73 @@ function insertMachineScore(db, sheet, output, profile) {
 }
 
 /**
+ * @description 从已落库的 machine 评分行重建完整 ScoreOutput（T-315 B 统一复用构造）。
+ * 与首次评分输出保持同一业务构造：firstAnswerPass 只看 G1（G2 独立）、reviewOrder
+ * 按"关键错误相关失败项 → 其余失败项 → 通过项"排序、routeReasons 按同一规则重算。
+ * @param {object} db 数据库实例。
+ * @param {object} sheet 答卷行。
+ * @param {object} row machine 评分行。
+ * @returns {Promise<object>} ScoreOutput（与首次评分逐字段同构，provenance 来自落库行）。
+ */
+async function reconstructScoreOutput(db, sheet, row) {
+  const items = JSON.parse(row.items_json || "{}");
+  const profileRow = db
+    .prepare("SELECT thresholds_json FROM training_scoring_profiles WHERE id = ? AND version = ?")
+    .get(row.profile_id || "default", row.profile_version || 1);
+  const thresholds = profileRow?.thresholds_json ? JSON.parse(profileRow.thresholds_json) : { passTotalMin: 8 };
+  const criticalCodes = (row.critical_codes || "").split("|").filter(Boolean);
+  const processCodes = (row.process_codes || "").split("|").filter(Boolean);
+  // reviewOrder：与 evaluateSheet 同一算法——关键错误涉及子项（字母序）→ 其余失败项（字母序）→ 通过项（固定键序）。
+  const ITEM_KEYS = ["F1", "F2", "C1", "C2", "V1", "V2", "B1", "B2", "G1", "G2"];
+  const criticalSet = new Set(criticalCodes);
+  const failed = ITEM_KEYS.filter((key) => items[key] && items[key].pass === false);
+  const criticalRelated = failed
+    .filter((key) => (items[key]?.errorCodes || []).some((code) => criticalSet.has(code)))
+    .sort((a, b) => a.localeCompare(b));
+  const otherFailed = failed
+    .filter((key) => !criticalRelated.includes(key))
+    .sort((a, b) => a.localeCompare(b));
+  const passedItems = ITEM_KEYS.filter((key) => items[key]?.pass === true);
+  const reviewOrder = [...new Set([...criticalRelated, ...otherFailed, ...passedItems])];
+  const uncertainItems = ITEM_KEYS.filter((key) => items[key]?.uncertain === true);
+  const lowAsr = db
+    .prepare("SELECT COUNT(*) AS n FROM training_turns WHERE sheet_id = ? AND asr_confidence IS NOT NULL AND asr_confidence < 0.6")
+    .get(sheet.id).n > 0;
+  const routeReasons = [];
+  if (uncertainItems.length > 0) routeReasons.push("uncertain_band");
+  if (sheet.record_complete === 0) routeReasons.push("record_incomplete");
+  if (criticalCodes.includes("CE-06")) routeReasons.push("safety_item_failed");
+  if (lowAsr) routeReasons.push("low_asr_confidence");
+  return {
+    items,
+    totalScore: row.total,
+    criticalErrors: criticalCodes.map((code) => ({ code })),
+    processDefects: processCodes.map((code) => ({ code })),
+    verdict: {
+      sheetPass: row.sheet_pass === 1,
+      // T-315 B：firstAnswerPass 只看 G1（G2 独立），与首次评分一致。
+      firstAnswerPass: items.G1?.pass === true,
+      passTotalMin: thresholds.passTotalMin ?? 8
+    },
+    review: {
+      routedToManual: row.routed_to_manual === 1,
+      routeReasons: row.routed_to_manual === 1 ? routeReasons : [],
+      reviewOrder,
+      uncertainItems
+    },
+    retrain: JSON.parse(row.retrain_json || "{}"),
+    provenance: {
+      engineVersion: row.engine_version || "1.0.0",
+      profileId: row.profile_id,
+      profileVersion: row.profile_version,
+      evaluatedAt: new Date(row.created_at).toISOString(),
+      eventCount: db.prepare("SELECT COUNT(*) AS n FROM training_events WHERE sheet_id = ?").get(sheet.id).n,
+      sealHash: sheet.seal_hash || "0".repeat(64)
+    }
+  };
+}
+
+/**
  * @description 执行评分（幂等）：已有 machine 记录且未显式 recompute 时直接返回已有结果。
  * @param {number} sheetId 答卷 ID。
  * @param {{recompute?: boolean}} [options] 选项。
@@ -195,54 +272,17 @@ export async function scoreSheet(sheetId, options = {}) {
   const existing = db
     .prepare(
       `SELECT id, items_json, total, critical_codes, process_codes, sheet_pass,
-         routed_to_manual, retrain_json, profile_id, profile_version, created_at
+         routed_to_manual, retrain_json, profile_id, profile_version, engine_version, created_at
        FROM training_scores WHERE sheet_id = ? AND layer = 'machine'`
     )
     .get(sheet.id);
   if (existing && options.recompute !== true) {
     // 幂等返回：已有 machine 记录直接复用并补齐完整 ScoreOutput 契约（不插第二条）。
-    const items = JSON.parse(existing.items_json || "{}");
-    const profileRow = db
-      .prepare("SELECT thresholds_json FROM training_scoring_profiles WHERE id = ? AND version = ?")
-      .get(existing.profile_id || "default", existing.profile_version || 1);
-    const thresholds = profileRow?.thresholds_json ? JSON.parse(profileRow.thresholds_json) : { passTotalMin: 8 };
-    const criticalCodes = (existing.critical_codes || "").split("|").filter(Boolean);
-    const processCodes = (existing.process_codes || "").split("|").filter(Boolean);
-    const reviewOrder = Object.entries(items)
-      .filter(([, item]) => item && item.pass === false)
-      .map(([key]) => key)
-      .sort();
-    const uncertainItems = Object.entries(items)
-      .filter(([, item]) => item && item.uncertain === true)
-      .map(([key]) => key);
+    // T-315 B：复用输出统一由 reconstructScoreOutput 重建，与首次评分业务值逐字段一致。
+    const output = await reconstructScoreOutput(db, sheet, existing);
     return {
       scoreId: existing.id,
-      output: {
-        items,
-        totalScore: existing.total,
-        criticalErrors: criticalCodes.map((code) => ({ code })),
-        processDefects: processCodes.map((code) => ({ code })),
-        verdict: {
-          sheetPass: existing.sheet_pass === 1,
-          firstAnswerPass: items.G1?.pass === true && items.G2?.pass === true,
-          passTotalMin: thresholds.passTotalMin ?? 8
-        },
-        review: {
-          reviewOrder,
-          uncertainItems,
-          routedToManual: existing.routed_to_manual === 1,
-          routeReasons: existing.routed_to_manual === 1 ? ["reused_machine_score"] : []
-        },
-        retrain: JSON.parse(existing.retrain_json || "{}"),
-        provenance: {
-          engineVersion: "1.0.0",
-          profileId: existing.profile_id,
-          profileVersion: existing.profile_version,
-          evaluatedAt: new Date(existing.created_at).toISOString(),
-          eventCount: db.prepare("SELECT COUNT(*) AS n FROM training_events WHERE sheet_id = ?").get(sheet.id).n,
-          sealHash: sheet.seal_hash || "0".repeat(64)
-        }
-      },
+      output,
       reused: true,
       sheetState: sheet.state
     };

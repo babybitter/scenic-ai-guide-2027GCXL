@@ -55,11 +55,13 @@ export function extractFirstAnswerMeta(events) {
   const list = Array.isArray(events) ? events : [];
   const event = list.find((item) => item?.type === "FIRST_ANSWER") || null;
   if (!event) return { hasFirst: false, seq: null, tMs: null, kind: null, event: null };
-  const tMs = Number(event.tMs);
+  // T-315 B：tMs 缺失（null/undefined）不得经 Number(null)=0 变成"0 秒提交"；
+  // 缺失、0 与超时是三种不同判定（R8 分别处理）。
+  const tMs = event.tMs == null ? null : Number(event.tMs);
   return {
     hasFirst: true,
     seq: event.seq == null ? null : Number(event.seq),
-    tMs: Number.isFinite(tMs) ? tMs : null,
+    tMs: tMs != null && Number.isFinite(tMs) ? tMs : null,
     kind: kindFromPayload(event.payload),
     event
   };

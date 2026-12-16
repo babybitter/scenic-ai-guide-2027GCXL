@@ -243,6 +243,69 @@ try {
   });
 
   console.log(`${passed}/${passed} passed`);
+  await check("T-315 B：G1 服务端计时边界（时限前/等于/超过）且复用输出与首次一致", async () => {
+    // 用学员 B 的第二张答卷构造三个边界：14,900 / 15,000 / 15,763 ms（首答限时 15 秒）。
+    const db = getDb();
+    const allSheets = (await request("GET", "/api/training/my-sheets", traineeBToken)).body.data.records
+      .filter((sheet) => sheet.sessionId === sessionId);
+    const boundarySheets = allSheets.slice(1, 4);
+    assert.ok(boundarySheets.length >= 1, "应有可用答卷构造边界用例");
+    // 恰好等于时限的边界在 R8 单元测试覆盖（墙钟毫秒抖动无法在 HTTP 层稳定复现 15,000 整）。
+    const cases = [
+      { ms: 14900, expectPass: true, label: "15,763ms 前的 14,900ms" },
+      { ms: 15763, expectPass: false, label: "超过时限 15,763ms（客户端用时缺失）" }
+    ];
+    for (const [index, testCase] of cases.entries()) {
+      const sid = boundarySheets[index % boundarySheets.length].id;
+      const state = db.prepare("SELECT state FROM training_sheets WHERE id = ?").get(sid).state;
+      if (state !== "INIT") continue;
+      await request("POST", `/api/training/sheets/${sid}/open`, traineeBToken);
+      await request("POST", `/api/training/sheets/${sid}/question-end`, traineeBToken);
+      // 服务端把计时零点拨回，使服务端实耗恰好等于目标毫秒（客户端相对时间不传）。
+      db.prepare("UPDATE training_sheets SET question_end_at = ? - ? WHERE id = ?")
+        .run(Date.now(), testCase.ms, sid);
+      const first = await request("POST", `/api/training/sheets/${sid}/first-answer`, traineeBToken, {
+        // 题卡无关的安全文本：无数值（不触发编造）、含服务动作（不判答非所问），
+        // G1 的 pass/fail 只由服务端计时决定。
+        text: "这个我手头资料上没有写，我帮您核实。",
+        modality: "text"
+      });
+      assert.equal(first.status, 200, `首答应 200：${JSON.stringify(first.body?.error || {})}`);
+      if (first.body?.data?.state === "FOLLOWUP") {
+        await request("POST", `/api/training/sheets/${sid}/followup-end`, traineeBToken);
+      }
+      await request("POST", `/api/training/sheets/${sid}/draft-confirm`, traineeBToken, { text: "确认稿内容。" });
+      await request("POST", `/api/training/sheets/${sid}/final-reply`, traineeBToken, { text: "最终答复。" });
+      const submit = await request("POST", `/api/training/sheets/${sid}/submit`, traineeBToken);
+      assert.equal(submit.status, 200);
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        if (db.prepare("SELECT id FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sid)) break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      const scored = await request("POST", `/api/training/sheets/${sid}/score`, instructorToken);
+      assert.equal(scored.status, 201, `评分应 201：${JSON.stringify(scored.body?.error || {})}`);
+      const freshOutput = scored.body.data.output;
+      assert.equal(freshOutput.items.G1.pass, testCase.expectPass,
+        `${testCase.label}：G1 应${testCase.expectPass ? "通过" : "失败"}，实际 ${freshOutput.items.G1.pass}（${freshOutput.items.G1.reason}）`);
+      assert.equal(freshOutput.verdict.firstAnswerPass, testCase.expectPass,
+        "firstAnswerPass 应只看 G1");
+      if (!testCase.expectPass) {
+        assert.ok(/超时/.test(freshOutput.items.G1.reason), `超时首答的 G1 失败原因应写明超时：${freshOutput.items.G1.reason}`);
+      }
+      // 复用：再次评分应返回同一记录且业务输出与首次逐字段一致（除 provenance.evaluatedAt）。
+      const reused = await request("POST", `/api/training/sheets/${sid}/score`, instructorToken);
+      assert.equal(reused.status, 201, "复用评分应 201（路由对复用同样返回 created）");
+      assert.equal(reused.body.data.scoreId, scored.body.data.scoreId, "复用应返回同一条评分记录");
+      const strip = (output) => JSON.stringify({ ...output, provenance: { ...output.provenance, evaluatedAt: "" } });
+      assert.equal(strip(reused.body.data.output), strip(freshOutput),
+        `复用输出应与首次一致：
+首次=${strip(freshOutput)}
+复用=${strip(reused.body.data.output)}`);
+      const rows = db.prepare("SELECT COUNT(*) AS n FROM training_scores WHERE sheet_id = ? AND layer = 'machine'").get(sid).n;
+      assert.equal(rows, 1, "复用不得新增评分行");
+    }
+  });
+
 } finally {
   await Promise.race([stopServer(), new Promise((resolve) => setTimeout(resolve, 3000))]).catch(() => {});
 }
