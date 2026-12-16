@@ -308,13 +308,26 @@ export function submitFirstAnswer(sheetId, payload, body = {}) {
   const targetState = followUpDecision.triggered ? next : canTransition(sheet.state, "first-answer-skip-followup");
   const frames = [];
   const apply = db.transaction(() => {
-    appendTurn(db, sheet, {
+    const turn = appendTurn(db, sheet, {
       role: "trainee",
       kind: "first_answer",
       text: String(body?.text || ""),
       tMs: tFirstMs,
       asrConfidence: body?.asrConfidence == null ? null : Number(body.asrConfidence)
     });
+    // T-315 G：先上传后建轮次的关联——把本卷"无轮次"的首答录音挂到新轮次上
+    //（重录时只保留最近一条；同一录音不重复关联）。
+    const orphanRecording = db
+      .prepare(
+        `SELECT id FROM training_recordings
+         WHERE sheet_id = ? AND turn_id IS NULL AND kind = 'first_answer'
+         ORDER BY id DESC LIMIT 1`
+      )
+      .get(sheet.id);
+    if (orphanRecording) {
+      db.prepare("UPDATE training_recordings SET turn_id = ? WHERE id = ?").run(turn.id, orphanRecording.id);
+      db.prepare("UPDATE training_turns SET recording_id = ? WHERE id = ?").run(orphanRecording.id, turn.id);
+    }
     frames.push(...appendEvent(db, sheet, {
       type: "FIRST_ANSWER",
       actor: "trainee",

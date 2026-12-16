@@ -109,9 +109,35 @@
     (timeline.value?.events || []).filter((ev) => ev.seq <= currentMaxSeq.value)
   )
 
+  // T-315 G（P1）：轮次可见性按"事件 ↔ 轮次"稳定引用配对定位——第 n 个 kind 轮次
+  // 配第 n 个对应类型事件（同类型按序一一对应），事件 seq ≤ 播放游标即显示。
+  // 不再拿客户端相对时间（client_t_ms）与服务端计时（turns.t_ms）混比。
+  const EVENT_TYPE_BY_TURN_KIND: Record<string, string> = {
+    question: 'DH_UTTER_END',
+    first_answer: 'FIRST_ANSWER',
+    draft_confirm: 'DRAFT_CONFIRM',
+    final_reply: 'FINAL_REPLY_SUBMIT',
+    clarify_ask: 'TEXT_SUBMIT',
+    persona_answer: 'TEXT_SUBMIT'
+  }
+  const pairedEventSeqs = computed(() => {
+    const counters = new Map<string, number>()
+    const seqsByTurnId = new Map<string, number>()
+    for (const turn of timeline.value?.turns || []) {
+      const type = EVENT_TYPE_BY_TURN_KIND[turn.kind]
+      if (!type) continue
+      const index = counters.get(turn.kind) ?? 0
+      counters.set(turn.kind, index + 1)
+      const matching = (timeline.value?.events || []).filter((ev) => ev.type === type)
+      seqsByTurnId.set(turn.id, matching[index]?.seq ?? Number.MAX_SAFE_INTEGER)
+    }
+    return seqsByTurnId
+  })
   const visibleTurns = computed<TrainingTurnItem[]>(() => {
-    const maxTime = visibleEvents.value.reduce((max, ev) => Math.max(max, ev.clientTMs ?? 0), 0)
-    return (timeline.value?.turns || []).filter((turn) => turn.tMs == null || turn.tMs <= maxTime)
+    return (timeline.value?.turns || []).filter((turn) => {
+      const seq = pairedEventSeqs.value.get(turn.id)
+      return seq == null || seq <= currentMaxSeq.value
+    })
   })
 
   import type { NarrationSegment } from '@/types/map-guide'

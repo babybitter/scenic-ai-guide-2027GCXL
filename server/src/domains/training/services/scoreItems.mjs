@@ -38,9 +38,13 @@ export function normalizeScoreItems(raw) {
     } else if (typeof value === "number") {
       result[key] = { pass: value === 1 };
     } else if (typeof value === "object") {
+      // T-315 G：复核视图保留规则 ID、证据引用与理由代码（供三栏复核联动高亮）。
       result[key] = {
         pass: value.pass === true || value.pass === 1,
-        ...(value.reason != null ? { reason: String(value.reason) } : {})
+        ...(value.reason != null ? { reason: String(value.reason) } : {}),
+        ...(value.reasonCode != null ? { reasonCode: String(value.reasonCode) } : {}),
+        ...(value.ruleId != null ? { ruleId: String(value.ruleId) } : {}),
+        ...(Array.isArray(value.evidence) ? { evidence: value.evidence } : {})
       };
     } else {
       result[key] = { pass: null };

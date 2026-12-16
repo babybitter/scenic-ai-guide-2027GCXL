@@ -204,6 +204,23 @@ export function getReviewPack(sheetId, authPayload, query = {}) {
     .all(sheet.id)
     .map((row) => ({ ...row, payload: row.payload_json ? JSON.parse(row.payload_json) : null }));
   const profile = getSessionProfile(db, sheet);
+  // T-315 G（P1）：复核包返回对话轮次（含受控录音索引 recordingId）与录音登记
+  //（受控索引：id/turnId/kind/时长/哈希，不返回磁盘路径）——修复复核页
+  // "暂无对话转写记录 / 本答卷无上传录音"。
+  const turns = db
+    .prepare(
+      `SELECT id AS turnId, seq_no AS seqNo, role, kind, text, t_ms AS tMs,
+         asr_confidence AS asrConfidence, recording_id AS recordingId
+       FROM training_turns WHERE sheet_id = ? ORDER BY seq_no ASC`
+    )
+    .all(sheet.id);
+  const recordings = db
+    .prepare(
+      `SELECT id AS recordingId, turn_id AS turnId, kind, mime_type AS mimeType,
+         byte_size AS byteSize, duration_ms AS durationMs, sha256, created_at AS createdAt
+       FROM training_recordings WHERE sheet_id = ? ORDER BY id ASC`
+    )
+    .all(sheet.id);
   return {
     sheet: {
       sheetId: sheet.id,
@@ -213,6 +230,8 @@ export function getReviewPack(sheetId, authPayload, query = {}) {
       sealHash: sheet.seal_hash,
       recordComplete: sheet.record_complete === 1
     },
+    turns,
+    recordings,
     machine: machineRow ? toScoreView(machineRow) : null,
     raters: visibleRaters.map(toScoreView),
     final: finalRow ? toScoreView(finalRow) : null,

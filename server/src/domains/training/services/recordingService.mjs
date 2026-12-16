@@ -175,10 +175,18 @@ export async function uploadRecording({ sheetId, authPayload, file, fields = {} 
     storagePathHolder.value = `${sheet.id}/${recordingIdHolder.value}${extension}`;
     db.prepare("UPDATE training_recordings SET storage_path = ? WHERE id = ?")
       .run(storagePathHolder.value, recordingIdHolder.value);
-    if (turnId && transcription) {
-      db.prepare(
-        "UPDATE training_turns SET asr_confidence = ?, recording_id = ? WHERE id = ? AND sheet_id = ?"
-      ).run(transcription.confidence, recordingIdHolder.value, turnId, sheet.id);
+    if (turnId) {
+      // T-315 G：录音与轮次的关联不依赖转写是否成功——有 turnId 即回写
+      // recording_id；转写成功时同时落 asr_confidence。
+      if (transcription) {
+        db.prepare(
+          "UPDATE training_turns SET asr_confidence = ?, recording_id = ? WHERE id = ? AND sheet_id = ?"
+        ).run(transcription.confidence, recordingIdHolder.value, turnId, sheet.id);
+      } else {
+        db.prepare(
+          "UPDATE training_turns SET recording_id = ? WHERE id = ? AND sheet_id = ?"
+        ).run(recordingIdHolder.value, turnId, sheet.id);
+      }
     }
   });
   apply();
