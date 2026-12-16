@@ -191,3 +191,46 @@ Nginx 需要转发普通 API、SSE 流式响应和 WebSocket 升级请求，并�
 - 数字人无法连接：游客端自动切换为“文本模式”，问答与讲解仍可用。
 - 云端大模型 / 语音不可用：设 `DEMO_MODE=true`，系统回退到本地答案与提示。
 - 数据库损坏：`npm run db:init` 重新初始化（会重置演示数据）。
+
+## 九、实训考核域启动与使用
+
+实训考核域（`/api/training/*`、`/api/admin/training/*`）随同一后端进程启动，无独立部署单元：完成 §三/§四 的启动步骤后即可访问 `http://127.0.0.1:5178/api/training/health`（匿名 200）确认域已挂载。接口调用顺序、双频道 SSE 与评分/双盲/签发说明见 `docs/training-api-guide.md`，评分口径见 `docs/training-scoring-rules.md`，题库编写见 `docs/training-bank-authoring.md`。
+
+### 模拟数据导入（480 人档，仅用于联调）
+
+```bash
+cd server
+SQLITE_PATH=/tmp/sim-t104.sqlite node scripts/training-import-sim.mjs --dataset ../simulation/out/topic
+```
+
+- 目标库由 `SQLITE_PATH` 决定（不设置会写入正式 `server/data/scenic.sqlite`，导入演示数据前务必显式指定临时/演示库路径）；
+- 导入内容：24 卡扁平题库 + 480 人档 8,887 份答卷、102,902 条事件、三层评分与复核；幂等可重复执行；
+- `--participants 20` 可快速试跑前 20 名参与者；`--dataset ../simulation/out/large` 支持导入 24,000 人大档（流式逐行读取，须使用独立临时库并在用后清理 `-wal`/`-shm` 旁文件，严禁写入正式库）；
+- 导入账号为占位密码（仅本地联调），学员 `P******`、评分人角色 `instructor`。
+
+### 双浏览器会话隔离与一次性演示票据
+
+- 教员端与学员端使用两个独立浏览器配置文件（或一个普通窗口 + 一个无痕窗口）分别登录，避免共享 localStorage 造成角色串扰；
+- 单浏览器演示双角色：教员在复核页调用 `POST /api/admin/training/demo-ticket`（`{traineeId}`）签发 60 秒一次性票据，新开标签页由系统自动经 `POST /api/training/demo-ticket/redeem` 换取仅限该学员的短期令牌（存于 `sessionStorage.training_demo_token`，仅当前标签页生效、关闭即失效，可访问本人答卷、任何管理端接口一律 403）；
+- 票据单次核销即作废，超时（>60s）兑换返回 401，需重新签发。
+
+### 桌面端（Electron）实训演练
+
+桌面端使用 Electron 43 运行同一 Web 构建产物，实训演练数据与主库隔离时通过环境变量指定独立用户数据目录：
+
+```powershell
+$env:DESKTOP_USER_DATA_DIR = "$env:TEMP\scenic-desktop-demo"; npm run desktop
+```
+
+- `DESKTOP_USER_DATA_DIR` 未设置时使用 Electron 默认用户目录；演示机上建议每次演示指向全新目录，避免上一场的 `sessionStorage`/缓存残留；
+- 桌面端可设 `DESKTOP_USE_NODE_SQLITE=1` 走 `node:sqlite` 适配链路（与 `better-sqlite3` 双链路兼容）；
+- 真实麦克风一回合演练需在系统设置中授予桌面应用麦克风权限；无麦克风/无讯飞凭证时自动降级为文本输入与本地 Live2D Haru（问句文本完整可读，见 `docs/training-resilience-report.md`）。
+
+### 实训域常用机检命令（server/）
+
+```bash
+npm run test:training:e2e        # 三类核心题卡端到端联调（10 组闭环）
+npm run test:training:security   # 权限矩阵/越权/防篡改/票据隔离（6 组）
+npm run bench:training           # 50 并发 SSE + 单卷评分 + 万级 KPI 压测
+npm run test:training:all        # 实训域全量脚本串跑
+```
