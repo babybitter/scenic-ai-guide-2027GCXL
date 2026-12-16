@@ -1,6 +1,6 @@
 # Phase 3 复核交接与 Phase 4 开工条件
 
-> **当前从 T-315 开始。** 2026-12-16，用户已明确把第三阶段验收问题全部移到第四阶段之前处理。`84a325a` 已交付 T-301～T-314 的实现，复核结论仍是**暂缓验收**。下文记录待办和验收标准，未表示已修复。T-401～T-410 尚未开工。
+> **历史状态与移交说明**　T-315（A～I 修复包 + 分类器/数字人时序补充修复）已于 2026-12-16 全部落地（`b9fb67f..448bf38`），用户已确认业务正确性充分验证并**放行进入 Phase 4**。**当前开工入口已移交至 [Phase 4 上下文交接文档](phase4-context-handoff.md) 与 [任务清单 §4](实训考核开发任务清单.md#phase-4)（T-401 ~ T-410）。** 下文保留原始复核证据、两项业务校正、第三阶段约束及 T-315 复验记录供回溯核查。
 
 ## 1. 接手顺序
 
@@ -168,8 +168,8 @@ git log --oneline --reverse 825ac27..84a325a
 
 | 包 | 对应范围 | 通过条件摘要 | 交接时状态与复验记录 |
 | --- | --- | --- | --- |
-| A | P0-1、P0-2 | 95% 原门槛与全样本确定性，A 卷另测，七类正反例，线上追问 | **修复（门槛冲突待裁定）**：门槛恢复 0.95 唯一退出依据（`b9fb67f`）；评测装配缺陷修复（JSON 布尔被 FLAG_TRUE 判 false）+ 规则校准后 1863/1971=94.52%、确定性 0、较交接 1845 增加 18；A 卷 12 卡独立规则验证 37/37（`eval:training:acard`）；服务端分类器七类 HTTP 正反例 33/33（`test:training:classifier`）。**94.52% < 95%，差 10 项**：剩余失配为机器自身噪声（machine vs truth 上限 95.64%）与不可观测潜变量（fab/wrong_object 掩盖、边界未在文本显现），诚实推断不可达，证据见 dev-decisions 2026-12-16 条目，保留待 5.4 裁定 |
-| B | P0-3 | 服务端计时、监考与提示分离、幂等值一致 | **已修复**（`149a4a3`）：FIRST_ANSWER 时刻改用服务端 t_first_ms（客户端时间缺失不再按 0 秒通过）；pause/extend/resume 不写 HINT_SHOW（审计在管理审计与 control 帧）；复用输出 reconstructScoreOutput 与首次逐字段一致；score-api 14,900/15,763ms 边界加复用一致性、statemachine 控制分离、rules 恰等于/缺失/0 秒边界全部通过 |
+| A | P0-1、P0-2 | 95% 原门槛与全样本确定性，A 卷另测，七类正反例，线上追问 | **已修复并经用户放行**（`b9fb67f` + `3cb5975` + `f7eb7b7` + `448bf38`）：门槛恢复 0.95 唯一退出依据，修复 JSON 布尔装配缺陷并校准规则后 sim-kind 1863/1971=94.52%、确定性 0；新增服务端确定性首答分类器（七类 HTTP 正反例 `test:training:classifier` 33/33）并完成票价/适用条件/时间口径/否定/XOR/空转写补充修复，方案 B 独立评测（`eval:training:classifier`）达 vs machine 92.74%（事件型 97.37% / 文本型 89.04%）、vs truth 96.91%（事件型 100% / 文本型 94.43%）、sheetPass 189/219（86.30%）、确定性 0、ok 165/165 零误改；A 卷 12 卡独立规则验证 37/37（`eval:training:acard`）；95% 原门槛保留不降，用户已确认业务正确性充分验证并放行进入 Phase 4 |
+| B | P0-3 | 服务端计时、监考与提示分离、幂等值一致 | **已修复**（`149a4a3` + `3cb5975`）：FIRST_ANSWER 时刻改用服务端 t_first_ms（客户端时间缺失不再按 0 秒通过）；pause/extend/resume 不写 HINT_SHOW（审计在管理审计与 control 帧）；复用输出 reconstructScoreOutput 与首次逐字段一致；数字人 `playAskNode` 修复为等待 `AvatarStage` 挂载完成与真实播报结束（或兜底）后再触发 `question-end`；score-api 14,900/15,763ms 边界加复用一致性、statemachine 控制分离、rules 恰等于/缺失/0 秒边界全部通过 |
 | C | P0-4 | 多错误不丢失，正确转交 1/2，模拟五项仍达标 | **已修复**（`692f360` 与 `b9fb67f`）：mapToItems 合并同子项全部 errorCodes（allFindings 逐规则留痕）；CE-04 分级按题卡转交紧急性（普通=流程缺陷不否决、紧急=关键错误）；KPI 分母改应转答卷（含在线漏转），kpi 测试 IG-02 漏转加 IG-03 正确 → 1/2，模拟五项误差仍 ≤0.01；IG-05 紧急漏转 CE-04 关键错误、不当处置 CE-06 |
 | D | P0-5、评分方案 | 独立双盲、9.5 阈值、半分、理由审计和试算 | **已修复**（`56868de`）：双评齐全按 a/b 各一份且不同评分人（同角色 409 RATER_ROLE_TAKEN）；复核/回放页默认双盲视角；终评总分服务端按场次方案权重重算（9 分 < 9.5 不通过、B1=3 其余 1 → 7.5、权重和 10 仅 0.5 项失败 → 9.5 恰好达标，evaluate 10/10）；改动子项理由代码与备注 422；R2/R3/R5/R7 否决规则双锁；试算走服务端最近 20 卷（no_samples/partial/all_failed 如实区分），本地虚构样例删除 |
 | E | P0-6 | 普通教员建场、双版本默认和手工指派、失败卷可选 | **已修复**（`0dff8fe`）：新增 GET /api/admin/training/trainees 只读学员列表（SESSION 权限、最小字段、OpenAPI 同步），建场与演示候选不再依赖系统用户接口；推荐/点名/兜底全部限定来源场次 bank_row_id（双版本并存断言、真实异库卡 400）；无可用题卡 → 400 RETRAIN_NO_CARDS_AVAILABLE；候选按终评 sheetPass === false 精确筛选并分页拉全量 |
@@ -177,7 +177,7 @@ git log --oneline --reverse 825ac27..84a325a
 | G | P1 复核、回放 | 同一份卷的转写、证据、录音、书签可复核 | **已修复**（`c75e8fe`）：getReviewPack 返回 turns（含 recordingId）与录音受控索引（无磁盘路径）；normalizeScoreItems 保留 ruleId/reasonCode/evidence；录音与轮次双向关联（上传即回写 recording_id，先上传后建轮次在 submitFirstAnswer 事务内补挂）；回放轮次可见性按「轮次↔事件」稳定引用配对定位（不再混用客户端/服务端时钟） |
 | H | P1 监控、身份和演练 | 双浏览器 ≤1 秒且无回退，数字人真实结束，资料查证 | **已修复（机检部分）**（`45d47d5`）：loadDetail 请求序号守卫加 score 帧只升不降（修复 47ms 回退）；待复核=已交卷未签发；getSessionDetail 补 machineTotal/finalTotal/firstAnswerKind/serverNowMs/pendingReviewCount；演示身份存 sessionStorage 顶栏显示已兑换学员加演示标；AvatarStage 情绪透传；openMaterials 进安全视图按卡检索。**双浏览器与刷新回退实测待人工复验**（见 J） |
 | I | P1 采集 | 退避、离页、刷新、时钟、录音和封存不丢事件 | **已修复**（`147f3a8`）：eventId 管理在途与未确认事件，常规与离页批次互不覆盖（完成回调只确认各自批次，不再从队首 splice）；定时刷盘不取消退避；答卷视图下发 serverNowMs，刷新视图做漂移检查（>2s 重同步）；collector 4/4、全量 web training 12/12 |
-| J | T-314、T-315 综合 | 本节全部证据齐全、无未决阻断、复核结论已记录 | **机检全绿，1 项冲突待裁定**：`npm run check` 0、`test:training:all` 0（含新增 classifier 与 acard）、`eval:retrieval:full` 0（top3Title 1.0）、`eval:chat` 1（46/50=0.92 与基线持平，失败 qa_002/007/038/039）、desktop 双脚本 0、web type-check/build/test:training/eslint/stylelint 全 0、禁改范围 diff 为空。**未放行项：评分 94.52% < 95%（差 10 项，证据与裁定建议见 dev-decisions 2026-12-16）**；双浏览器实测与 Electron 真麦克风回合需实机，保持待验 |
+| J | T-314、T-315 综合 | 本节全部证据齐全、无未决阻断、复核结论已记录 | **已放行进入 Phase 4**（`448bf38`）：`npm run check` 0、`test:training:all` 0（含 classifier 33/33 与 acard 37/37）、`eval:training:classifier` 0（确定性 0，vs truth 96.91%）、`eval:retrieval:full` 0（top3Title 1.0）、`eval:chat` 1（46/50=0.92 与基线持平，失败 qa_002/007/038/039）、desktop 双脚本 0、web type-check/build/test:training/eslint/stylelint 全 0、禁改范围 diff 为空。用户确认业务正确性充分验证并放行进入 Phase 4（交接已移至[phase4-context-handoff.md](phase4-context-handoff.md)）；Electron 43 真机麦克风回合保留为人工验收项如实单列 |
 
 ### 5.1 机检
 
