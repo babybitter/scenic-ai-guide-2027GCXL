@@ -809,6 +809,7 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
       groupLabel: url.searchParams.get("groupLabel") || "",
       bankVersion: url.searchParams.get("bankVersion") || "",
       purpose: url.searchParams.get("purpose") || "",
+      metric: url.searchParams.get("metric") || "",
       passed: url.searchParams.has("passed") ? url.searchParams.get("passed") === "true" : undefined,
       current: Number(url.searchParams.get("current") || 1),
       size: Number(url.searchParams.get("size") || 20)

@@ -546,6 +546,45 @@ export function getKpiGroupCompare(filters = {}) {
  * @param {object} filters 筛选（含 current/size/passed/groupLabel/bankVersion）。
  * @returns {{records: Array<object>, total: number, current: number, size: number}} 分页答卷列表。
  */
+/**
+ * @description 指标化下钻的 WHERE 片段（T-315 F：卡片按对应指标下钻，分母分子来自
+ * 对应数据面而非统一整卷通过率）。items_json 兼容嵌套 {pass:true} 与扁平 0/1 两种格式。
+ * @param {string} metric 指标键：firstAnswer / criticalError / correctTransfer / pendingClosure / raterAgreement / sheetPass。
+ * @param {boolean} passedtrue 是否取"达成"侧。
+ * @returns {string|null} SQL 片段（含前导 AND）；未知指标返回 null。
+ */
+function metricDrillClause(metric, passedtrue) {
+  const target = passedtrue ? 1 : 0;
+  const itemExpr = (key) => `(CASE
+     WHEN json_extract(f.items_json, '$."${key}".pass') IS NOT NULL THEN json_extract(f.items_json, '$."${key}".pass')
+     WHEN json_extract(f.items_json, '$."${key}"') IS NOT NULL THEN json_extract(f.items_json, '$."${key}"')
+     ELSE NULL END)`;
+  switch (metric) {
+    case "firstAnswer":
+      return ` AND (CASE WHEN ${itemExpr("G1")} IS NOT NULL THEN ${itemExpr("G1")} = ${target} ELSE FALSE END)`;
+    case "sheetPass":
+      return ` AND f.sheet_pass = ${target}`;
+    case "criticalError":
+      // 达成侧 = 无关键错误；未达成侧 = 有关键错误。
+      return target === 1
+        ? " AND (f.critical_codes IS NULL OR f.critical_codes = '')"
+        : " AND f.critical_codes IS NOT NULL AND f.critical_codes != ''";
+    case "correctTransfer":
+      // 卡片语义：应转答卷中的正确转交；达成侧 = 正确转交，未达成侧 = 应转但未正确转交（含漏转/错转）。
+      return target === 1
+        ? " AND EXISTS (SELECT 1 FROM training_transfers tf WHERE tf.sheet_id = s.id AND tf.required = 1 AND tf.correct = 1)"
+        : ` AND EXISTS (SELECT 1 FROM training_transfers tf0 WHERE tf0.sheet_id = s.id AND tf0.required = 1)
+            AND NOT EXISTS (SELECT 1 FROM training_transfers tf WHERE tf.sheet_id = s.id AND tf.required = 1 AND tf.correct = 1)`;
+    case "pendingClosure":
+      return target === 1
+        ? " AND EXISTS (SELECT 1 FROM training_pending_items pi WHERE pi.sheet_id = s.id AND pi.required = 1 AND pi.registered = 1 AND pi.status = 'resolved')"
+        : ` AND EXISTS (SELECT 1 FROM training_pending_items pi WHERE pi.sheet_id = s.id AND pi.required = 1 AND pi.registered = 1)
+            AND NOT EXISTS (SELECT 1 FROM training_pending_items pi WHERE pi.sheet_id = s.id AND pi.required = 1 AND pi.registered = 1 AND pi.status = 'resolved')`;
+    default:
+      return null;
+  }
+}
+
 export function listKpiDrillSheets(filters = {}) {
   const db = getDb();
   const current = Math.max(Number(filters.current || 1), 1);
@@ -554,17 +593,24 @@ export function listKpiDrillSheets(filters = {}) {
   const passedFilter = filters.passed !== undefined && filters.passed !== null
     ? (filters.passed ? " AND passFlag = 1" : " AND passFlag = 0")
     : "";
+  // T-315 F：指标化下钻（metric 优先于整卷 passed 过滤）。
+  const metricClause = filters.metric
+    ? metricDrillClause(String(filters.metric), filters.passed !== false)
+    : null;
   const baseQuery = `
     SELECT s.id, s.sheet_code AS sheetCode, s.session_id AS sessionId, s.card_code AS cardCode,
       s.state, s.over_time, s.first_answer_kind AS firstAnswerKind,
       sess.purpose, sess.group_label AS groupLabel,
-      (SELECT sc.sheet_pass FROM training_scores sc WHERE sc.sheet_id = s.id AND sc.layer = 'final' LIMIT 1) AS passFlag,
-      (SELECT sc.total FROM training_scores sc WHERE sc.sheet_id = s.id AND sc.layer = 'final' LIMIT 1) AS finalTotal
+      f.sheet_pass AS passFlag,
+      f.total AS finalTotal
     FROM training_sheets s
     JOIN training_sessions sess ON sess.id = s.session_id
+    LEFT JOIN training_scores f ON f.sheet_id = s.id AND f.layer = 'final'
     ${where}`;
-  // 简化：直接在 base 查询上加 passFlag 过滤
-  const filteredQuery = passedFilter ? baseQuery + (where ? " AND " : " WHERE ") + `(SELECT sc.sheet_pass FROM training_scores sc WHERE sc.sheet_id = s.id AND sc.layer = 'final' LIMIT 1) ${filters.passed ? "= 1" : "= 0"}` : baseQuery;
+  // T-315 F：指标化下钻要求已签发（f 存在），随后按指标子句过滤；无 metric 时沿用整卷 passed 过滤。
+  const filteredQuery = metricClause
+    ? baseQuery + (where ? " AND " : " WHERE ") + "f.id IS NOT NULL" + metricClause
+    : (passedFilter ? baseQuery + (where ? " AND " : " WHERE ") + `f.sheet_pass ${filters.passed ? "= 1" : "= 0"}` : baseQuery);
   const total = db.prepare(`SELECT COUNT(*) AS n FROM (${filteredQuery})`).get(params).n;
   const records = db
     .prepare(`${filteredQuery} ORDER BY s.id ASC LIMIT @limit OFFSET @offset`)

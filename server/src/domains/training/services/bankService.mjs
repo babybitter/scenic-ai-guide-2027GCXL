@@ -431,7 +431,9 @@ export function listBanks(filters = {}) {
          (SELECT COUNT(*) FROM training_card_evidence e JOIN training_cards c2 ON c2.id = e.card_id
            WHERE c2.bank_row_id = b.row_id AND e.is_valid = 1) AS validEvidenceCount,
          (SELECT COUNT(*) FROM training_card_evidence e JOIN training_cards c2 ON c2.id = e.card_id
-           WHERE c2.bank_row_id = b.row_id) AS evidenceCount
+           WHERE c2.bank_row_id = b.row_id) AS evidenceCount,
+         (SELECT COUNT(*) FROM training_card_evidence e JOIN training_cards c2 ON c2.id = e.card_id
+           WHERE c2.bank_row_id = b.row_id) AS totalEvidenceCount
        FROM training_banks b ${where}
        ORDER BY b.created_at DESC, b.row_id DESC
        LIMIT @limit OFFSET @offset`

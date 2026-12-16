@@ -20,6 +20,20 @@
 
     <template v-else>
       <ElCard class="art-table-card" shadow="never">
+        <!-- T-315 F（P1）：版本页补齐 ArtSearchBar 四段式骨架（状态筛选）。 -->
+        <ArtSearchBar
+          v-model="draftFilters"
+          :items="[
+            { key: 'status', label: '状态', type: 'select', props: { placeholder: '全部状态', clearable: true }, options: [
+              { label: '草稿', value: 'draft' },
+              { label: '已校验', value: 'validated' },
+              { label: '已发布', value: 'published' },
+              { label: '已归档', value: 'archived' }
+            ] }
+          ]"
+          @search="handleSearch"
+          @reset="handleReset"
+        />
         <ArtTableHeader
           v-model:columns="columnChecks"
           :loading="loading"
@@ -236,6 +250,20 @@
   const invalidDialogVisible = ref(false)
   const invalidEvidenceList = ref<Array<Record<string, unknown>>>([])
 
+  // T-315 F：版本页状态筛选（ArtSearchBar 绑定模型）。
+  const draftFilters = reactive<{ status: string }>({ status: '' })
+
+  function handleSearch() {
+    replaceSearchParams({ status: draftFilters.status || undefined })
+    void getData()
+  }
+
+  function handleReset() {
+    draftFilters.status = ''
+    replaceSearchParams({ status: undefined })
+    void getData()
+  }
+
   const {
     data,
     loading,
@@ -243,6 +271,8 @@
     handleCurrentChange,
     handleSizeChange,
     refreshData,
+    replaceSearchParams,
+    getData,
     columns,
     columnChecks
   } = useTable({

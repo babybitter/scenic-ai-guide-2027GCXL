@@ -107,6 +107,7 @@
     handleSizeChange,
     replaceSearchParams,
     refreshData,
+    getData,
     columns,
     columnChecks
   } = useTable({
@@ -169,14 +170,17 @@
   watch(
     () => ({ ...props.filters }),
     (next) => {
+      // T-315 F（P1）：下钻条件变化后替换参数并显式取数（替换参数本身不触发请求）。
       replaceSearchParams({
         sessionId: next.sessionId || undefined,
         scenarioCode: next.scenarioCode || undefined,
         groupLabel: next.groupLabel || undefined,
         bankVersion: next.bankVersion || undefined,
         purpose: next.purpose || undefined,
+        metric: (next as { metric?: string }).metric || undefined,
         passed: next.passed
       })
+      void getData()
     },
     { deep: true }
   )

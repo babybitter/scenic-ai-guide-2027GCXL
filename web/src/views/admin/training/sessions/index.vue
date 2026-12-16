@@ -250,6 +250,7 @@
     replaceSearchParams,
     resetSearchParams,
     refreshData,
+    getData,
     columns,
     columnChecks
   } = useTable({
@@ -297,12 +298,14 @@
   }
 
   function handleSearch() {
+    // T-315 F（P1）：替换参数后显式取数。
     replaceSearchParams({
       mode: draftFilters.value.mode || undefined,
       purpose: draftFilters.value.purpose || undefined,
       groupLabel: draftFilters.value.groupLabel || undefined,
       status: draftFilters.value.status.trim() || undefined
     })
+    void getData()
   }
 
   function handleReset() {

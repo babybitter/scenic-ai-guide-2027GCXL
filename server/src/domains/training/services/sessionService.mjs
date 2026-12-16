@@ -305,12 +305,22 @@ export function listSessions(filters = {}) {
     conditions.push("s.status = @status");
     params.status = String(filters.status);
   }
+  // T-315 F（P1）：阶段（purpose）与对照分组（groupLabel）筛选透传。
+  if (filters.purpose) {
+    conditions.push("s.purpose = @purpose");
+    params.purpose = String(filters.purpose);
+  }
+  if (filters.groupLabel) {
+    conditions.push("s.group_label = @groupLabel");
+    params.groupLabel = String(filters.groupLabel);
+  }
   const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   const total = db.prepare(`SELECT COUNT(*) AS n FROM training_sessions s ${where}`).get(params).n;
   const records = db
     .prepare(
       `SELECT s.id, s.title, s.mode, s.purpose, s.group_label AS groupLabel, s.paper,
          s.bank_row_id AS bankRowId, s.status, s.started_at AS startedAt, s.created_by AS createdBy,
+         CASE WHEN s.created_by = 'sim-import' THEN 1 ELSE 0 END AS simImported,
          b.version AS bankVersion,
          (SELECT COUNT(*) FROM training_sheets sh WHERE sh.session_id = s.id) AS sheetCount,
          (SELECT COUNT(*) FROM training_sheets sh WHERE sh.session_id = s.id AND sh.state = 'SUBMITTED') AS submittedCount,

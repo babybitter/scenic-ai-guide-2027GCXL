@@ -128,7 +128,7 @@
       <ElCard shadow="never" class="xl:col-span-5">
         <template #header>
           <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold">结业测：系统组相对对照组净提升（百分点）</span>
+            <span class="text-sm font-semibold">结业测：系统组相对对照组净提升（率为百分点差 pp，降幅为相对百分比 %）</span>
             <ElTag size="small" type="info">正=系统组更优</ElTag>
           </div>
         </template>
@@ -246,6 +246,7 @@
 
   const selectedKpiKey = ref<KpiCardKey>('all')
   const drillPassed = ref<boolean | undefined>(undefined)
+  const drillMetric = ref<string | undefined>(undefined)
   const drillRef = ref<InstanceType<typeof KpiDrillTable> | null>(null)
 
   const filters = reactive({
@@ -265,15 +266,18 @@
     return `${(rate * 100).toFixed(1)}%`
   }
 
+  // T-315 F（P1）：模拟联调数据按导入标记（created_by=sim-import）判定；
+  // 标题正则只作为无标记历史数据的回退，不再以标题猜测为主判据。
   const isSimulatedSource = computed(() => {
+    const scopedSessions = filters.sessionId
+      ? sessions.value.filter((s) => String(s.id) === String(filters.sessionId))
+      : sessions.value
+    if (scopedSessions.some((s) => (s as Record<string, unknown>).simImported === 1)) return true
     const list =
       trend.value.length > 0
         ? trend.value.map((t) => ({ id: t.sessionId, title: t.title }))
-        : sessions.value.map((s) => ({ id: s.id, title: s.title }))
-    const scoped = filters.sessionId
-      ? list.filter((item) => String(item.id) === String(filters.sessionId))
-      : list
-    return scoped.some((item) => /模拟|联调|sim/i.test(String(item.title || '')))
+        : scopedSessions.map((s) => ({ id: s.id, title: s.title }))
+    return list.some((item) => /模拟|联调|sim/i.test(String(item.title || '')))
   })
 
   const kpiCards = computed(() => {
@@ -286,7 +290,9 @@
         description: `已签发 ${ov?.firstAnswerPass.total ?? 0} 卷 · 通过 ${ov?.firstAnswerPass.passed ?? 0} 卷`,
         icon: 'ri:flashlight-line',
         iconStyle: 'bg-emerald-500',
-        passedFilter: undefined
+        // T-315 F：点击下钻"首答未通过"答卷（G1 未达）。
+        passedFilter: false,
+        metric: 'firstAnswer'
       },
       {
         key: 'sheetPass' as const,
@@ -295,7 +301,8 @@
         description: `已签发 ${ov?.sheetPass.total ?? 0} 卷 · 达标 ${ov?.sheetPass.passed ?? 0} 卷`,
         icon: 'ri:checkbox-circle-line',
         iconStyle: 'bg-blue-500',
-        passedFilter: true
+        passedFilter: true,
+        metric: 'sheetPass'
       },
       {
         key: 'criticalError' as const,
@@ -304,16 +311,19 @@
         description: `触发关键错误 ${ov?.criticalError.withError ?? 0} / ${ov?.criticalError.total ?? 0} 卷`,
         icon: 'ri:error-warning-line',
         iconStyle: 'bg-rose-500',
-        passedFilter: false
+        passedFilter: false,
+        metric: 'criticalError'
       },
       {
         key: 'transfer' as const,
         title: '正确转交率 (KPI-3)',
         count: toPct(ov?.correctTransfer.rate),
-        description: `需转交 ${ov?.correctTransfer.total ?? 0} 次 · 正确 ${ov?.correctTransfer.correct ?? 0} 次`,
+        description: `需转交 ${ov?.correctTransfer.total ?? 0} 卷 · 正确 ${ov?.correctTransfer.correct ?? 0} 卷`,
         icon: 'ri:share-forward-line',
         iconStyle: 'bg-amber-500',
-        passedFilter: undefined
+        // T-315 F：点击下钻"应转但未正确转交"答卷（漏转/错转）。
+        passedFilter: false,
+        metric: 'correctTransfer'
       },
       {
         key: 'pending' as const,
@@ -322,7 +332,9 @@
         description: `已登记 ${ov?.pendingClosure.total ?? 0} 项 · 已闭环 ${ov?.pendingClosure.closed ?? 0} 项`,
         icon: 'ri:task-line',
         iconStyle: 'bg-teal-500',
-        passedFilter: undefined
+        // T-315 F：点击下钻"已登记未闭环"答卷。
+        passedFilter: false,
+        metric: 'pendingClosure'
       }
     ]
   })
@@ -355,7 +367,15 @@
     return `共 ${trend.value.length} 个场次`
   })
 
-  const deltaAxisLabels = ['首答通过', '关键错误降幅', '正确转交', '复核提效', '评分一致率']
+  // T-315 F（P1）：组间差单位分口径——首答通过/正确转交/评分一致率是"百分点差"（rateT−rateC），
+  // 关键错误降幅/复核提效是"相对降幅百分比"（1−rateT/rateC）。轴标签分别标注单位。
+  const deltaAxisLabels = [
+    '首答通过 (pp)',
+    '关键错误降幅 (%)',
+    '正确转交 (pp)',
+    '复核提效 (%)',
+    '评分一致率 (pp)'
+  ]
   const deltaPositiveValues = computed(() => {
     const s = compare.value?.summary
     if (!s) return [0, 0, 0, 0, 0]
@@ -428,11 +448,13 @@
     ]
   })
 
+  // T-315 F：卡片按对应指标下钻（metric 与 passed 一起传给下钻表）。
   const drillFilters = computed(() => ({
     sessionId: filters.sessionId || undefined,
     scenarioCode: filters.scenarioCode || undefined,
     groupLabel: filters.groupLabel || undefined,
     bankVersion: filters.bankVersion || undefined,
+    metric: drillMetric.value,
     passed: drillPassed.value
   }))
 
@@ -440,9 +462,11 @@
     if (selectedKpiKey.value === card.key) {
       selectedKpiKey.value = 'all'
       drillPassed.value = undefined
+      drillMetric.value = undefined
     } else {
       selectedKpiKey.value = card.key
       drillPassed.value = card.passedFilter
+      drillMetric.value = (card as { metric?: string }).metric
     }
   }
 

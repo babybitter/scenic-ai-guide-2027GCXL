@@ -270,6 +270,7 @@
     replaceSearchParams,
     resetSearchParams,
     refreshData,
+    getData,
     columns,
     columnChecks
   } = useTable({
@@ -304,6 +305,7 @@
   }
 
   function handleSearch() {
+    // T-315 F（P1）：replaceSearchParams 只替换参数不发请求，随后显式 getData() 首页取数。
     replaceSearchParams({
       bankRowId: draftFilters.value.bankRowId,
       paper: draftFilters.value.paper || undefined,
@@ -311,6 +313,7 @@
       status: draftFilters.value.status || undefined,
       keyword: draftFilters.value.keyword.trim() || undefined
     })
+    void getData()
   }
 
   function handleReset() {
