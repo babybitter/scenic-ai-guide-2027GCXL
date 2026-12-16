@@ -84,7 +84,8 @@
     "test:training:all": "node scripts/test-training-db.mjs && node scripts/test-training-auth.mjs && node scripts/test-training-materials.mjs && node scripts/test-training-contracts.mjs && node scripts/test-training-search.mjs && node scripts/test-training-bank.mjs && node scripts/test-training-card.mjs && node scripts/test-training-script.mjs && node scripts/test-training-classifier.mjs && node scripts/test-training-session.mjs && node scripts/test-training-statemachine.mjs && node scripts/test-training-events.mjs && node scripts/test-training-sse.mjs && node scripts/test-training-audio.mjs && node scripts/test-training-fact-extract.mjs && node scripts/test-training-rules.mjs && node scripts/test-training-evaluate.mjs && node scripts/test-training-score-api.mjs && node scripts/test-training-review.mjs && node scripts/test-training-retrain.mjs && node scripts/test-training-kpi.mjs && node scripts/test-training-e2e.mjs",
     "bench:training": "node scripts/bench-training-perf.mjs",
     "test:training:security": "node scripts/test-training-security.mjs",
-    "training:demo:reset": "node scripts/training-demo-reset.mjs"
+    "training:demo:reset": "node scripts/training-demo-reset.mjs",
+    "training:export:pilot": "node scripts/training-export-pilot.mjs"
   },
   "engines": {
     "node": ">=20"
