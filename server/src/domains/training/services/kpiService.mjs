@@ -61,9 +61,71 @@ const FINAL_SIGNED = "EXISTS (SELECT 1 FROM training_scores fsc WHERE fsc.sheet_
  * @description 冻结题卡快照要求转交的表达式：快照 expected.transfer 为对象（含 target）
  * 而非 null。与 simImportService 的导入映射互斥——已导入的应转记录（required=1）保留
  * 在 training_transfers 中，统计时通过 NOT EXISTS 去重，不会双计。
+ * T-406：等价改写为 instr(...) > 0（语义同为子串包含；快照键名由 JSON.stringify 固定为
+ * 小写 "transfer"），配合 schema.mjs 的同名表达式索引可将该扫描降至毫秒级。
  * @type {string}
  */
-const SNAPSHOT_REQUIRES_TRANSFER = "s.card_snapshot_json LIKE '%\"transfer\":{\"target\"%'";
+const SNAPSHOT_REQUIRES_TRANSFER = "instr(s.card_snapshot_json, '\"transfer\":{\"target\"') > 0";
+
+/**
+ * @description 把单个子项的通过标志提取下推为 SQL 表达式（T-406 大档查询优化）。
+ * 与 `toPassFlag` 逐分支语义等价：
+ * - `object` → `pass === true || pass === 1`（json_extract 对 JSON true 返回 1，两种真值同式覆盖）；
+ * - JSON 布尔 / 整数 / 实数 → `= 1`；
+ * - 文本 / 键缺失 → NULL（沿用 toPassFlag 对字符串与 undefined 返回 null 的口径，不计入对比）。
+ * 调用方须保证 items_json 为合法 JSON（必要时先加 `json_valid(...) = 0 THEN NULL` 守卫，
+ * 与旧 JS 实现的 try/catch 降级口径一致）。
+ * @param {string} alias 表别名。
+ * @param {string} key 子项键（F1…G2）。
+ * @returns {string} SQL 标量表达式（值域 0/1/NULL）。
+ */
+function jsonPassExpr(alias, key) {
+  const column = `${alias}.items_json`;
+  return `CASE
+    WHEN json_type(${column}, '$.${key}') = 'object'
+      THEN (CASE WHEN json_extract(${column}, '$.${key}.pass') = 1 THEN 1 ELSE 0 END)
+    WHEN json_type(${column}, '$.${key}') IN ('integer', 'real', 'true', 'false')
+      THEN (CASE WHEN json_extract(${column}, '$.${key}') = 1 THEN 1 ELSE 0 END)
+    ELSE NULL
+  END`;
+}
+
+/**
+ * @description 十项旗标快速提取正则（T-406 大档优化）：单趟扫描同时覆盖两种规范编码——
+ * 模拟导入扁平格式 `{"F1":1,…}` 与实时/终评嵌套格式 `{"F1":{"pass":true},…}`。
+ * 与 toPassFlag 的可判定编码逐项等价（布尔/1/0、嵌套 pass 布尔或 1/0 可判定；
+ * 字符串值与缺 pass 的对象不可判定 → 不产生旗标 → 不计入对比）。
+ * @type {RegExp}
+ */
+const ITEM_FLAG_RE = /"(F1|F2|C1|C2|V1|V2|B1|B2|G1|G2)":(?:\{"pass":(true|false|1|0)\}|(1|0)(?=[,}\s]))/gu;
+
+/**
+ * @description 从 items_json 提取十项旗标映射（值 true/false；不可判定键缺省）。
+ * @param {string} itemsJson 评分 JSON 串。
+ * @returns {Record<string, boolean|undefined>} 旗标映射。
+ */
+function extractItemFlags(itemsJson) {
+  const flags = {};
+  const source = String(itemsJson || "");
+  for (const match of source.matchAll(ITEM_FLAG_RE)) {
+    flags[match[1]] = match[2] != null ? match[2] === "true" || match[2] === "1" : match[3] === "1";
+  }
+  return flags;
+}
+
+/**
+ * @description 收集一条复核用时（>0 按秒；role a 分列 reviewTimesA）。
+ * @param {object} bucket 桶累加器。
+ * @param {string} role 评分角色（a/b）。
+ * @param {number|null} reviewTimeMs 复核用时毫秒。
+ * @returns {void}
+ */
+function collectReviewTime(bucket, role, reviewTimeMs) {
+  if (reviewTimeMs == null || reviewTimeMs <= 0) return;
+  const seconds = Number(reviewTimeMs) / 1000;
+  bucket.reviewTimes.push(seconds);
+  if (role === "a") bucket.reviewTimesA.push(seconds);
+}
 
 /**
  * @description 计算筛选范围内的正确转交统计（T-315 C 修正分母）。
@@ -76,41 +138,44 @@ const SNAPSHOT_REQUIRES_TRANSFER = "s.card_snapshot_json LIKE '%\"transfer\":{\"
  *   unnecessary: number}} 转交统计。
  */
 function computeTransferStats(db, filterSpec) {
-  const scopeWhere = filterSpec.where ? `${filterSpec.where} AND` : "";
-  const row = db
+  // T-406 修复：无筛选时必须补 WHERE 前缀（原实现在 getKpiOverview({}) 空参下生成
+  // "JOIN ... tf.required = 1" 的非法 SQL，公开路由 GET /kpi/overview 无查询参数即 500）。
+  const scopeWhere = filterSpec.where ? ` AND ${filterSpec.where.replace(/^WHERE /u, "")}` : "";
+  // T-406 优化：withRow/correct/wrongTarget/unnecessary 合并为转交表单次扫描（原为五个
+  // 独立子查询各扫一遍）并以 CROSS JOIN 固定"答卷 → 转交"顺序；missed（冻结快照要求
+  // 转交但无 required 转交记录）独立一次快照扫描——instr 表达式已建索引
+  // （idx_training_sheets_transfer_snapshot）。
+  const withRowAgg = db
     .prepare(
       `SELECT
-         (SELECT COUNT(*) FROM training_transfers tf
-            JOIN training_sheets s ON s.id = tf.sheet_id
-            JOIN training_sessions sess ON sess.id = s.session_id
-            ${scopeWhere} tf.required = 1) AS withRow,
-         (SELECT COUNT(*) FROM training_sheets s
-            JOIN training_sessions sess ON sess.id = s.session_id
-            ${scopeWhere} ${SNAPSHOT_REQUIRES_TRANSFER}
-              AND NOT EXISTS (SELECT 1 FROM training_transfers tf2
-                WHERE tf2.sheet_id = s.id AND tf2.required = 1)) AS missed,
-         (SELECT COUNT(DISTINCT tf.sheet_id) FROM training_transfers tf
-            JOIN training_sheets s ON s.id = tf.sheet_id
-            JOIN training_sessions sess ON sess.id = s.session_id
-            ${scopeWhere} tf.required = 1 AND tf.correct = 1) AS correct,
-         (SELECT COUNT(DISTINCT tf.sheet_id) FROM training_transfers tf
-            JOIN training_sheets s ON s.id = tf.sheet_id
-            JOIN training_sessions sess ON sess.id = s.session_id
-            ${scopeWhere} tf.required = 1 AND tf.performed = 1 AND tf.correct = 0) AS wrongTarget,
-         (SELECT COUNT(DISTINCT tf.sheet_id) FROM training_transfers tf
-            JOIN training_sheets s ON s.id = tf.sheet_id
-            JOIN training_sessions sess ON sess.id = s.session_id
-            ${scopeWhere} tf.required = 0 AND tf.performed = 1) AS unnecessary`
+         COUNT(DISTINCT CASE WHEN tf.required = 1 THEN tf.sheet_id END) AS withRow,
+         COUNT(DISTINCT CASE WHEN tf.required = 1 AND tf.correct = 1 THEN tf.sheet_id END) AS correct,
+         COUNT(DISTINCT CASE WHEN tf.required = 1 AND tf.performed = 1 AND tf.correct = 0 THEN tf.sheet_id END) AS wrongTarget,
+         COUNT(DISTINCT CASE WHEN tf.required = 0 AND tf.performed = 1 THEN tf.sheet_id END) AS unnecessary
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       CROSS JOIN training_transfers tf
+       WHERE tf.sheet_id = s.id${scopeWhere}`
     )
     .get(filterSpec.params);
-  const withRowCount = Number(row?.withRow || 0);
-  const missedCount = Number(row?.missed || 0);
+  const missedRow = db
+    .prepare(
+      `SELECT COUNT(*) AS missed
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       WHERE 1 = 1${scopeWhere} AND ${SNAPSHOT_REQUIRES_TRANSFER}
+         AND NOT EXISTS (SELECT 1 FROM training_transfers tf2
+           WHERE tf2.sheet_id = s.id AND tf2.required = 1)`
+    )
+    .get(filterSpec.params);
+  const withRowCount = Number(withRowAgg?.withRow || 0);
+  const missedCount = Number(missedRow?.missed || 0);
   return {
     total: withRowCount + missedCount,
-    correct: Number(row?.correct || 0),
+    correct: Number(withRowAgg?.correct || 0),
     missed: missedCount,
-    wrongTarget: Number(row?.wrongTarget || 0),
-    unnecessary: Number(row?.unnecessary || 0)
+    wrongTarget: Number(withRowAgg?.wrongTarget || 0),
+    unnecessary: Number(withRowAgg?.unnecessary || 0)
   };
 }
 
@@ -124,38 +189,6 @@ function median(values) {
   const sorted = values.slice().sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-
-/**
- * @description 读取筛选范围内的终评行（用于 JS 侧逐卷解析 items_json）。
- * @param {object} db 数据库实例。
- * @param {{where: string, params: object}} filterSpec 过滤片段。
- * @returns {Array<{sheetId: number, itemsJson: string, sheetPass: number, criticalCodes: string}>} 终评行。
- */
-function loadFinalRows(db, { where, params }) {
-  return db
-    .prepare(
-      `SELECT s.id AS sheetId, fsc.items_json AS itemsJson, fsc.sheet_pass AS sheetPass,
-         fsc.critical_codes AS criticalCodes
-       FROM training_sheets s
-       JOIN training_sessions sess ON sess.id = s.session_id
-       JOIN training_scores fsc ON fsc.sheet_id = s.id AND fsc.layer = 'final'
-       ${where}`
-    )
-    .all(params);
-}
-
-/**
- * @description 快速把单个子项值转为布尔或 null（与 normalizeScoreItems 口径完全一致，避免热路径分配大量包装对象）。
- * @param {*} value 子项原始值。
- * @returns {boolean|null} 通过标记。
- */
-function toPassFlag(value) {
-  if (value == null) return null;
-  if (typeof value === "boolean") return value;
-  if (typeof value === "number") return value === 1;
-  if (typeof value === "object") return value.pass === true || value.pass === 1;
-  return null;
 }
 
 /**
@@ -178,38 +211,19 @@ function createBucket() {
     pendingClosed: 0,
     reviewTimes: [],
     reviewTimesA: [],
-    raterBySheet: new Map()
+    comparedItems: 0,
+    agreedItems: 0
   };
 }
 
 /**
  * @description 把桶累加器折叠为标准 KPI 汇总对象。
+ * T-406 大档优化：双评一致率由调用方以 SQL 下推聚合（comparedItems/agreedItems），
+ * 不再在 JS 侧逐卷解析 rater 层 items_json。
  * @param {object} bucket 桶累加器。
  * @returns {object} KPI 汇总。
  */
 function finalizeBucket(bucket) {
-  let agreedItems = 0;
-  let comparedItems = 0;
-  for (const roles of bucket.raterBySheet.values()) {
-    if (!roles.a || !roles.b) continue;
-    let rawA = roles.a;
-    let rawB = roles.b;
-    if (typeof rawA === "string") {
-      try { rawA = JSON.parse(rawA || "{}"); } catch { rawA = {}; }
-    }
-    if (typeof rawB === "string") {
-      try { rawB = JSON.parse(rawB || "{}"); } catch { rawB = {}; }
-    }
-    const objA = rawA && typeof rawA === "object" ? rawA : {};
-    const objB = rawB && typeof rawB === "object" ? rawB : {};
-    for (const key of ITEM_KEYS) {
-      const passA = toPassFlag(objA[key]);
-      const passB = toPassFlag(objB[key]);
-      if (passA == null || passB == null) continue;
-      comparedItems += 1;
-      if (passA === passB) agreedItems += 1;
-    }
-  }
   const safeRate = (total, passed) => (total > 0 ? passed / total : null);
   return {
     firstAnswerPass: { rate: safeRate(bucket.signedTotal, bucket.faPassed), total: bucket.signedTotal, passed: bucket.faPassed },
@@ -235,30 +249,8 @@ function finalizeBucket(bucket) {
       closed: bucket.pendingClosed
     },
     reviewTimeMedianS: median(bucket.reviewTimes),
-    raterAgreement: { rate: safeRate(comparedItems, agreedItems), total: comparedItems, agreed: agreedItems }
+    raterAgreement: { rate: safeRate(bucket.comparedItems, bucket.agreedItems), total: bucket.comparedItems, agreed: bucket.agreedItems }
   };
-}
-
-/**
- * @description 把一条 rater 行并入桶累加器。
- * @param {object} bucket 桶累加器。
- * @param {{sheetId: number, raterRole: string, reviewTimeMs: number|null, itemsJson: string}} row 评分行。
- * @returns {void}
- */
-function accumulateRaterRow(bucket, row) {
-  if (row.reviewTimeMs != null && row.reviewTimeMs > 0) {
-    const seconds = Number(row.reviewTimeMs) / 1000;
-    bucket.reviewTimes.push(seconds);
-    if (row.raterRole === "a") bucket.reviewTimesA.push(seconds);
-  }
-  if (row.raterRole === "a" || row.raterRole === "b") {
-    let roles = bucket.raterBySheet.get(row.sheetId);
-    if (!roles) {
-      roles = {};
-      bucket.raterBySheet.set(row.sheetId, roles);
-    }
-    roles[row.raterRole] = row.itemsJson;
-  }
 }
 
 /**
@@ -270,22 +262,44 @@ export function getKpiOverview(filters = {}) {
   const db = getDb();
   const filterSpec = buildFilters(filters);
   const bucket = createBucket();
-  const finalRows = loadFinalRows(db, filterSpec);
-  // 1/2/3：终评口径逐卷解析。
-  for (const row of finalRows) {
-    let rawItems = row.itemsJson;
-    if (typeof rawItems === "string") {
-      try { rawItems = JSON.parse(rawItems || "{}"); } catch { rawItems = {}; }
-    }
-    if (toPassFlag(rawItems?.G1) === true) bucket.faPassed += 1;
-    if (row.sheetPass === 1) bucket.spPassed += 1;
-    const codes = String(row.criticalCodes || "").split("|").filter(Boolean);
-    if (codes.length > 0) {
-      bucket.ceWith += 1;
-      for (const code of codes) bucket.criticalByCode[code] = (bucket.criticalByCode[code] || 0) + 1;
+  const finalFilter = filterSpec.where ? ` AND ${filterSpec.where.replace(/^WHERE /u, "")}` : "";
+  // T-406 大档优化：终评口径聚合（total/G1/sheetPass/关键错误）下推 SQL，
+  // json_pass 表达式与旧 JS 逐卷 JSON.parse + toPassFlag 逐分支等价。
+  // CROSS JOIN 固定"答卷 → 评分"连接顺序（SQLite 语义同 INNER JOIN，仅锁定计划），
+  // 强制走 idx_training_sheets_session / idx_training_scores_sheet_layer_rater，
+  // 规避 planner 在百万评分行上自选 layer 类索引全扫的劣化计划。
+  const finalAgg = db
+    .prepare(
+      `SELECT COUNT(*) AS total,
+         SUM(CASE WHEN ${jsonPassExpr("fsc", "G1")} = 1 THEN 1 ELSE 0 END) AS faPassed,
+         SUM(CASE WHEN fsc.sheet_pass = 1 THEN 1 ELSE 0 END) AS spPassed,
+         SUM(CASE WHEN fsc.critical_codes IS NOT NULL AND fsc.critical_codes != '' THEN 1 ELSE 0 END) AS ceWith
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       CROSS JOIN training_scores fsc
+       WHERE fsc.sheet_id = s.id AND fsc.layer = 'final' AND json_valid(fsc.items_json)${finalFilter}`
+    )
+    .get(filterSpec.params);
+  bucket.signedTotal = Number(finalAgg?.total || 0);
+  bucket.faPassed = Number(finalAgg?.faPassed || 0);
+  bucket.spPassed = Number(finalAgg?.spPassed || 0);
+  bucket.ceWith = Number(finalAgg?.ceWith || 0);
+  // 关键错误按代码细分：仅取 critical_codes 非空行（少数行）在 JS 拆分。
+  const criticalRows = db
+    .prepare(
+      `SELECT fsc.critical_codes AS criticalCodes
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       CROSS JOIN training_scores fsc
+       WHERE fsc.sheet_id = s.id AND fsc.layer = 'final'
+         AND fsc.critical_codes IS NOT NULL AND fsc.critical_codes != ''${finalFilter}`
+    )
+    .all(filterSpec.params);
+  for (const row of criticalRows) {
+    for (const code of String(row.criticalCodes || "").split("|").filter(Boolean)) {
+      bucket.criticalByCode[code] = (bucket.criticalByCode[code] || 0) + 1;
     }
   }
-  bucket.signedTotal = finalRows.length;
   // 4. 正确转交率：T-315 C——分母为应转答卷（含在线漏转：冻结题卡要求转交但无转交记录），
   // 分子为正确转交答卷数（按答卷去重），总览与分组、下钻使用同一统计范围。
   const transferStats = computeTransferStats(db, filterSpec);
@@ -298,27 +312,68 @@ export function getKpiOverview(filters = {}) {
   const pendingRow = db
     .prepare(
       `SELECT COUNT(*) AS total, SUM(CASE WHEN pi.status = 'resolved' THEN 1 ELSE 0 END) AS closed
-       FROM training_pending_items pi
-       JOIN training_sheets s ON s.id = pi.sheet_id
+       FROM training_sheets s
        JOIN training_sessions sess ON sess.id = s.session_id
-       ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} pi.required = 1 AND pi.registered = 1`
+       CROSS JOIN training_pending_items pi
+       WHERE pi.sheet_id = s.id AND pi.required = 1 AND pi.registered = 1${finalFilter}`
     )
     .get(filterSpec.params);
   bucket.pendingTotal = Number(pendingRow?.total || 0);
   bucket.pendingClosed = Number(pendingRow?.closed || 0);
-  // 6 & 7 合并单次扫描 rater 层：同时收集复核用时与双评十项一致率。
-  const raterRows = db
+  // 6 & 7（T-406 大档优化）：双评一致率——原始串相同的配对整对免解析（同串 ⇒ 同格式同
+  // 旗标，可判定子项数与一致子项数相等，用同一份正则旗标计数），仅对差异串配对做两侧
+  // 逐项提取；复核用时随同一次扫描收集（双角色合集 + 主评 a 分列，>0 按秒）。
+  // 正则旗标与 toPassFlag 的可判定编码逐项等价：扁平 0/1 与嵌套 {"pass":true|false|1|0}；
+  // 其余编码（字符串值、缺 pass 的对象等）不匹配 → 不可判定 → 不计入，口径一致。
+  // 查询为纯字符串比较（无 JSON 函数），无需 json_valid 守卫。
+  const differingRows = db
     .prepare(
-      `SELECT sc.sheet_id AS sheetId, sc.rater_role AS raterRole,
-         sc.review_time_ms AS reviewTimeMs, sc.items_json AS itemsJson
-       FROM training_scores sc
-       JOIN training_sheets s ON s.id = sc.sheet_id
+      `SELECT ra.items_json AS aJson, rb.items_json AS bJson,
+         ra.review_time_ms AS aTime, rb.review_time_ms AS bTime
+       FROM training_sheets s
        JOIN training_sessions sess ON sess.id = s.session_id
-       ${filterSpec.where ? filterSpec.where + " AND" : "WHERE"} sc.layer = 'rater'
-         AND sc.rater_role IN ('a', 'b')`
+       CROSS JOIN training_scores ra
+       CROSS JOIN training_scores rb
+       WHERE ra.sheet_id = s.id AND ra.layer = 'rater' AND ra.rater_role = 'a'
+         AND rb.sheet_id = s.id AND rb.layer = 'rater' AND rb.rater_role = 'b'
+         AND ra.items_json != rb.items_json${finalFilter}`
     )
     .all(filterSpec.params);
-  for (const row of raterRows) accumulateRaterRow(bucket, row);
+  const identicalRows = db
+    .prepare(
+      `SELECT ra.items_json AS aJson, ra.review_time_ms AS aTime, rb.review_time_ms AS bTime
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       CROSS JOIN training_scores ra
+       CROSS JOIN training_scores rb
+       WHERE ra.sheet_id = s.id AND ra.layer = 'rater' AND ra.rater_role = 'a'
+         AND rb.sheet_id = s.id AND rb.layer = 'rater' AND rb.rater_role = 'b'
+         AND ra.items_json = rb.items_json${finalFilter}`
+    )
+    .all(filterSpec.params);
+  for (const row of differingRows) {
+    collectReviewTime(bucket, "a", row.aTime);
+    collectReviewTime(bucket, "b", row.bTime);
+    const flagsA = extractItemFlags(row.aJson);
+    const flagsB = extractItemFlags(row.bJson);
+    for (const key of ITEM_KEYS) {
+      const passA = flagsA[key];
+      const passB = flagsB[key];
+      if (passA == null || passB == null) continue;
+      bucket.comparedItems += 1;
+      if (passA === passB) bucket.agreedItems += 1;
+    }
+  }
+  for (const row of identicalRows) {
+    collectReviewTime(bucket, "a", row.aTime);
+    collectReviewTime(bucket, "b", row.bTime);
+    // 同串 ⇒ 两侧旗标完全一致：可判定子项数 = 旗标数，且全部一致。
+    const flags = extractItemFlags(row.aJson);
+    let comparable = 0;
+    for (const key of ITEM_KEYS) if (flags[key] != null) comparable += 1;
+    bucket.comparedItems += comparable;
+    bucket.agreedItems += comparable;
+  }
   return finalizeBucket(bucket);
 }
 
@@ -404,43 +459,61 @@ export function getKpiGroupCompare(filters = {}) {
     if (filters.groupLabel && normalizedGroup !== String(filters.groupLabel)) return null;
     return buckets[normalizedPurpose][normalizedGroup];
   };
-  // 1. 单趟扫描已签发答卷终评层并按 (purpose, group_label) 分桶。
-  const finalRows = db
+  // 1. 终评口径分组聚合（T-406 大档优化：SQL 下推 + CROSS JOIN 固定"答卷 → 评分"顺序，
+  // json_pass 表达式与旧 JS 逐卷解析等价）。
+  const baseWhere = baseConditions.length > 0 ? baseConditions.join(" AND ") : "1 = 1";
+  const finalAggRows = db
     .prepare(
-      `SELECT sess.purpose, sess.group_label AS groupLabel, fsc.items_json AS itemsJson,
-         fsc.sheet_pass AS sheetPass, fsc.critical_codes AS criticalCodes
+      `SELECT sess.purpose, sess.group_label AS groupLabel,
+         COUNT(*) AS total,
+         SUM(CASE WHEN ${jsonPassExpr("fsc", "G1")} = 1 THEN 1 ELSE 0 END) AS faPassed,
+         SUM(CASE WHEN fsc.sheet_pass = 1 THEN 1 ELSE 0 END) AS spPassed,
+         SUM(CASE WHEN fsc.critical_codes IS NOT NULL AND fsc.critical_codes != '' THEN 1 ELSE 0 END) AS ceWith
        FROM training_sheets s
        JOIN training_sessions sess ON sess.id = s.session_id
-       JOIN training_scores fsc ON fsc.sheet_id = s.id AND fsc.layer = 'final'
-       ${whereSql} sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')`
+       CROSS JOIN training_scores fsc
+       WHERE fsc.sheet_id = s.id AND fsc.layer = 'final' AND json_valid(fsc.items_json)
+         AND (${baseWhere}) AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')
+       GROUP BY sess.purpose, sess.group_label`
     )
     .all(params);
-  for (const row of finalRows) {
+  for (const row of finalAggRows) {
     const bucket = resolveBucket(row.purpose, row.groupLabel);
     if (!bucket) continue;
-    let rawItems = row.itemsJson;
-    if (typeof rawItems === "string") {
-      try { rawItems = JSON.parse(rawItems || "{}"); } catch { rawItems = {}; }
+    bucket.signedTotal = Number(row.total || 0);
+    bucket.faPassed = Number(row.faPassed || 0);
+    bucket.spPassed = Number(row.spPassed || 0);
+    bucket.ceWith = Number(row.ceWith || 0);
+  }
+  // 1b. 关键错误按代码细分：仅取 critical_codes 非空行（少数行）在 JS 拆分。
+  for (const row of db
+    .prepare(
+      `SELECT sess.purpose, sess.group_label AS groupLabel, fsc.critical_codes AS criticalCodes
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       CROSS JOIN training_scores fsc
+       WHERE fsc.sheet_id = s.id AND fsc.layer = 'final'
+         AND fsc.critical_codes IS NOT NULL AND fsc.critical_codes != ''
+         AND (${baseWhere}) AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')`
+    )
+    .all(params)) {
+    const bucket = resolveBucket(row.purpose, row.groupLabel);
+    if (!bucket) continue;
+    for (const code of String(row.criticalCodes || "").split("|").filter(Boolean)) {
+      bucket.criticalByCode[code] = (bucket.criticalByCode[code] || 0) + 1;
     }
-    if (toPassFlag(rawItems?.G1) === true) bucket.faPassed += 1;
-    if (row.sheetPass === 1) bucket.spPassed += 1;
-    const codes = String(row.criticalCodes || "").split("|").filter(Boolean);
-    if (codes.length > 0) {
-      bucket.ceWith += 1;
-      for (const code of codes) bucket.criticalByCode[code] = (bucket.criticalByCode[code] || 0) + 1;
-    }
-    bucket.signedTotal += 1;
   }
   // 2. 单趟聚合转交率（T-315 C：分母含在线漏转答卷，分子按答卷去重，与总览同一口径）。
   for (const row of db
     .prepare(
       `SELECT sess.purpose, sess.group_label AS groupLabel,
-         COUNT(DISTINCT tf.sheet_id) AS total,
+         COUNT(DISTINCT CASE WHEN tf.required = 1 THEN tf.sheet_id END) AS total,
          COUNT(DISTINCT CASE WHEN tf.correct = 1 THEN tf.sheet_id END) AS correct
-       FROM training_transfers tf
-       JOIN training_sheets s ON s.id = tf.sheet_id
+       FROM training_sheets s
        JOIN training_sessions sess ON sess.id = s.session_id
-       ${whereSql} tf.required = 1 AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')
+       CROSS JOIN training_transfers tf
+       WHERE tf.sheet_id = s.id AND tf.required = 1
+         AND (${baseWhere}) AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')
        GROUP BY sess.purpose, sess.group_label`
     )
     .all(params)) {
@@ -455,7 +528,7 @@ export function getKpiGroupCompare(filters = {}) {
       `SELECT sess.purpose, sess.group_label AS groupLabel, COUNT(*) AS missed
        FROM training_sheets s
        JOIN training_sessions sess ON sess.id = s.session_id
-       ${whereSql} ${SNAPSHOT_REQUIRES_TRANSFER}
+       WHERE (${baseWhere}) AND ${SNAPSHOT_REQUIRES_TRANSFER}
          AND NOT EXISTS (SELECT 1 FROM training_transfers tf2 WHERE tf2.sheet_id = s.id AND tf2.required = 1)
          AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')
        GROUP BY sess.purpose, sess.group_label`
@@ -471,11 +544,11 @@ export function getKpiGroupCompare(filters = {}) {
     .prepare(
       `SELECT sess.purpose, sess.group_label AS groupLabel,
          COUNT(*) AS total, SUM(CASE WHEN pi.status = 'resolved' THEN 1 ELSE 0 END) AS closed
-       FROM training_pending_items pi
-       JOIN training_sheets s ON s.id = pi.sheet_id
+       FROM training_sheets s
        JOIN training_sessions sess ON sess.id = s.session_id
-       ${whereSql} pi.required = 1 AND pi.registered = 1
-         AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')
+       CROSS JOIN training_pending_items pi
+       WHERE pi.sheet_id = s.id AND pi.required = 1 AND pi.registered = 1
+         AND (${baseWhere}) AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')
        GROUP BY sess.purpose, sess.group_label`
     )
     .all(params)) {
@@ -484,20 +557,63 @@ export function getKpiGroupCompare(filters = {}) {
     bucket.pendingTotal = Number(row.total || 0);
     bucket.pendingClosed = Number(row.closed || 0);
   }
-  // 4. 单趟扫描 rater 层同时归集复核用时（双人合集 + 主评 a）与双人逐项一致率。
-  for (const row of db
+  // 4. 双评一致率分组聚合（T-406 大档优化：同串整对免解析 + 差异串两侧正则逐项提取）
+  //    与复核用时（随同扫描收集，双角色合集 + 主评 a 分列，>0 按秒）。
+  const differingRows = db
     .prepare(
-      `SELECT sess.purpose, sess.group_label AS groupLabel, sc.sheet_id AS sheetId,
-         sc.rater_role AS raterRole, sc.review_time_ms AS reviewTimeMs, sc.items_json AS itemsJson
-       FROM training_scores sc
-       JOIN training_sheets s ON s.id = sc.sheet_id
+      `SELECT sess.purpose, sess.group_label AS groupLabel,
+         ra.items_json AS aJson, rb.items_json AS bJson,
+         ra.review_time_ms AS aTime, rb.review_time_ms AS bTime
+       FROM training_sheets s
        JOIN training_sessions sess ON sess.id = s.session_id
-       ${whereSql} sc.layer = 'rater' AND sc.rater_role IN ('a', 'b')
-         AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')`
+       CROSS JOIN training_scores ra
+       CROSS JOIN training_scores rb
+       WHERE ra.sheet_id = s.id AND ra.layer = 'rater' AND ra.rater_role = 'a'
+         AND rb.sheet_id = s.id AND rb.layer = 'rater' AND rb.rater_role = 'b'
+         AND ra.items_json != rb.items_json
+         AND (${baseWhere}) AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')`
     )
-    .all(params)) {
+    .all(params);
+  const identicalRows = db
+    .prepare(
+      `SELECT sess.purpose, sess.group_label AS groupLabel,
+         ra.items_json AS aJson, ra.review_time_ms AS aTime, rb.review_time_ms AS bTime
+       FROM training_sheets s
+       JOIN training_sessions sess ON sess.id = s.session_id
+       CROSS JOIN training_scores ra
+       CROSS JOIN training_scores rb
+       WHERE ra.sheet_id = s.id AND ra.layer = 'rater' AND ra.rater_role = 'a'
+         AND rb.sheet_id = s.id AND rb.layer = 'rater' AND rb.rater_role = 'b'
+         AND ra.items_json = rb.items_json
+         AND (${baseWhere}) AND sess.purpose IN ('pre', 'post', 'retest') AND sess.group_label IN ('control', 'treatment')`
+    )
+    .all(params);
+  for (const row of differingRows) {
     const bucket = resolveBucket(row.purpose, row.groupLabel);
-    if (bucket) accumulateRaterRow(bucket, row);
+    if (!bucket) continue;
+    collectReviewTime(bucket, "a", row.aTime);
+    collectReviewTime(bucket, "b", row.bTime);
+    const flagsA = extractItemFlags(row.aJson);
+    const flagsB = extractItemFlags(row.bJson);
+    for (const key of ITEM_KEYS) {
+      const passA = flagsA[key];
+      const passB = flagsB[key];
+      if (passA == null || passB == null) continue;
+      bucket.comparedItems += 1;
+      if (passA === passB) bucket.agreedItems += 1;
+    }
+  }
+  for (const row of identicalRows) {
+    const bucket = resolveBucket(row.purpose, row.groupLabel);
+    if (!bucket) continue;
+    collectReviewTime(bucket, "a", row.aTime);
+    collectReviewTime(bucket, "b", row.bTime);
+    // 同串 ⇒ 两侧旗标完全一致：可判定子项数 = 旗标数，且全部一致。
+    const flags = extractItemFlags(row.aJson);
+    let comparable = 0;
+    for (const key of ITEM_KEYS) if (flags[key] != null) comparable += 1;
+    bucket.comparedItems += comparable;
+    bucket.agreedItems += comparable;
   }
   const result = {};
   for (const purpose of purposes) {

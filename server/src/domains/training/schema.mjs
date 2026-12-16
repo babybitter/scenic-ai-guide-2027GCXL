@@ -149,6 +149,9 @@ CREATE TABLE IF NOT EXISTS training_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_training_sessions_status
   ON training_sessions(status, created_at);
+-- T-406：模拟导入场次幂等查找（按标题 SELECT）热点索引；训练题卡场次名亦按标题查询。
+CREATE INDEX IF NOT EXISTS idx_training_sessions_title
+  ON training_sessions(title);
 
 -- 9. 答卷表：题卡内容与题库/索引版本在开场时冻结
 CREATE TABLE IF NOT EXISTS training_sheets (
@@ -308,6 +311,13 @@ CREATE TABLE IF NOT EXISTS training_transfers (
   critical        INTEGER NOT NULL DEFAULT 0,
   delay_ms        INTEGER
 );
+-- T-406：转交表按答卷查询/幂等去重（导入 NOT EXISTS 与 KPI 应转分母）热点索引。
+CREATE INDEX IF NOT EXISTS idx_training_transfers_sheet
+  ON training_transfers(sheet_id);
+-- T-406：冻结快照"要求转交"探测的表达式索引（配合 kpiService 的 instr 等价改写，
+-- 将 44 万答卷上的 LIKE 子串扫描降为索引扫描；表达式与查询逐字一致才会命中）。
+CREATE INDEX IF NOT EXISTS idx_training_sheets_transfer_snapshot
+  ON training_sheets(instr(card_snapshot_json, '"transfer":{"target"'));
 
 -- 16. 录音文件登记表（turn_id 与 recording_id 互为逻辑关联，不设外键以放宽写入顺序）
 CREATE TABLE IF NOT EXISTS training_recordings (
