@@ -79,3 +79,52 @@ node -e "const b=JSON.parse(require('fs').readFileSync('simulation/question_bank
 | T-315 修复后机检（2026-12-16） | check 0；test:training:all 0（含 classifier 33/33、acard 37/37）；demo-ticket/fact-compare 0；retrieval 0（top3Title 1.0）；chat 1（46/50 与基线持平）；desktop 双脚本 0；web type-check/build/training/eslint/stylelint 全 0；禁改范围 diff 空 | 与 §7 前两行同一口径对比；chat 的非零退出为基线既有（失败用例一致），不得算作本轮回归 |
 | T-315 修复后 KPI | 480 人档五项误差仍 ≤0.01（kpi 5/5 含在线漏转 1/2 场景）；drill 指标化下钻互补划分验证（372 份终评） | 分母口径改为应转答卷（含在线漏转），五项门槛不变 |
 | T-315 补充修复与放行（2026-12-16，`3cb5975` / `448bf38`） | 方案 B 真实分类器评测（`eval:training:classifier`）：vs machine 92.74%（事件型 97.37% / 文本型 89.04%）、vs truth 96.91%（事件型 100% / 文本型 94.43%）、sheetPass 189/219（86.30%）、确定性 0；sim-kind 94.52% 保留；A 卷 37/37；classifier 33/33；check / test:training:all / retrieval / desktop / web 全绿（`eval:chat` 46/50 退出 1 与基线持平）；用户确认业务正确性充分验证并放行进入 Phase 4 | T-402 改造后对比表与 T-405 20 份独立标准答卷校准将基于本快照继续推进 |
+
+## 8. Phase 4 改造后全量回归对比表（T-402）
+
+记录时间：2026-12-16（Asia/Shanghai）。对比基点：§1～§5（T-101 改造前基线）与 §7（T-315 修复后快照）。改造后新增代码仅 `server/scripts/test-training-e2e.mjs`（T-401，测试脚本）与实训域测试/文档，未触碰任何导览域核心；本表为全部既有回归脚本的真实复跑结果。
+
+### 8.1 服务端（`server/` 下逐条真实退出码）
+
+| 命令 | T-101 改造前 | T-315 快照 | T-402 改造后复跑 | 退出码 | 结论 |
+| --- | --- | --- | --- | --- | --- |
+| `npm run check` | Project check passed | 0 | Project check passed | **0** | 持平 |
+| `npm run test:db` | 10/10 | 0 | 10/10 passed（含 digital human config switch） | **0** | 持平 |
+| `npm run test:auth` | 6/6 | 0 | 6/6 passed（角色变更令牌即时失效） | **0** | 持平 |
+| `npm run test:routes` | Route planner tests passed | 0 | Route planner tests passed | **0** | 持平 |
+| `npm run test:retrieval` | 通过 | 0 | 通过（亲子路线 top3 命中正常） | **0** | 持平 |
+| `npm run test:rag:goldens` | 0 | 0 | errorCount 0、knowledgeDocumentCount 8 | **0** | 持平 |
+| `npm run test:rag:security` | — | 0 | PASS strict MIME / ZIP+PDF preflight / 危险样本 / 超时 | **0** | 持平 |
+| `npm run test:concurrency` | — | 0 | Concurrency tests passed | **0** | 持平 |
+| `npm run test:demo-mode` | — | 0 | Demo mode tests passed | **0** | 持平 |
+| `npm run test:chat` | 0 | 0 | 28/28 passed（accompany narration 等） | **0** | 持平 |
+| `npm run test:voice` | Voice tests passed | 0 | Voice tests passed | **0** | 持平 |
+| `npm run test:digital-human` | Digital human tests passed | 0 | Digital human tests passed | **0** | 持平 |
+| `npm run eval:retrieval:full` | **1**（top3Title 0.9917） | 0（top3Title 1.0） | top3TitleAccuracy 1.0、top3Spot 1、top3TermRecall 1、MRR/ndcg@5 1、citationHitRate 1、noAnswerAccuracy 1 | **0** | 优于改造前基线，与 T-315 快照持平 |
+| `npm run eval:chat` | **1**（44/50 = 0.88，失败 qa_007/008/016/038/039/050） | **1**（46/50 = 0.92，失败 qa_002/007/038/039） | **1**（46/50 = 0.92，answerable 43/48 = 0.8958、refusal 2/2、scenario 0.98、label 0.98、citation 1.0、spot 1.0；失败 qa_002、qa_007、qa_038、qa_039） | **1（既有失败）** | 与 T-315 基线持平，固定失败 4 例一致；未改导览核心、未降阈值 |
+
+**`eval:chat` 首跑 45/50 偏差说明（已定位并处置）**：T-402 首次复跑实测 45/50（多出 `qa_050_chitchat_greeting` 失败）。逐层定位确认**非代码回归**（`chat.mjs`/`conversation.mjs` 等导览核心自基线 `e253c78` 零改动）：评测用例以固定 `sessionId = eval_<caseId>` 直调 `answerQuestion()`，助手回复经 `appendMessage()` 持久化进正式库 `messages` 表；历史多次评测运行残留使"你好"（≤6 字命中追问锚定通道）被 `resolveFollowUp()` 改写为"<历史景点> 你好"并强命中 grounded，且每跑一次自我强化（滚雪球）。按 T-105 清理历史污染的先例，删除正式库中 `session_id LIKE 'eval_%'` 的测试会话残留（首次清理 1,504 条 messages + 51 个 visitor_sessions，二次清理 100 + 50；16 个真实会话零触碰）后复跑，恢复 46/50 = 0.92，失败项与 T-315 基线完全一致。该残留会在每次评测后重新累积（评测脚本自身不清会话），后续全量复跑前需先执行同款清理（清理语句已在本节固化）。
+
+### 8.2 Web 端（`web/` 下按 build→test 顺序）
+
+| 命令 | T-101 改造前 | T-315 快照 | T-402 改造后复跑 | 退出码 | 结论 |
+| --- | --- | --- | --- | --- | --- |
+| `pnpm type-check` | 0 | 0 | vue-tsc --noEmit 通过 | **0** | 持平 |
+| `pnpm build` | 0（esbuild 补丁有效） | 0 | 2264+ 模块转换成功、产物审计 PASS（static asset references / dist mirror / built URLs / Electron boundary） | **0** | 持平（未跑 `pnpm install`，§5 补丁保持有效） |
+| `pnpm test` | 86/86 | 86/86 | 86 pass / 0 fail（含 pagespeed-contracts，依赖当次 build 产物） | **0** | 持平 |
+| `pnpm run test:training` | — | 12/12 | 12 pass / 0 fail | **0** | 持平 |
+| 改动范围 `eslint` / `stylelint` | — | 0 | 本轮（T-401/T-402）无任何 `web/src` 改动，无适用文件 | 不适用 | — |
+
+### 8.3 残留会话清理固化语句（后续全量复跑前执行）
+
+```js
+// server/ 下 node --input-type=module 执行（只删 eval_ 前缀测试会话，不触碰真实会话）
+import { createRequire } from 'node:module';
+const Database = createRequire(import.meta.url)('better-sqlite3');
+const db = new Database('data/scenic.sqlite');
+db.transaction(() => {
+  db.prepare("DELETE FROM messages WHERE session_id LIKE 'eval\\_%'").run();
+  db.prepare("DELETE FROM visitor_sessions WHERE id LIKE 'eval\\_%'").run();
+})();
+db.close();
+```
