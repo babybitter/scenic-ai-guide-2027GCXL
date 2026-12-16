@@ -6,6 +6,7 @@
  */
 
 import { fail, ok, created } from "../../http/response.mjs";
+import { getDb } from "../../db/database.mjs";
 import { getBearerToken, readJson, readMultipartForm } from "../../http/request.mjs";
 import { initSseResponse, writeSseFrame } from "../../http/sse.mjs";
 import { TRAINING_PERMISSIONS, requireTrainingPermission } from "./permissions.mjs";
@@ -618,6 +619,23 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
   if (url.pathname === "/api/admin/training/rules" && req.method === "GET") {
     if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SCORE)) return true;
     ok(res, { rules: listRules() });
+    return true;
+  }
+  // T-315 E（P0-6）：实训域只读参训学员列表——普通教员建场与演示候选的学员下拉
+  // 数据源，替代系统用户管理接口（admin 专用）；只返回业务所需最小字段。
+  if (url.pathname === "/api/admin/training/trainees" && req.method === "GET") {
+    if (!requireTrainingPermission(req, res, TRAINING_PERMISSIONS.SESSION)) return true;
+    const keyword = String(url.searchParams.get("keyword") || "").trim().toLowerCase();
+    const limit = Math.min(Math.max(Number(url.searchParams.get("size") || 500), 1), 2000);
+    const rows = getDb()
+      .prepare(
+        "SELECT id, username, display_name AS displayName FROM admin_users WHERE role = 'trainee' AND status = 1 ORDER BY id ASC LIMIT ?"
+      )
+      .all(limit);
+    const records = keyword
+      ? rows.filter((row) => `${row.username} ${row.displayName || ""}`.toLowerCase().includes(keyword))
+      : rows;
+    ok(res, { records, total: records.length });
     return true;
   }
   if (url.pathname === "/api/admin/training/scoring-profiles" && req.method === "GET") {

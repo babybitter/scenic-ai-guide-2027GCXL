@@ -53,7 +53,7 @@
   import { ElMessage } from 'element-plus'
   import {
     fetchTrainingSessionDetail,
-    fetchTrainingUsers,
+    fetchTrainingTrainees,
     issueTrainingDemoTicket
   } from '@/api/training'
   import SessionMonitor from '@/components/training/SessionMonitor.vue'
@@ -72,9 +72,10 @@
   async function openDemoTicketDialog() {
     ticketDialogVisible.value = true
     try {
+      // T-315 E：演示票据候选走实训域只读学员列表（普通教员可用）。
       const [detail, userRes] = await Promise.all([
         sessionId.value ? fetchTrainingSessionDetail(sessionId.value) : Promise.resolve(null),
-        fetchTrainingUsers({ role: 'trainee' })
+        fetchTrainingTrainees({ size: 500 })
       ])
       const allTrainees = userRes.records || []
       const sessionTraineeIds = new Set(

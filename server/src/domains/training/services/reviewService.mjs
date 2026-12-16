@@ -557,6 +557,8 @@ export function listPendingReviews({ current = 1, size = 20, sessionId = "", sta
            ORDER BY m.id DESC LIMIT 1) AS machineTotal,
          (SELECT f.total FROM training_scores f WHERE f.sheet_id = s.id AND f.layer = 'final'
            ORDER BY f.id DESC LIMIT 1) AS finalTotal,
+         (SELECT f.sheet_pass FROM training_scores f WHERE f.sheet_id = s.id AND f.layer = 'final'
+           ORDER BY f.id DESC LIMIT 1) AS sheetPass,
          ${finalExists} AS finalized
        FROM training_sheets s
        WHERE ${whereSql}
@@ -564,6 +566,12 @@ export function listPendingReviews({ current = 1, size = 20, sessionId = "", sta
        LIMIT ? OFFSET ?`
     )
     .all(...params, sizeNum, (pageNum - 1) * sizeNum)
-    .map((row) => ({ ...row, recordComplete: row.recordComplete === 1, finalized: row.finalized === 1 }));
+    .map((row) => ({
+      ...row,
+      recordComplete: row.recordComplete === 1,
+      finalized: row.finalized === 1,
+      // T-315 E：终评达标标记（null=未签发），供复训未达标候选按 sheetPass === false 精确筛选。
+      sheetPass: row.sheetPass == null ? null : row.sheetPass === 1
+    }));
   return { records, total, current: pageNum, size: sizeNum };
 }

@@ -169,7 +169,7 @@
     createTrainingSession,
     fetchTrainingBanks,
     fetchTrainingSessions,
-    fetchTrainingUsers,
+    fetchTrainingTrainees,
     type TrainingBankRow,
     type TrainingPaperCode,
     type TrainingSessionMode,
@@ -312,15 +312,24 @@
 
   async function openCreateDialog() {
     createVisible.value = true
-    const [bankRes, userRes] = await Promise.all([
-      // 严格只加载 status === 'published' 的题库版本供新建场次选择
-      fetchTrainingBanks({ current: 1, size: 100, status: 'published' }),
-      fetchTrainingUsers({ role: 'trainee' })
-    ])
-    publishedBanks.value = (bankRes.records || []).filter((b) => b.status === 'published')
-    trainees.value = (userRes.records || []).filter((u) => !u.role || u.role === 'trainee')
-    if (!createForm.value.bankRowId && publishedBanks.value.length > 0) {
-      createForm.value.bankRowId = publishedBanks.value[0].rowId
+    // T-315 E（P0-6）：题库与学员候选分别加载、分别兜底——学员列表走实训域只读接口
+    //（普通教员可用），不再依赖系统用户管理接口（admin 专用，普通教员 403）。
+    try {
+      const bankRes = await fetchTrainingBanks({ current: 1, size: 100, status: 'published' })
+      publishedBanks.value = (bankRes.records || []).filter((b) => b.status === 'published')
+      if (!createForm.value.bankRowId && publishedBanks.value.length > 0) {
+        createForm.value.bankRowId = publishedBanks.value[0].rowId
+      }
+    } catch {
+      publishedBanks.value = []
+      ElMessage.error('题库列表加载失败，请稍后重试')
+    }
+    try {
+      const traineeRes = await fetchTrainingTrainees({ size: 500 })
+      trainees.value = traineeRes.records || []
+    } catch {
+      trainees.value = []
+      ElMessage.error('参训学员列表加载失败，请稍后重试')
     }
   }
 

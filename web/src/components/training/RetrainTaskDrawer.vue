@@ -123,14 +123,30 @@
     dueAt: '' as string
   })
 
+  // T-315 E（P0-6）：候选分页拉取全部已签发卷（不再只取前 100 条），未达标按终评
+  // sheetPass === false 精确筛选（不得用固定 7 分或版本字符串猜测）。
+  const candidatePage = ref(1)
+  const candidateTotal = ref(0)
   async function loadCandidateSheets() {
     loadingMeta.value = true
     try {
-      const reviewRes = await fetchPendingReviews({ current: 1, size: 100, status: 'signed' })
-      const all = reviewRes.records || []
+      const pageSize = 100
+      const collected: TrainingPendingReviewRow[] = []
+      let current = candidatePage.value
+      // 最多翻 20 页（2000 份），按分页拉取 signed 答卷。
+      for (let page = 0; page < 20; page += 1) {
+        const reviewRes = await fetchPendingReviews({ current, size: pageSize, status: 'signed' })
+        const records = reviewRes.records || []
+        collected.push(...records)
+        candidateTotal.value = reviewRes.total || collected.length
+        if (records.length < pageSize || collected.length >= candidateTotal.value) break
+        current += 1
+      }
       candidateSheets.value = onlyFailed.value
-        ? all.filter((row) => row.sheetPass === false || (row.finalTotal ?? 100) < 7)
-        : all
+        ? collected.filter((row) => row.sheetPass === false)
+        : collected
+    } catch {
+      candidateSheets.value = []
     } finally {
       loadingMeta.value = false
     }

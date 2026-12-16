@@ -40,16 +40,19 @@ const ERROR_CODE_SCENARIOS = Object.freeze({
 const FALLBACK_RECOMMEND_LIMIT = 8;
 
 /**
- * @description 查询已发布题库中指定场景的候选题卡。
+ * @description 查询指定题库行中已发布的候选题卡。
+ * T-315 E（P0-6）：推荐、点名、兜底全部限定来源场次的 `bank_row_id`——多版本并存时
+ * 不再把其他版本的题卡混入推荐（否则学员启动复训时 CARD_NOT_IN_BANK）。
  * @param {object} db 数据库实例。
+ * @param {number} bankRowId 来源场次题库行 ID。
  * @param {string[]} scenarioCodes 场景列表（可为空）。
  * @param {Set<string>} excludeCardCodes 需排除的来源卡编码。
  * @param {{allowSourceCards?: boolean, limit?: number}} [options] 是否豁免排除与截断。
  * @returns {Array<object>} 候选题卡行。
  */
-function queryPublishedCards(db, scenarioCodes, excludeCardCodes, options = {}) {
-  const clauses = ["b.status = 'published'", "c.status != 'disabled'"];
-  const params = [];
+function queryPublishedCards(db, bankRowId, scenarioCodes, excludeCardCodes, options = {}) {
+  const clauses = ["b.status = 'published'", "c.status != 'disabled'", "c.bank_row_id = ?"];
+  const params = [Number(bankRowId)];
   if (scenarioCodes.length > 0) {
     clauses.push(`c.scenario_code IN (${scenarioCodes.map(() => "?").join(",")})`);
     params.push(...scenarioCodes);
@@ -74,13 +77,15 @@ function queryPublishedCards(db, scenarioCodes, excludeCardCodes, options = {}) 
  * @description 读取终评的关键错误、流程缺陷、来源场景与 retrain_json 推荐卡，推荐同类场景题卡。
  * @param {number[]} sourceSheetIds 来源答卷 ID 列表。
  * @returns {{scenarioCodes: string[], errorCodes: string[], recommendedCardIds: number[],
- *   recommendedCardCodes: string[], focus: string}} 推荐结果。
+ *   recommendedCardCodes: string[], focus: string, bankRowId: number|null, unavailableReason: string|null}}
+ *   推荐结果；`unavailableReason` 非空说明同库内无可用题卡（创建任务将被拒绝并说明原因）。
  */
 export function recommendRetrainCards(sourceSheetIds) {
   const db = getDb();
   const errorCodes = new Set();
   const scenarioCodes = new Set();
   const retrainCardCodes = new Set();
+  let bankRowId = null;
   for (const sheetId of sourceSheetIds) {
     const finalScore = db
       .prepare("SELECT * FROM training_scores WHERE sheet_id = ? AND layer = 'final' ORDER BY id DESC LIMIT 1")
@@ -100,11 +105,26 @@ export function recommendRetrainCards(sourceSheetIds) {
         for (const code of Array.isArray(suggestion?.cardCodes) ? suggestion.cardCodes : []) retrainCardCodes.add(String(code));
       }
     }
-    const sheet = db.prepare("SELECT card_code, card_snapshot_json FROM training_sheets WHERE id = ?").get(Number(sheetId));
+    const sheet = db
+      .prepare(
+        `SELECT s.card_code, s.card_snapshot_json, sess.bank_row_id
+         FROM training_sheets s JOIN training_sessions sess ON sess.id = s.session_id
+         WHERE s.id = ?`
+      )
+      .get(Number(sheetId));
     if (sheet) {
+      if (sheet.bank_row_id != null && bankRowId == null) bankRowId = Number(sheet.bank_row_id);
       const snapshot = JSON.parse(sheet.card_snapshot_json || "{}");
       if (snapshot.scenarioCode) scenarioCodes.add(snapshot.scenarioCode);
     }
+  }
+  if (bankRowId == null && sourceSheetIds.length > 0) {
+    const firstSheet = db
+      .prepare("SELECT session_id FROM training_sheets WHERE id = ?")
+      .get(Number(sourceSheetIds[0]));
+    bankRowId = firstSheet
+      ? db.prepare("SELECT bank_row_id FROM training_sessions WHERE id = ?").get(firstSheet.session_id)?.bank_row_id ?? null
+      : null;
   }
   for (const code of errorCodes) {
     for (const scenario of ERROR_CODE_SCENARIOS[code] || []) scenarioCodes.add(scenario);
@@ -114,29 +134,41 @@ export function recommendRetrainCards(sourceSheetIds) {
     const sheet = db.prepare("SELECT card_code FROM training_sheets WHERE id = ?").get(Number(sheetId));
     if (sheet) sourceCardCodes.add(sheet.card_code);
   }
-  // 1) 同类场景（排除来源卡）∪ retrain_json 点名卡。
-  const recommended = queryPublishedCards(db, [...scenarioCodes], sourceCardCodes);
-  const pickedCodes = new Set(recommended.map((card) => card.card_code));
-  if (retrainCardCodes.size > 0) {
-    const namedCards = queryPublishedCards(db, [], new Set())
-      .filter((card) => retrainCardCodes.has(card.card_code) && !sourceCardCodes.has(card.card_code) && !pickedCodes.has(card.card_code));
-    recommended.push(...namedCards);
-    for (const card of namedCards) pickedCodes.add(card.card_code);
-  }
-  // 2) 排除来源卡后为空 → 回退同类已发布题卡（不排除来源卡）。
-  if (recommended.length === 0) {
-    recommended.push(...queryPublishedCards(db, [...scenarioCodes], sourceCardCodes, { allowSourceCards: true }));
-  }
-  // 3) 仍为空 → 任意已发布题卡兜底，确保推荐集非空。
-  if (recommended.length === 0) {
-    recommended.push(...queryPublishedCards(db, [], new Set(), { allowSourceCards: true, limit: FALLBACK_RECOMMEND_LIMIT }));
+  // 推荐全部限定来源题库行；无 bankRowId 时无法安全推荐。
+  let recommended = [];
+  let unavailableReason = null;
+  if (bankRowId == null) {
+    unavailableReason = "来源答卷没有可识别的题库版本，无法安全推荐题卡。";
+  } else {
+    // 1) 同类场景（排除来源卡）∪ retrain_json 点名卡（同库内）。
+    recommended = queryPublishedCards(db, bankRowId, [...scenarioCodes], sourceCardCodes);
+    const pickedCodes = new Set(recommended.map((card) => card.card_code));
+    if (retrainCardCodes.size > 0) {
+      const namedCards = queryPublishedCards(db, bankRowId, [], new Set())
+        .filter((card) => retrainCardCodes.has(card.card_code) && !sourceCardCodes.has(card.card_code) && !pickedCodes.has(card.card_code));
+      recommended.push(...namedCards);
+      for (const card of namedCards) pickedCodes.add(card.card_code);
+    }
+    // 2) 排除来源卡后为空 → 回退同库同类题卡（不排除来源卡）。
+    if (recommended.length === 0) {
+      recommended.push(...queryPublishedCards(db, bankRowId, [...scenarioCodes], sourceCardCodes, { allowSourceCards: true }));
+    }
+    // 3) 仍为空 → 同库任意题卡兜底；同库完全没有可用题卡时如实报告原因（不跨库凑数）。
+    if (recommended.length === 0) {
+      recommended.push(...queryPublishedCards(db, bankRowId, [], new Set(), { allowSourceCards: true, limit: FALLBACK_RECOMMEND_LIMIT }));
+    }
+    if (recommended.length === 0) {
+      unavailableReason = "来源题库版本内没有已发布且未禁用的可用题卡（无候选）。";
+    }
   }
   return {
     scenarioCodes: [...scenarioCodes],
     errorCodes: [...errorCodes],
     recommendedCardIds: recommended.map((card) => card.id),
     recommendedCardCodes: recommended.map((card) => card.card_code),
-    focus: errorCodes.size > 0 ? `针对 ${[...errorCodes].join("、")} 进行复训` : ""
+    focus: errorCodes.size > 0 ? `针对 ${[...errorCodes].join("、")} 进行复训` : "",
+    bankRowId,
+    unavailableReason
   };
 }
 
@@ -231,6 +263,23 @@ export function createRetrainTask(input = {}) {
   if (assignedCards) {
     recommendation.recommendedCardIds = assignedCards.map((card) => Number(card.id));
     recommendation.recommendedCardCodes = assignedCards.map((card) => card.card_code);
+  }
+  // T-315 E（P0-6）：创建时统一校验"可启动"——推荐集为空或全部不可用时拒绝建任务
+  // 并说明原因，避免创建一个注定 CARD_NOT_IN_BANK 的任务。
+  if (recommendation.unavailableReason || recommendation.recommendedCardIds.length === 0) {
+    const error = new Error(recommendation.unavailableReason || "来源题库内没有可指派的题卡，复训任务无法启动。");
+    error.statusCode = 400;
+    error.code = "RETRAIN_NO_CARDS_AVAILABLE";
+    error.details = {
+      bankRowId: recommendation.bankRowId,
+      scenarioCodes: recommendation.scenarioCodes,
+      errorCodes: recommendation.errorCodes
+    };
+    throw error;
+  }
+  // 推荐集（非显式指派时）也须全部属于来源题库行——多版本并存时防跨库混入。
+  if (!assignedCards) {
+    assertAssignableCards(db, sourceSessionId, recommendation.recommendedCardIds);
   }
   const focus = String(input.focus || "").trim() || recommendation.focus;
   // 截止时间：未传为空；传值须为正整数毫秒时间戳。

@@ -1054,6 +1054,85 @@
         ]
       }
     },
+    "/api/admin/training/trainees": {
+      "get": {
+        "summary": "实训域参训学员只读列表（普通教员可用）",
+        "description": "T-315 E：返回学员角色的最小字段（id/username/displayName），供普通教员建场选人与演示票据候选使用；不暴露系统用户管理字段。",
+        "tags": [
+          "training-admin"
+        ],
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "按用户名/显示名过滤"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1
+            },
+            "description": "返回上限（默认 500）"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "学员列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "username"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "records",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无实训会话权限"
+          }
+        }
+      }
+    },
     "/api/admin/training/reviews": {
       "get": {
         "summary": "待复核列表（分页）",

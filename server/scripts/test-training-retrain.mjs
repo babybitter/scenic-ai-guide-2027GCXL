@@ -102,10 +102,13 @@ async function driveSteps(request, sheetId, token, steps) {
     assert.ok(result.body.data.errorCodes.includes("CE-03"), `errorCodes 应含 CE-03，实际 ${result.body.data.errorCodes}`);
     assert.ok(result.body.data.recommendedCardIds.length > 0, "推荐题卡应非空");
     // 验证推荐卡全部是 source_conflict 或 fact_clarify 场景（同类）
-    const recCards = db.prepare(`SELECT scenario_code FROM training_cards WHERE id IN (${result.body.data.recommendedCardIds.map(() => "?").join(",")})`).all(...result.body.data.recommendedCardIds);
+    const recCards = db.prepare(`SELECT scenario_code, bank_row_id FROM training_cards WHERE id IN (${result.body.data.recommendedCardIds.map(() => "?").join(",")})`).all(...result.body.data.recommendedCardIds);
     for (const card of recCards) {
       assert.ok(["source_conflict", "fact_clarify"].includes(card.scenario_code), `推荐卡 ${card.card_code} 场景 ${card.scenario_code} 应为冲突/事实类`);
     }
+    // T-315 E（P0-6）：1.0.0 与 1.0.1 双版本并存时，推荐必须全部限定来源场次题库版本。
+    const foreignCards = recCards.filter((card) => Number(card.bank_row_id) !== Number(bankRowId));
+    assert.equal(foreignCards.length, 0, `推荐混入了其他题库版本的题卡：${JSON.stringify(foreignCards)}`);
   });
 
   let taskId;
@@ -138,6 +141,20 @@ async function driveSteps(request, sheetId, token, steps) {
     });
     assert.equal(badCard.status, 400, "跨库/不存在题卡应 400");
     assert.equal(badCard.body.error.code, "RETRAIN_CARD_INVALID");
+    // T-315 E：真实异库题卡（1.0.0 原版卡）指派到 1.0.1 来源场次应 400。
+    const foreignCardId = db
+      .prepare("SELECT id FROM training_cards WHERE bank_row_id = ? AND card_code = 'SC-03' LIMIT 1")
+      .get(imported.body.data.bankRowId)?.id;
+    if (foreignCardId) {
+      const foreignCard = await request("POST", "/api/admin/training/retrain", instructorToken, {
+        traineeId: tra.id,
+        sourceSessionId: sessionId,
+        sourceSheetIds: [sheetIds[0]],
+        assignedCardIds: [Number(foreignCardId)]
+      });
+      assert.equal(foreignCard.status, 400, "真实异库题卡应 400");
+      assert.equal(foreignCard.body.error.code, "RETRAIN_CARD_INVALID");
+    }
     // 管理端列表可见 dueAt 与 assignedCardCount
     const list = await request("GET", "/api/admin/training/retrain?status=pending", instructorToken);
     assert.equal(list.status, 200, `列表应 200：${JSON.stringify(list.body?.error || {})}`);

@@ -520,6 +520,8 @@ export interface TrainingReviewPack {
 }
 
 export interface TrainingPendingReviewRow {
+  /** T-315 E：终评达标标记（null=未签发）；复训候选按 sheetPass === false 精确筛选。 */
+  sheetPass?: boolean | null
   sheetId: number
   sheetCode: string
   sessionId: number
@@ -533,7 +535,6 @@ export interface TrainingPendingReviewRow {
   raterCount: number
   finalized: boolean
   finalTotal: number | null
-  sheetPass?: boolean | null
 }
 
 export type TrainingRetrainStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled'
@@ -1030,6 +1031,18 @@ export function controlTrainingSheet(
   return request.post<Record<string, unknown>>({
     url: `/api/training/sheets/${sheetId}/control`,
     data: payload
+  })
+}
+
+
+/** T-315 E：实训域参训学员只读列表（普通教员可用，最小字段）。 */
+export function fetchTrainingTrainees(params?: { keyword?: string; size?: number }) {
+  return request.get<{
+    records: Array<{ id: string | number; username: string; displayName?: string }>
+    total: number
+  }>({
+    url: '/api/admin/training/trainees',
+    params
   })
 }
 
