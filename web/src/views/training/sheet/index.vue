@@ -665,7 +665,9 @@
   .training-sheet-page {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    // 外层 training-main 已扣除导航栏，避免重复占用整个视口。
+    box-sizing: border-box;
+    height: 100%;
     padding: 12px 16px;
     overflow: hidden;
     background: var(--art-gray-200);
@@ -700,6 +702,7 @@
     display: grid;
     flex: 1;
     grid-template-columns: 42% minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 12px;
     min-height: 0;
   }
@@ -708,12 +711,24 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
     min-height: 0;
+    overflow-y: auto;
   }
 
   .stage-wrapper {
-    flex: 1;
-    min-height: 0;
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+
+    :deep(.avatar-stage) {
+      flex: 1 0 auto;
+      height: auto;
+    }
+
+    :deep(.avatar-canvas) {
+      min-height: min(320px, 36dvh);
+    }
   }
 
   .clarify-card {
@@ -724,9 +739,16 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
     min-height: 0;
     padding-right: 4px;
     overflow-y: auto;
+
+    // 卡片按内容确定高度，超出的部分由整列滚动。
+    > .el-card {
+      flex: none;
+      min-width: 0;
+    }
   }
 
   .turn-list {
@@ -763,16 +785,33 @@
     font-size: 13px;
     line-height: 1.5;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   @media (width <= 960px) {
     .training-sheet-page {
       height: auto;
-      overflow: auto;
+      min-height: 100%;
+      padding: 10px;
+      overflow: visible;
     }
 
     .sheet-grid {
-      grid-template-columns: 1fr;
+      flex: none;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+    }
+
+    .left-column,
+    .right-column,
+    .turn-list,
+    .right-column :deep(.result-list) {
+      max-height: none;
+      overflow: visible;
+    }
+
+    .right-column {
+      padding-right: 0;
     }
   }
 </style>

@@ -202,7 +202,7 @@ function exportSession(sessionId, outDir) {
   return import("../src/domains/training/services/kpiService.mjs").then((kpiService) => {
     const overview = kpiService.getKpiOverview({ sessionId: Number(sessionId) });
     const kpiSummary = {
-      session: { id: session.id, label: safeSessionLabel, mode: session.mode, purpose: session.purpose, groupLabel: session.group_label || null },
+      session: { id: session.id, label: safeSessionLabel, mode: session.mode, purpose: session.purpose, groupLabel: ["control", "treatment"].includes(session.group_label) ? session.group_label : null },
       generatedAt: new Date().toISOString(),
       anonymization: { scheme: "P-<sha256_8> / R-<sha256_8>", note: "登录口令、显示名、联系方式与磁盘路径类字段一律不导出" },
       kpi: {

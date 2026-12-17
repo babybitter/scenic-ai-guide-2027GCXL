@@ -629,7 +629,7 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
     const limit = Math.min(Math.max(Number(url.searchParams.get("size") || 500), 1), 2000);
     const rows = getDb()
       .prepare(
-        "SELECT id, username, display_name AS displayName FROM admin_users WHERE role = 'trainee' AND status = 1 ORDER BY id ASC LIMIT ?"
+        "SELECT id, username, display_name AS displayName FROM admin_users WHERE role = 'trainee' AND status = 'active' ORDER BY id ASC LIMIT ?"
       )
       .all(limit);
     const records = keyword

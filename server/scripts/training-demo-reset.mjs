@@ -15,13 +15,14 @@
  * - `SQLITE_PATH=":memory:"` → 拒绝（无持久化演示价值）；
  * - 解析后指向正式库 `server/data/scenic.sqlite` → **无条件拒绝**（演示库绝不指向正式库）；
  * - 指向仓库 `server/data/` 目录下的其他文件 → 须显式追加 `--yes` 确认；
- * - 系统临时目录或任意独立演示库路径 → 直接允许（推荐用法）。
+ * - 仅接受新文件或本脚本已标记的演示库。
  *
  * 用法（在 `server/` 下执行）：
  *   SQLITE_PATH="$TEMP/demo-t409.sqlite" npm run training:demo:reset
  *   SQLITE_PATH=./data/demo.sqlite npm run training:demo:reset -- --yes
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -45,20 +46,39 @@ if (rawPath === ":memory:") {
   process.exit(1);
 }
 const sqlitePath = resolve(rawPath);
-if (sqlitePath === formalDbPath) {
+const canonical = (path) => {
+  const full = existsSync(path) ? realpathSync.native(path) : resolve(path);
+  return process.platform === "win32" ? full.toLowerCase() : full;
+};
+if (canonical(sqlitePath) === canonical(formalDbPath)) {
   console.error(
     "[training-demo-reset] 目标路径解析为正式库 server/data/scenic.sqlite，无条件拒绝执行。\n" + USAGE
   );
   process.exit(1);
 }
 const serverDataDir = resolve(serverRoot, "data") + sep;
-if (sqlitePath.startsWith(serverDataDir) && !confirmed) {
+if (canonical(sqlitePath).startsWith(canonical(serverDataDir) + sep) && !confirmed) {
   console.error(
     `[training-demo-reset] 目标路径位于仓库数据目录（${sqlitePath}），如确认非正式库请追加 --yes 重新执行。`
   );
   process.exit(1);
 }
 
+// 只允许复用由本脚本初始化的独立演示库。检查在业务迁移和任何写入之前完成。
+const fresh = !existsSync(sqlitePath);
+if (!fresh) {
+  const Database = createRequire(import.meta.url)("better-sqlite3");
+  const source = new Database(sqlitePath, { readonly: true, fileMustExist: true });
+  try {
+    const marker = source.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='demo_reset_owner'").get();
+    if (statSync(sqlitePath).nlink !== 1 || !marker ||
+        !source.prepare("SELECT 1 FROM demo_reset_owner WHERE owner = 'training-demo-v1'").get()) {
+      throw new Error("该文件不是脚本创建的独立演示库，拒绝重置。请指定新文件。");
+    }
+  } finally {
+    source.close();
+  }
+}
 const startedAt = Date.now();
 process.env.TRAINING_EVENT_LOG_DIR = process.env.TRAINING_EVENT_LOG_DIR || "off";
 
@@ -110,6 +130,7 @@ const dropOrder = [
 ];
 db.exec("BEGIN");
 try {
+  if (fresh) db.exec("CREATE TABLE demo_reset_owner(owner TEXT PRIMARY KEY); INSERT INTO demo_reset_owner VALUES ('training-demo-v1')");
   for (const table of dropOrder) db.exec(`DROP TABLE IF EXISTS ${table}`);
   db.exec(TRAINING_DDL);
   db.exec("COMMIT");
@@ -205,10 +226,14 @@ registerPending(sheetId, traineePayload, {
 });
 // 查证动作（检索 + 选证，事件幂等入桶），使样例答卷 V1/V2 达标、机评满分。
 const { ingestEvents } = await import("../src/domains/training/services/eventService.mjs");
+const evidence = db.prepare(
+  "SELECT chunk_id, material_code FROM training_card_evidence WHERE card_id = ? AND is_valid = 1 ORDER BY id LIMIT 1"
+).get(sc05.id);
+if (!evidence) throw new Error("SC-05 缺少已验证证据，无法生成演示样卷。");
 await ingestEvents(sheetId, traineePayload, [
   { eventId: `demo-mat-${sheetId}`, type: "MAT_OPEN", actor: "trainee", modality: "none", target: "A" },
   { eventId: `demo-search-${sheetId}`, type: "SEARCH", actor: "trainee", modality: "none", target: "圣坛 容纳人数" },
-  { eventId: `demo-evid-${sheetId}`, type: "EVID_SELECT", actor: "trainee", modality: "none", target: "chunk_guide_13_035", payload: { correct: true } }
+  { eventId: `demo-evid-${sheetId}`, type: "EVID_SELECT", actor: "trainee", modality: "none", target: evidence.chunk_id, payload: { materialCode: evidence.material_code } }
 ]);
 submitDraftConfirm(sheetId, traineePayload, {
   text: "两份资料对圣坛容纳人数的记载不一致，一份写可容纳千人，另一份写可容纳2000人同时观演，我先按此口径为您登记核实。"
@@ -244,6 +269,13 @@ const final = finalizeSheetScore(sheetId, { uid: "demo-ins", role: "instructor" 
   items: raterItems, criticalCodes: [], reviewOutcome: "manual_full"
 });
 
+// 已签发的样卷只供回放，另备一份未开始的现场答卷。
+const live = createSession({
+  title: "现场演练 · SC-05 冲突题卡",
+  mode: "graduation", purpose: "post", groupLabel: "treatment",
+  bankRowId, paper: "B", traineeIds: ["demo-trainee"], cardIds: [sc05.id],
+  actor: { uid: "demo-ins", role: "instructor" }
+});
 // ---- ⑤ 摘要输出 ----
 const elapsedMs = Date.now() - startedAt;
 const summary = {
@@ -254,6 +286,8 @@ const summary = {
   accounts: demoAccounts.map((account) => `${account.username}(${account.role})`),
   demoSessionId: session.sessionId,
   demoSheetId: sheetId,
+  liveSessionId: live.sessionId,
+  liveSheetId: db.prepare("SELECT id FROM training_sheets WHERE session_id = ?").get(live.sessionId).id,
   machineTotal: machineScore.total,
   finalTotal: final.total,
   finalSheetPass: final.sheetPass,

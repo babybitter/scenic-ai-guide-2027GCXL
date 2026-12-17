@@ -128,7 +128,7 @@ export function assembleScoreInput(sheetId) {
     turns,
     events,
     disposition: { pending, transfer },
-    profile: { profileId: configuredProfileId, profileVersion: 1 }
+    profile: { profileId: configuredProfileId, profileVersion: sessionSettings.scoringProfileVersion }
   };
 }
 
@@ -289,14 +289,17 @@ export async function scoreSheet(sheetId, options = {}) {
   }
   const input = assembleScoreInput(sheet.id);
   const sealHash = sheet.seal_hash || computeSheetSealHash(sheet.id) || "0".repeat(64);
-  const profileId = input.profile?.profileId || "default";
-  const profileRow =
-    db
-      .prepare("SELECT * FROM training_scoring_profiles WHERE id = ? ORDER BY version DESC LIMIT 1")
-      .get(profileId) ||
-    db
-      .prepare("SELECT * FROM training_scoring_profiles WHERE id = ? ORDER BY version DESC LIMIT 1")
-      .get("default");
+  // 已评分的旧场次也沿用首次机评的版本。
+  const profileId = existing?.profile_id || input.profile.profileId;
+  const version = existing?.profile_version ?? input.profile.profileVersion;
+  const profileRow = version == null
+    ? db.prepare("SELECT * FROM training_scoring_profiles WHERE id = ? ORDER BY version DESC LIMIT 1").get(profileId)
+    : db.prepare("SELECT * FROM training_scoring_profiles WHERE id = ? AND version = ?").get(profileId, version);
+  if (!profileRow) {
+    throw Object.assign(new Error("答卷绑定的评分方案版本不存在。"), {
+      statusCode: 409, code: "SCORING_PROFILE_NOT_FOUND"
+    });
+  }
   const profile = profileRow
     ? {
         profileId: profileRow.id,
@@ -356,7 +359,10 @@ export async function scoreSheet(sheetId, options = {}) {
     sheetPass: output.verdict.sheetPass,
     criticalErrors: output.criticalErrors.map((finding) => finding.code)
   };
-  publish(`sheet:${sheet.id}`, { id: null, event: "score", data: scoreFrame });
+  // 结业测的答卷频道对学员开放，机评仅推送给教员的场次频道。
+  if (input.sheet.mode !== "graduation") {
+    publish(`sheet:${sheet.id}`, { id: null, event: "score", data: scoreFrame });
+  }
   publish(`session:${sheet.session_id}`, { id: null, event: "score", data: scoreFrame });
   emitTrainingEvent("score.recorded", { sheetId: sheet.id, scoreId, output });
   return { scoreId, output, reused: false, sheetState: sheet.state };

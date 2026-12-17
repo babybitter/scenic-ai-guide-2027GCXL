@@ -80,7 +80,7 @@
       </ArtTable>
     </ElCard>
 
-    <ElDialog v-model="createVisible" title="新建实训场次" width="560px" destroy-on-close>
+    <ElDialog v-model="createVisible" title="新建实训场次" width="min(560px, 94vw)" destroy-on-close>
       <ElForm label-width="96px" size="small">
         <ElFormItem label="场次标题" required>
           <ElInput
@@ -91,6 +91,8 @@
         <ElFormItem label="题库版本" required>
           <ElSelect
             v-model="createForm.bankRowId"
+            :loading="optionsLoading"
+            no-data-text="暂无已发布题库，请先在题库版本页发布"
             placeholder="仅可选择已发布题库版本"
             style="width: 100%"
           >
@@ -135,9 +137,21 @@
             </ElSelect>
           </ElFormItem>
         </div>
+        <ElFormItem label="评分方案" required>
+          <ElSelect v-model="createForm.profileId" :loading="optionsLoading" style="width: 100%">
+            <ElOption
+              v-for="profile in profiles"
+              :key="profile.profileId"
+              :label="profile.name + ' · v' + profile.profileVersion"
+              :value="profile.profileId"
+            />
+          </ElSelect>
+        </ElFormItem>
         <ElFormItem label="参训学员" required>
           <ElSelect
             v-model="createForm.traineeIds"
+            :loading="optionsLoading"
+            no-data-text="暂无启用的学员账号"
             multiple
             filterable
             placeholder="选择学员账号（自动为每人按所选卷别生成 8 张答卷）"
@@ -168,6 +182,8 @@
   import {
     createTrainingSession,
     fetchTrainingBanks,
+    fetchTrainingScoringProfiles,
+    type TrainingScoringProfile,
     fetchTrainingSessions,
     fetchTrainingTrainees,
     type TrainingBankRow,
@@ -273,10 +289,16 @@
 
   const createVisible = ref(false)
   const creating = ref(false)
+  const profiles = ref<TrainingScoringProfile[]>([])
+  const optionsLoading = ref(false)
+  const selectedProfile = computed(() =>
+    profiles.value.find((profile) => profile.profileId === createForm.value.profileId)
+  )
   const publishedBanks = ref<TrainingBankRow[]>([])
   const trainees = ref<Array<{ id: string | number; username: string; displayName?: string }>>([])
   const createForm = ref({
     title: '',
+    profileId: 'default',
     bankRowId: undefined as number | undefined,
     paper: 'A' as TrainingPaperCode,
     mode: 'graduation' as TrainingSessionMode,
@@ -287,6 +309,8 @@
 
   const canSubmitCreate = computed(
     () =>
+      !optionsLoading.value &&
+      Boolean(selectedProfile.value) &&
       Boolean(createForm.value.title.trim()) &&
       Boolean(createForm.value.bankRowId) &&
       createForm.value.traineeIds.length > 0
@@ -315,24 +339,31 @@
 
   async function openCreateDialog() {
     createVisible.value = true
-    // T-315 E（P0-6）：题库与学员候选分别加载、分别兜底——学员列表走实训域只读接口
-    //（普通教员可用），不再依赖系统用户管理接口（admin 专用，普通教员 403）。
+    if (optionsLoading.value) return
+    optionsLoading.value = true
     try {
-      const bankRes = await fetchTrainingBanks({ current: 1, size: 100, status: 'published' })
-      publishedBanks.value = (bankRes.records || []).filter((b) => b.status === 'published')
-      if (!createForm.value.bankRowId && publishedBanks.value.length > 0) {
-        createForm.value.bankRowId = publishedBanks.value[0].rowId
+      const [banks, users, rules] = await Promise.allSettled([
+        fetchTrainingBanks({ current: 1, size: 100, status: 'published' }),
+        fetchTrainingTrainees({ size: 500 }),
+        fetchTrainingScoringProfiles()
+      ])
+      publishedBanks.value =
+        banks.status === 'fulfilled'
+          ? banks.value.records.filter((bank) => bank.status === 'published')
+          : []
+      trainees.value = users.status === 'fulfilled' ? users.value.records : []
+      profiles.value = rules.status === 'fulfilled' ? rules.value.profiles : []
+      if (banks.status === 'rejected') ElMessage.error('题库列表加载失败，请重试')
+      if (users.status === 'rejected') ElMessage.error('参训学员加载失败，请重试')
+      if (rules.status === 'rejected') ElMessage.error('评分方案加载失败，请重试')
+      const form = createForm.value
+      if (!publishedBanks.value.some((bank) => bank.rowId === form.bankRowId)) {
+        form.bankRowId = publishedBanks.value[0]?.rowId
       }
-    } catch {
-      publishedBanks.value = []
-      ElMessage.error('题库列表加载失败，请稍后重试')
-    }
-    try {
-      const traineeRes = await fetchTrainingTrainees({ size: 500 })
-      trainees.value = traineeRes.records || []
-    } catch {
-      trainees.value = []
-      ElMessage.error('参训学员列表加载失败，请稍后重试')
+      if (!selectedProfile.value) form.profileId = profiles.value[0]?.profileId || ''
+      form.traineeIds = form.traineeIds.filter((id) => trainees.value.some((u) => u.id === id))
+    } finally {
+      optionsLoading.value = false
     }
   }
 
@@ -351,6 +382,10 @@
         mode: createForm.value.mode,
         purpose: createForm.value.purpose,
         groupLabel: createForm.value.groupLabel || '',
+        settings: {
+          scoringProfileId: selectedProfile.value!.profileId,
+          scoringProfileVersion: selectedProfile.value!.profileVersion
+        },
         traineeIds: createForm.value.traineeIds
       })
       ElMessage.success(`场次「${title}」已创建（共 ${created.sheets} 份答卷）`)

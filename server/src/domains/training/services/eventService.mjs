@@ -206,7 +206,11 @@ export async function ingestEvents(sheetId, authPayload, rawEvents) {
         continue;
       }
       const seq = maxSeq.get(sheet.id).n + 1;
-      const payloadJson = raw.payload && typeof raw.payload === "object" ? JSON.stringify(raw.payload) : null;
+      // 客户端仅上报所选切片，正确性由评分器与冻结题卡核对。
+      const payload = raw.type === "EVID_SELECT"
+        ? { chunkId: String(raw.target || ""), materialCode: String(raw.payload?.materialCode || ""), title: String(raw.payload?.title || "") }
+        : raw.payload;
+      const payloadJson = payload && typeof payload === "object" ? JSON.stringify(payload) : null;
       insert.run(
         sheet.id,
         seq,

@@ -189,13 +189,28 @@ export function createSession({ title, mode, purpose, groupLabel, bankRowId, pap
   }
   if (bank.status !== "published") throwBankNotPublished(bank.version);
   const missingTrainees = ids
-    .filter((id) => !db.prepare("SELECT id FROM admin_users WHERE id = ?").get(id));
+    .filter((id) => !db.prepare("SELECT id FROM admin_users WHERE id = ? AND role = 'trainee' AND status = 'active'").get(id));
   if (missingTrainees.length > 0) {
-    const error = new Error(`学员账号不存在：${missingTrainees.join(", ")}`);
+    const error = new Error(`学员账号不存在、未启用或角色不符：${missingTrainees.join(", ")}`);
     error.statusCode = 400;
     error.code = "TRAINEE_NOT_FOUND";
     throw error;
   }
+  const profileId = String(settings?.scoringProfileId || "").trim() || "default";
+  const version = settings?.scoringProfileVersion;
+  const profile = version == null
+    ? db.prepare("SELECT id, version FROM training_scoring_profiles WHERE id = ? ORDER BY version DESC LIMIT 1").get(profileId)
+    : db.prepare("SELECT id, version FROM training_scoring_profiles WHERE id = ? AND version = ?").get(profileId, Number(version));
+  if (!profile) {
+    throw Object.assign(new Error("指定的评分方案或版本不存在，请重新选择。"), {
+      statusCode: 400, code: "SCORING_PROFILE_NOT_FOUND"
+    });
+  }
+  const frozenSettings = {
+    ...(settings && typeof settings === "object" ? settings : {}),
+    scoringProfileId: profile.id,
+    scoringProfileVersion: profile.version
+  };
   const activeIndex = db
     .prepare("SELECT index_version FROM knowledge_index_versions WHERE active = 1 LIMIT 1")
     .get();
@@ -229,7 +244,7 @@ export function createSession({ title, mode, purpose, groupLabel, bankRowId, pap
         groupLabel: groupLabel ? String(groupLabel) : null,
         bankRowId: bank.row_id,
         paper,
-        settingsJson: JSON.stringify(settings && typeof settings === "object" ? settings : {}),
+        settingsJson: JSON.stringify(frozenSettings),
         startedAt: now,
         createdBy: actor.uid ? String(actor.uid) : "instructor",
         now

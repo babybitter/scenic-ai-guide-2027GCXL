@@ -58,7 +58,7 @@ function requireSheet(sheetId) {
 
 /**
  * @description 读取答卷所属场次绑定的评分方案（T-315 D：终评/独立评分与机评同一方案）。
- * 场次 settings_json.scoringProfileId 缺省回退 default；方案不存在时回退默认方案。
+ * 优先使用既有机评的版本，否则读取建场时冻结的版本。
  * @param {object} db 数据库实例。
  * @param {object} sheet 答卷行。
  * @returns {{profileId: string, profileVersion: number, weights: Record<string, number>,
@@ -68,14 +68,16 @@ function getSessionProfile(db, sheet) {
   const session = db
     .prepare("SELECT settings_json FROM training_sessions WHERE id = ?")
     .get(sheet.session_id);
-  let profileId = "default";
-  try {
-    const settings = session?.settings_json ? JSON.parse(session.settings_json) : {};
-    if (String(settings?.scoringProfileId || "").trim()) profileId = String(settings.scoringProfileId).trim();
-  } catch {
-    profileId = "default";
+  const settings = JSON.parse(session?.settings_json || "{}");
+  const machine = getScoreRow(db, sheet.id, "machine");
+  const profileId = machine?.profile_id || settings.scoringProfileId || "default";
+  const version = machine?.profile_version ?? settings.scoringProfileVersion;
+  const profile = getScoringProfile(profileId, version);
+  if (profile.profileId !== profileId || (version != null && profile.profileVersion !== Number(version))) {
+    throw Object.assign(new Error("答卷绑定的评分方案版本不存在。"), {
+      statusCode: 409, code: "SCORING_PROFILE_NOT_FOUND"
+    });
   }
-  const profile = getScoringProfile(profileId);
   const passTotalMin = Number(profile?.thresholds?.passTotalMin);
   return {
     profileId: String(profile.profileId || "default"),

@@ -16,6 +16,10 @@
         <ElButton v-if="isDemoSession" size="small" type="warning" plain @click="exitDemoSession">
           退出演示视图
         </ElButton>
+        <ElButton v-else-if="canManage" type="primary" plain @click="returnToManagement">
+          返回实训管理
+        </ElButton>
+        <ElButton v-else plain @click="userStore.logOut()">退出登录</ElButton>
         <ElButton size="small" plain :loading="loading" @click="loadData">刷新任务</ElButton>
       </div>
     </div>
@@ -147,6 +151,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useUserStore } from '@/store/modules/user'
   import { computed, onMounted, ref } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
@@ -172,6 +177,19 @@
   const route = useRoute()
   const router = useRouter()
   const loading = ref(false)
+  const userStore = useUserStore()
+  const canManage = computed(() =>
+    userStore.info?.roles?.some((role) => ['R_INSTRUCTOR', 'R_SUPER'].includes(role))
+  )
+  function returnToManagement() {
+    const previous = window.history.state?.back
+    const target =
+      typeof previous === 'string' && previous.startsWith('/admin/training/')
+        ? previous
+        : '/admin/training/sessions'
+    void router.replace(target)
+  }
+
   const isDemoSession = ref(false)
   const startingTaskId = ref<number | null>(null)
   const sessions = ref<TrainingTraineeSessionRow[]>([])
@@ -277,11 +295,8 @@
     sessionStorage.removeItem('training_demo_identity')
     isDemoSession.value = false
     ElMessage.info('已清除当前标签页的演示学员令牌')
-    if (window.opener) {
-      window.close()
-    } else {
-      void loadData()
-    }
+    if (canManage.value) returnToManagement()
+    else userStore.logOut()
   }
 
   onMounted(async () => {
@@ -299,6 +314,8 @@
 
   .lobby-header {
     display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 16px;

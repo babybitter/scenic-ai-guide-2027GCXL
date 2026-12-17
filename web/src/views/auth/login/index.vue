@@ -10,6 +10,20 @@
         <div class="form">
           <h2 class="title">{{ $t('login.title') }}</h2>
           <p class="sub-title">{{ $t('login.subTitle') }}</p>
+          <section v-if="demoAccounts.length" class="demo-accounts" aria-label="本机演示账号">
+            <div class="demo-caption">演示账号 · 点击填入账号和密码</div>
+            <button
+              v-for="item in demoAccounts"
+              :key="item.key"
+              type="button"
+              :aria-pressed="formData.account === item.key"
+              @click="setupAccount(item.key)"
+            >
+              <strong>{{ item.label }}</strong>
+              <code>{{ item.userName }}</code>
+              <code>{{ item.password }}</code>
+            </button>
+          </section>
           <ElForm
             ref="formRef"
             :model="formData"
@@ -144,6 +158,14 @@
     roles: string[]
   }
 
+  const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+  const demoPassword = (role: 'instructor' | 'trainee') =>
+    isLocal
+      ? (role === 'instructor'
+          ? import.meta.env.VITE_DEMO_INSTRUCTOR_PASSWORD
+          : import.meta.env.VITE_DEMO_TRAINEE_PASSWORD) || ''
+      : ''
+
   const accounts = computed<Account[]>(() => [
     {
       key: 'admin',
@@ -169,18 +191,22 @@
     {
       key: 'instructor',
       label: t('login.roles.instructor'),
-      userName: '',
-      password: '',
+      userName: demoPassword('instructor') ? 'demo-ins' : '',
+      password: demoPassword('instructor'),
       roles: ['R_INSTRUCTOR']
     },
     {
       key: 'trainee',
       label: t('login.roles.trainee'),
-      userName: '',
-      password: '',
+      userName: demoPassword('trainee') ? 'demo-trainee' : '',
+      password: demoPassword('trainee'),
       roles: ['R_TRAINEE']
     }
   ])
+
+  const demoAccounts = computed(() =>
+    accounts.value.filter((item) => ['instructor', 'trainee'].includes(item.key) && item.password)
+  )
 
   const dragVerify = ref()
 
@@ -208,7 +234,7 @@
   const loading = ref(false)
 
   onMounted(() => {
-    setupAccount('admin')
+    setupAccount(demoAccounts.value[0]?.key ?? 'admin')
   })
 
   // 设置账号
@@ -259,7 +285,11 @@
 
       // 获取 redirect 参数，如果存在则跳转到指定页面，否则跳转到首页
       const redirect = route.query.redirect as string
-      router.push(redirect || '/')
+      const target =
+        redirect === '/training/lobby' && formData.account === 'instructor'
+          ? '/admin/training/sessions'
+          : redirect || '/'
+      router.push(target)
     } catch (error) {
       // 处理 HttpError
       if (error instanceof HttpError) {
@@ -299,6 +329,46 @@
 </style>
 
 <style lang="scss" scoped>
+  .demo-accounts {
+    margin-top: 16px;
+    font-size: 13px;
+
+    .demo-caption {
+      margin-bottom: 6px;
+      color: var(--el-text-color-secondary);
+    }
+
+    button {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 8px;
+      align-items: center;
+      width: 100%;
+      padding: 8px 10px;
+      margin-top: 5px;
+      color: var(--el-text-color-primary);
+      text-align: left;
+      cursor: pointer;
+      background: var(--el-fill-color-light);
+      border: 1px solid var(--el-border-color-lighter);
+      border-radius: 8px;
+
+      &:hover,
+      &[aria-pressed='true'] {
+        background: var(--el-color-primary-light-9);
+        border-color: var(--el-color-primary-light-5);
+      }
+
+      strong {
+        color: var(--el-color-primary);
+      }
+      code {
+        font-size: clamp(11px, 3vw, 13px);
+        overflow-wrap: anywhere;
+      }
+    }
+  }
+
   :deep(.el-select__wrapper) {
     height: 40px !important;
   }

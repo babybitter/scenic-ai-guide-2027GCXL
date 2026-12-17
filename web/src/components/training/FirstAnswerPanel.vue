@@ -17,7 +17,7 @@
     />
 
     <template v-else>
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <ElRadioGroup
           v-model="mode"
           size="small"
@@ -64,6 +64,7 @@
         v-model="draftText"
         type="textarea"
         :rows="4"
+        resize="vertical"
         :disabled="!enabled || submitting"
         :placeholder="
           mode === 'voice' && micAvailable ? '语音识别结果（可微调后提交）' : '请输入你的首答'
@@ -73,7 +74,7 @@
         @focus="emit('input-start')"
       />
 
-      <div class="flex items-center justify-between mt-2">
+      <div class="answer-actions">
         <span class="text-xs text-gray-400">提交后立即锁定，不可重录</span>
         <ElButton
           type="primary"
@@ -282,10 +283,33 @@
 
 <style scoped lang="scss">
   .first-answer-panel {
+    min-width: 0;
+
     :deep(.el-card__body) {
       display: flex;
       flex-direction: column;
       gap: 10px;
+    }
+
+    :deep(.el-textarea__inner) {
+      box-sizing: border-box;
+      max-width: 100%;
+      padding-bottom: 22px;
+    }
+  }
+
+  .answer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding-top: 4px;
+
+    .el-button {
+      flex: none;
+      min-width: 112px;
+      margin-left: auto;
+      font-weight: 600;
     }
   }
 

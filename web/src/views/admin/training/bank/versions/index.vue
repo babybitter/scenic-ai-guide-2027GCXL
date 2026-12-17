@@ -257,15 +257,15 @@
   const invalidEvidenceList = ref<Array<Record<string, unknown>>>([])
 
   // T-315 F：版本页状态筛选（ArtSearchBar 绑定模型）。
-  const draftFilters = reactive<{ status: string }>({ status: '' })
+  const draftFilters = ref({ status: '' })
 
   function handleSearch() {
-    replaceSearchParams({ status: draftFilters.status || undefined })
+    replaceSearchParams({ status: draftFilters.value.status || undefined })
     void getData()
   }
 
   function handleReset() {
-    draftFilters.status = ''
+    draftFilters.value.status = ''
     replaceSearchParams({ status: undefined })
     void getData()
   }
