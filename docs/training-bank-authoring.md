@@ -1,5 +1,7 @@
 # 实训题库编写与管理指南（题库 JSON / 题卡 / 证据 / 版本状态机）
 
+> 下文为 v1.0.0 题库示例，保留原时限。第五阶段计划通过新版本将普通题首次回答默认设为 120 秒，例外时限、教员自定义和旧卷处理见[时限设计](phase5-development-plan.md#timing)。示例切片编号属于原始题库，演练应核对当前版本实际绑定的资料，见[SC-05 复现记录](phase5-context-handoff.md#baseline)。
+
 > 参考实现：导入校验 `server/src/domains/training/services/bankService.mjs`（`validateBankJson`），题卡证据回链 `materialService.mjs`（`validateBankEvidence`），样例题库 `simulation/question_bank/lingshan_consult_bank.v1.0.0.json`（24 卡 / 46 证据）。
 
 ## 1. 题库 JSON 顶层结构

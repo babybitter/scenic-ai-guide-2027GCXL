@@ -1,6 +1,6 @@
 # 部署与使用手册
 
-灵山胜境 AI 数字人导览系统 —— 第十五届“中国软件杯” A5 赛题作品。
+本手册对应 `feat/training-domain` 中共用服务端的灵山胜境 AI 导览与实训考核。运行现版见下文。第五阶段拟改动的功能与授权核验另见[开发方案](phase5-development-plan.md)和[云端联调说明](phase5-cloud-integration.md)，尚未联调的能力不能作为已上线功能演示。
 
 ## 一、运行环境
 
@@ -38,25 +38,22 @@ npm start            # 监听 http://127.0.0.1:5178
 - `LLM_PROVIDER`：`mock`（离线）或 `openai`（兼容 OpenAI 接口的云端大模型，如 DeepSeek/Qwen/Moonshot）。
 - `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`：使用云端大模型时填写。
 - `ASR_PROVIDER` / `TTS_PROVIDER`：语音识别 / 合成提供方，默认 `mock`。
-- `DEMO_MODE=true`：演示模式，云服务不可用时回退到本地确定性答案，保证演示不中断。
+- `DEMO_MODE=true` 开启演示模式。完全离线彩排需明确将 `LLM_PROVIDER`、`ASR_PROVIDER`、`TTS_PROVIDER` 设为 `mock`，关闭远程检索，提前核对本地资源。已选云端时，上游报错仍可能中断请求。
 - `SQLITE_PATH`：数据库文件路径，默认 `./data/scenic.sqlite`。
 
 ### 配置 OpenAI 或 OpenAI 兼容大模型
 
-API Key 只填写在 `server/.env`，不要填写到前端环境文件，也不要提交到 Git：
+只在服务端进程加载凭证。可以使用仓库外的 `CONFIG_ENV_FILE`，也可使用已忽略的 `server/.env`。进程中已有的同名变量会覆盖文件值。以下只展示配置结构。
 
 ```dotenv
 LLM_PROVIDER=openai
-LLM_API_KEY=sk-替换为真实密钥
+LLM_API_KEY=
 LLM_BASE_URL=https://api.openai.com/v1
 LLM_MODEL=gpt-4o-mini
 DEMO_MODE=true
 ```
 
-`LLM_MODEL` 必须填写 API 提供方和当前账号实际可用的模型 ID。项目通过
-`POST /v1/chat/completions` 调用模型；使用第三方 OpenAI 兼容服务时，同时替换
-`LLM_BASE_URL`、`LLM_API_KEY` 和 `LLM_MODEL`。修改后必须重启后端，可访问
-`http://127.0.0.1:5178/api/health` 检查当前 provider 是否已经从 `mock` 变为 `openai`。
+适配器在 `LLM_BASE_URL` 后追加 `/chat/completions`。切换至 DeepSeek 时保留 `LLM_PROVIDER=openai`，同步更换服务地址、服务端密钥和账号可用的模型名，见[接入参数与验证步骤](phase5-cloud-integration.md#inventory)。重启后端后，`/api/health` 只能确认配置选择。另用一次未命中缓存的真实问答核对实际提供方、回答与来源。
 
 ## Windows 11 一键安装
 
@@ -116,15 +113,11 @@ pnpm dev             # 打开 http://localhost:3006
 
 开发环境下 `/api` 通过 Vite 代理转发到后端（`VITE_API_PROXY_URL`，默认 `http://127.0.0.1:5178`）。
 
-### 数字人凭证（`web/.env`）
+### 数字人凭证与客户端边界
 
-讯飞交互式虚拟人凭证（浏览器端 SDK 直接使用）：
+不要将真实长期密钥填写到 `web/.env`、`VITE_*`、前端构建进程或桌面安装包。即使文件被 Git 忽略，构建后的浏览器资源仍可能包含其中的值。当前 Web 驱动和桌面桥接还有旧的取密路径，[T-508](实训考核开发任务清单.md#t-508) 将改为复用服务端短期签名。完成验证前，展示机优先使用本地形象、字幕与文字输入。
 
-- `VITE_XF_AVATAR_APPID` / `VITE_XF_AVATAR_APIKEY` / `VITE_XF_AVATAR_APISECRET`
-- `VITE_XF_AVATAR_SERVERURL`（默认 `wss://avatar.cn-huadong-1.xf-yun.com/v1/interact`）
-- `VITE_XF_AVATAR_ID` / `VITE_XF_AVATAR_VCN`：默认形象与音色（可被后台数字人配置覆盖）
-
-> 形象与音色以“管理后台-数字人配置”中启用的配置为准；未配置或额度/网络异常时，游客端自动降级为纯文本讲解。
+形象和音色以后台启用的配置为准。平台授权、签名、真实画面、声音和口型分开验证，详见[联调台账](phase5-cloud-integration.md#evidence)。
 
 ### 在线地图与离线兜底（`web/.env`）
 
@@ -189,8 +182,8 @@ Nginx 需要转发普通 API、SSE 流式响应和 WebSocket 升级请求，并�
 ## 八、故障与降级
 
 - 数字人无法连接：游客端自动切换为“文本模式”，问答与讲解仍可用。
-- 云端大模型 / 语音不可用：设 `DEMO_MODE=true`，系统回退到本地答案与提示。
-- 数据库损坏：`npm run db:init` 重新初始化（会重置演示数据）。
+- 外网不可用时，切回已验证的离线配置并确认本机 API 可达。模拟语音不是本人录音转写，实训改用文字提交。若本机服务也中断，先恢复服务并核对答卷状态，再继续操作。
+- 数据库异常时先停止写入并保存现场，使用已核验的备份在独立路径验证恢复。不要用重置脚本覆盖正式库。
 
 ## 九、实训考核域启动与使用
 
@@ -211,7 +204,7 @@ SQLITE_PATH=/tmp/sim-t104.sqlite node scripts/training-import-sim.mjs --dataset 
 ### 双浏览器会话隔离与一次性演示票据
 
 - 教员端与学员端使用两个独立浏览器配置文件（或一个普通窗口 + 一个无痕窗口）分别登录，避免共享 localStorage 造成角色串扰；
-- 单浏览器演示双角色：教员在复核页调用 `POST /api/admin/training/demo-ticket`（`{traineeId}`）签发 60 秒一次性票据，新开标签页由系统自动经 `POST /api/training/demo-ticket/redeem` 换取仅限该学员的短期令牌（存于 `sessionStorage.training_demo_token`，仅当前标签页生效、关闭即失效，可访问本人答卷、任何管理端接口一律 403）；
+- 单浏览器演示双角色时，教员在场次监控页点“打开学员视图（一次性票据）”，选择学员。`POST /api/admin/training/demo-ticket` 签发 60 秒一次性票据，新标签页经 `POST /api/training/demo-ticket/redeem` 换取仅限该学员的短期令牌。令牌仅存于该标签页的 `sessionStorage.training_demo_token`，管理操作应被拒绝。
 - 票据单次核销即作废，超时（>60s）兑换返回 401，需重新签发。
 
 ### 桌面端（Electron）实训演练
@@ -219,7 +212,9 @@ SQLITE_PATH=/tmp/sim-t104.sqlite node scripts/training-import-sim.mjs --dataset 
 桌面端使用 Electron 43 运行同一 Web 构建产物，实训演练数据与主库隔离时通过环境变量指定独立用户数据目录：
 
 ```powershell
-$env:DESKTOP_USER_DATA_DIR = "$env:TEMP\scenic-desktop-demo"; npm run desktop
+# 在 desktop 目录执行，事先完成 Web 构建和桌面端依赖安装
+$env:DESKTOP_USER_DATA_DIR = Join-Path $env:TEMP ("scenic-desktop-" + [guid]::NewGuid().ToString('N'))
+npm start
 ```
 
 - `DESKTOP_USER_DATA_DIR` 未设置时使用 Electron 默认用户目录；演示机上建议每次演示指向全新目录，避免上一场的 `sessionStorage`/缓存残留；
@@ -229,8 +224,16 @@ $env:DESKTOP_USER_DATA_DIR = "$env:TEMP\scenic-desktop-demo"; npm run desktop
 ### 实训域常用机检命令（server/）
 
 ```bash
-npm run test:training:e2e        # 三类核心题卡端到端联调（10 组闭环）
+npm run test:training:e2e        # 三类核心题卡端到端联调（10 组闭环，含动态选证反例与漏转明细校验）
+npm run test:training:timing     # T-506/T-507 两分钟题库 v1.1.0/v1.0.0 共存与 120s 精确边界
 npm run test:training:security   # 权限矩阵/越权/防篡改/票据隔离（6 组）
+npm run test:digital-human       # 数字人短期签名、已授权云端形象目录与权限边界
 npm run bench:training           # 50 并发 SSE + 单卷评分 + 万级 KPI 压测
 npm run test:training:all        # 实训域全量脚本串跑
 ```
+
+### 第五阶段云端数字人、DeepSeek 与凭证安全配置
+
+- Web 与 Electron 端已彻底移除长期密钥读取与注入；所有云端凭证（`LLM_API_KEY`、`XFYUN_*`、`XFYUN_AVATAR_*`）仅配置在受 Git 忽略的服务端 `server/.env` 或外部 `CONFIG_ENV_FILE` 中；
+- 工创赛虚拟人交互平台已授权 4 款标准虚拟人形象（`201350001` Sophia、`201365001` 语熙一新、`111334001` 江丁、`201362001` 云辰，接口服务 `391936047187103744`，1 路并发），与本地 Live2D（`Haru` / `Hiyori` / `Kei` / `Hibiki`）可在后台管理、游客导览页及实训演练舞台一键切换；
+- 详细配置、脱敏实测台账与回退步骤见 `docs/phase5-digital-human-setup.md` 与 `docs/phase5-acceptance-report.md`。

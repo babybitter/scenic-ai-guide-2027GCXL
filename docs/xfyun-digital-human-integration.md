@@ -1,5 +1,7 @@
 # 讯飞动态数字人多端接入与 iOS 测试方案
 
+> 本文记录原游客端受控页的接入方式。第五阶段 Web 管理端、实训舞台、Electron 与 DeepSeek 的接续方案见[云端联调与凭证保护](phase5-cloud-integration.md)。历史测试环境的连接结果不代表本次账号和设备已验证。
+
 本文对应 `visitor-app` 的动态数字人测试链路。目标端为 Web、微信小程序、Android、iOS 与 HarmonyOS。
 
 ## 1. 当前采用的架构

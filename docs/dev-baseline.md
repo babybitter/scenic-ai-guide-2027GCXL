@@ -1,5 +1,7 @@
 # 改造前开发基线（T-101）
 
+> **第五阶段接手**　[2026-12-17 抽测](phase5-context-handoff.md#baseline)发现 `a80f1db` 的端到端第 7 组使用旧切片，实际得分 9/10。接续 [T-501](实训考核开发任务清单.md#t-501)。本文的 T-101、T-315、T-402 数据是对应提交的历史值。
+
 记录时间：2026-12-15（Asia/Shanghai）
 分支：`feat/training-domain`，基线提交 `e253c78 chore: 改造前基线`（`master` 保留同一基线）。
 
@@ -65,7 +67,7 @@ node -e "const b=JSON.parse(require('fs').readFileSync('simulation/question_bank
 
 ## 7. T-315 修复前复核快照（2026-12-16，`84a325a`）
 
-本节为阶段交接时的独立复跑记录。原 T-101 数据保留在 §1～§5。T-402 的改造后全量对比仍未执行。详见[复核报告](phase3-review-report.md)与[修复复验表](phase3-review-handoff.md#acceptance)。
+本节为阶段交接时的独立复跑记录。原 T-101 数据保留在 §1～§5，后续 T-402 回归对比见 §8。另见[复核报告](phase3-review-report.md)与[修复复验表](phase3-review-handoff.md#acceptance)。
 
 | 检查 | 结果 | 后续比较方式 |
 | --- | --- | --- |
@@ -103,7 +105,7 @@ node -e "const b=JSON.parse(require('fs').readFileSync('simulation/question_bank
 | `npm run eval:retrieval:full` | **1**（top3Title 0.9917） | 0（top3Title 1.0） | top3TitleAccuracy 1.0、top3Spot 1、top3TermRecall 1、MRR/ndcg@5 1、citationHitRate 1、noAnswerAccuracy 1 | **0** | 优于改造前基线，与 T-315 快照持平 |
 | `npm run eval:chat` | **1**（44/50 = 0.88，失败 qa_007/008/016/038/039/050） | **1**（46/50 = 0.92，失败 qa_002/007/038/039） | **1**（46/50 = 0.92，answerable 43/48 = 0.8958、refusal 2/2、scenario 0.98、label 0.98、citation 1.0、spot 1.0；失败 qa_002、qa_007、qa_038、qa_039） | **1（既有失败）** | 与 T-315 基线持平，固定失败 4 例一致；未改导览核心、未降阈值 |
 
-**`eval:chat` 首跑 45/50 偏差说明（已定位并处置）**：T-402 首次复跑实测 45/50（多出 `qa_050_chitchat_greeting` 失败）。逐层定位确认**非代码回归**（`chat.mjs`/`conversation.mjs` 等导览核心自基线 `e253c78` 零改动）：评测用例以固定 `sessionId = eval_<caseId>` 直调 `answerQuestion()`，助手回复经 `appendMessage()` 持久化进正式库 `messages` 表；历史多次评测运行残留使"你好"（≤6 字命中追问锚定通道）被 `resolveFollowUp()` 改写为"<历史景点> 你好"并强命中 grounded，且每跑一次自我强化（滚雪球）。按 T-105 清理历史污染的先例，删除正式库中 `session_id LIKE 'eval_%'` 的测试会话残留（首次清理 1,504 条 messages + 51 个 visitor_sessions，二次清理 100 + 50；16 个真实会话零触碰）后复跑，恢复 46/50 = 0.92，失败项与 T-315 基线完全一致。该残留会在每次评测后重新累积（评测脚本自身不清会话），后续全量复跑前需先执行同款清理（清理语句已在本节固化）。
+**`eval:chat` 首跑 45/50 偏差说明（已定位并处置）**：T-402 首次复跑实测 45/50（多出 `qa_050_chitchat_greeting` 失败）。逐层定位确认**非代码回归**（`chat.mjs`/`conversation.mjs` 等导览核心自基线 `e253c78` 零改动）：评测用例以固定 `sessionId = eval_<caseId>` 直调 `answerQuestion()`，助手回复经 `appendMessage()` 持久化进正式库 `messages` 表；历史多次评测运行残留使"你好"（≤6 字命中追问锚定通道）被 `resolveFollowUp()` 改写为"<历史景点> 你好"并强命中 grounded，且每跑一次自我强化（滚雪球）。按 T-105 清理历史污染的先例，删除正式库中 `session_id LIKE 'eval_%'` 的测试会话残留（首次清理 1,504 条 messages + 51 个 visitor_sessions，二次清理 100 + 50；16 个真实会话零触碰）后复跑，恢复 46/50 = 0.92，失败项与 T-315 基线完全一致。第五阶段每轮改用新的隔离库，避免历史会话影响结果，见 §8.3。
 
 ### 8.2 Web 端（`web/` 下按 build→test 顺序）
 
@@ -115,16 +117,6 @@ node -e "const b=JSON.parse(require('fs').readFileSync('simulation/question_bank
 | `pnpm run test:training` | — | 12/12 | 12 pass / 0 fail | **0** | 持平 |
 | 改动范围 `eslint` / `stylelint` | — | 0 | 本轮（T-401/T-402）无任何 `web/src` 改动，无适用文件 | 不适用 | — |
 
-### 8.3 残留会话清理固化语句（后续全量复跑前执行）
+### 8.3 后续评测使用独立数据库
 
-```js
-// server/ 下 node --input-type=module 执行（只删 eval_ 前缀测试会话，不触碰真实会话）
-import { createRequire } from 'node:module';
-const Database = createRequire(import.meta.url)('better-sqlite3');
-const db = new Database('data/scenic.sqlite');
-db.transaction(() => {
-  db.prepare("DELETE FROM messages WHERE session_id LIKE 'eval\\_%'").run();
-  db.prepare("DELETE FROM visitor_sessions WHERE id LIKE 'eval\\_%'").run();
-})();
-db.close();
-```
+`eval:chat` 会保存评测会话。每轮使用独立进程，在导入应用前设置 `SQLITE_PATH=:memory:` 和 `TRAINING_EVENT_LOG_DIR=off`，需要持久化时指定专用临时库。保留原有测试集、知识库版本及断言。不在正式库上清理、重置或运行评测，详见[第五阶段回归命令](phase5-context-handoff.md#checks)。

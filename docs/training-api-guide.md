@@ -1,5 +1,7 @@
 # 实训考核域接口调用指南
 
+> 第五阶段接续时以现有字段和路径为基准。新时限、播报完成和恢复的验收口径见[首次回答计时方案](phase5-development-plan.md#timing)。答卷详情中的 `firstAnswerLimitMs`、`totalLimitMs`、`questionEndAt`、`tFirstMs` 与 `serverNowMs` 均以毫秒为单位。客户端用 `GET /api/training/time` 校时。
+
 > 对应实现：`server/src/domains/training/routes.mjs`（实训域全部 `/api/training/*` 与 `/api/admin/training/*` 路由），契约 `server/src/contracts/openapi.json`（60 条实训路径），一致性由 `npm run test:training:contracts`（10/10）持续校验。
 > 服务端默认监听 `http://127.0.0.1:5178`（离线 `DEMO_MODE=true`）；Web 端 `http://127.0.0.1:3006`，`/api` 由 Vite 代理转发。以下 `curl` 示例均以 `http://127.0.0.1:5178` 为基地址。
 > 鉴权：除 `GET /api/training/health`、`GET /api/training/time`（登录前对时）与 `POST /api/training/demo-ticket/redeem`（一次性票据核销）外，全部端点要求 `Authorization: Bearer <token>`；未登录 401、越权 403。三类角色权限键：`/training/bank`、`/training/session`、`/training/score`、`/training/retrain`、`/training/report`（admin 全量，instructor 前五项 + 演示票据，trainee 仅 `/training/practice`）。
@@ -65,13 +67,13 @@ curl -s -X POST http://127.0.0.1:5178/api/admin/training/sessions \
 | ⑥ 登记待核 / 转交 | `pending` / `transfer` | `{item,reasonCode,slaHours}` / `{target,critical?}` | 与题卡 `expected.pending/transfer` 比对（原因代码不一致判 CE-05，对象错误判 CE-04） |
 | ⑦ 最终答复 + 交卷 | `final-reply` → `submit` | `{text}` / `{}` | `submit` 单事务计算事件序列 SHA-256 封存哈希并触发自动机评 |
 
-行为事件批量上报（幂等）：
+行为事件批量上报按 `eventId` 去重。下面的 `<selectedChunkId>` 换成学员在当前开放资料中实际选中的片段编号，`materialCode` 填实际来源。服务端过滤客户端自报的正确性，按冻结清单判断选证是否正确，见[联调记录](phase5-context-handoff.md#baseline)。
 
 ```bash
 curl -s -X POST http://127.0.0.1:5178/api/training/sheets/301/events \
   -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \
   -d '{"events":[{"eventId":"<uuid>","type":"EVID_SELECT","actor":"trainee","modality":"none",
-       "target":"chunk_guide_13_035","payload":{"correct":true},"clientT":{"tMs":5200},"clientSeq":7}]}'
+       "target":"<selectedChunkId>","payload":{"materialCode":"A"},"clientT":{"tMs":5200},"clientSeq":7}]}'
 # → {"data":{"inserted":1,"deduplicated":0,"firstSeq":7,"lastSeq":7,"sheetState":"VERIFY"}}
 ```
 
@@ -87,6 +89,7 @@ GET /api/admin/training/sessions/{id}/stream    # 教员端（会话聚合：sta
 - 必须携带 `Authorization: Bearer`（原生 `EventSource` 无法带鉴权，前端统一使用 `web/src/utils/training/sseClient.ts` 的 `fetch + ReadableStream` 实现）；
 - 断线重连携带 `Last-Event-ID`（或 `?afterSeq=`）从环形缓冲（最近 200 帧）补发；游标早于缓冲起点时服务端发 `event: resync`，客户端改走 REST 时间线全量对齐；
 - 帧类型：`state`（状态变化）、`log`（答卷频道逐事件）、`key-event`（会话频道关键事件：首答/确认稿/交卷）、`score`（评分落库）、`ping`（15s 心跳）。
+- 结业测的系统评分只推送到教员场次频道。学员端依据交卷状态确认提交完成，签发前不得期待或展示机评分数。15 秒心跳与答题时限独立。
 
 ## 5. 评分、双盲复核与签发
 
@@ -122,7 +125,7 @@ GET /api/admin/training/kpi/drill?sessionId=12&passed=true[&metric=...&size=100&
 ```
 
 - `overview` 五项：`firstAnswerPass`（终评 G1 占已签发比例）、`sheetPass`、`criticalError`（含 `byCode`）、`correctTransfer`（应转分母 = 已转 + 在线漏转，区分 `missed/wrongTarget/unnecessary`）、`pendingClosure`；另有 `reviewTimeMedianS` 与 `raterAgreement`；
-- `drill` 支持整卷 `passed` 过滤与 T-315 F 指标化下钻（`metric=first_answer_pass|sheet_pass|critical_error|correct_transfer|pending_closure`）。
+- `drill` 支持整卷 `passed` 过滤。按指标查看时，`metric` 使用 `firstAnswer`、`sheetPass`、`criticalError`、`correctTransfer` 或 `pendingClosure`。其中 `criticalError` 的 `passed=false` 对应存在关键错误。
 
 ## 8. 一次性演示票据（单浏览器双角色）
 

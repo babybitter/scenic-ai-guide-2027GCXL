@@ -1,5 +1,7 @@
 # 云叙山河桌面端
 
+> **第五阶段安全提示**　以下 GitHub Actions 与评审包说明描述原导览分支的历史构建流程。当前实训分支没有对应工作流。旧流程会把长期凭证带进前端或安装包，请勿用本次真实凭证运行该流程。按 [T-508](../docs/实训考核开发任务清单.md#t-508) 改造并验证短期签名，另见[服务端配置与联调](../docs/phase5-cloud-integration.md)。
+
 桌面端使用 Electron 与 electron-builder 封装现有 Vue 前端和 Node.js 服务端。应用启动时会在本机回环地址上分配随机端口，运行数据写入 Electron 的 `userData/runtime` 目录，不修改打包内资源。桌面运行时使用 Electron 内置的 `node:sqlite`，避免 Linux 安装包携带与构建机 glibc 绑定的数据库原生模块。
 
 ## 本地运行
