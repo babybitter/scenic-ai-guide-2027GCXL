@@ -83,13 +83,19 @@
     <!-- 未开始引导态（INIT） -->
     <div v-if="view?.state === 'INIT'" class="init-gate">
       <ElCard shadow="never" class="init-card">
-        <h2 class="text-lg font-semibold mb-2">{{ view.cardTitle || '准备开始模拟游客咨询接待' }}</h2>
+        <h2 class="text-lg font-semibold mb-2">{{
+          view.cardTitle || '准备开始模拟游客咨询接待'
+        }}</h2>
         <p class="text-sm text-gray-500 mb-4">
           您将扮演景区游客咨询员。点击「开始接待」后，数字人将扮演游客提出问题；提问结束后立即开始首次回答倒计时（{{
             Math.round((view.firstAnswerLimitMs || DEFAULT_FIRST_ANSWER_LIMIT_MS) / 1000)
           }}
           秒），本题总时限 {{ Math.round((view.totalLimitMs || 240000) / 1000) }} 秒。
         </p>
+        <ElRadioGroup v-model="initialEngine" class="mr-4" aria-label="提问数字人">
+          <ElRadioButton value="live2d">本地卡通</ElRadioButton>
+          <ElRadioButton value="xfyun">云端数字人</ElRadioButton>
+        </ElRadioGroup>
         <ElButton type="primary" size="large" :loading="acting" @click="handleStartSheet">
           开始接待
         </ElButton>
@@ -102,6 +108,7 @@
         <div class="stage-wrapper">
           <AvatarStage
             ref="stageRef"
+            :initial-engine="initialEngine"
             :sheet-id="sheetId"
             @error="avatarError = $event"
             @delivery-change="avatarDeliveryMode = $event"
@@ -112,6 +119,7 @@
           <template #header>
             <div class="flex items-center justify-between">
               <span class="text-xs font-semibold">向游客进一步了解情况</span>
+              <span v-if="replySource" class="text-xs">{{ replySource }}</span>
               <ElTag size="small" :type="canClarify ? 'success' : 'info'">
                 {{ canClarify ? '可提问' : '当前阶段锁定' }}
               </ElTag>
@@ -120,6 +128,7 @@
           <div class="flex gap-2">
             <ElInput
               v-model="clarifyInput"
+              maxlength="500"
               size="small"
               :disabled="!canClarify || acting"
               placeholder="输入想向游客核实的问题（如：几位老人、是否预约、出行时间）"
@@ -256,11 +265,13 @@
   const view = ref<TrainingSheetView | null>(null)
   const stageRef = ref<InstanceType<typeof AvatarStage> | null>(null)
   const firstAnswerRef = ref<InstanceType<typeof FirstAnswerPanel> | null>(null)
+  const initialEngine = ref<'live2d' | 'xfyun'>('live2d')
   const avatarError = ref('')
   const avatarSpeaking = ref(false)
   const avatarDeliveryMode = ref<AvatarDeliveryMode>('idle')
   const recordingFirstAnswer = ref(false)
   const controlNotice = ref('')
+  const replySource = ref('')
   const clarifyInput = ref('')
   const localRetrievalCount = ref(0)
   const sseStatus = ref<'connecting' | 'open' | 'reconnecting' | 'closed'>('connecting')
@@ -281,23 +292,59 @@
       return null
     }
     const limitMs = view.value.firstAnswerLimitMs ?? DEFAULT_FIRST_ANSWER_LIMIT_MS
-    const remainingMs = Math.max(0, limitMs - Math.max(0, serverNowMs.value - view.value.questionEndAt))
+    const remainingMs = Math.max(
+      0,
+      limitMs - Math.max(0, serverNowMs.value - view.value.questionEndAt)
+    )
     return Math.ceil(remainingMs / 1000)
   })
 
   const flowSteps = computed(() => {
     const state = view.value?.state || 'INIT'
-    const order = ['INIT', 'QUESTION', 'AWAIT_FIRST_ANSWER', 'FOLLOWUP', 'VERIFY', 'DRAFT_CONFIRMED', 'FINAL_REPLIED', 'SUBMITTED']
+    const order = [
+      'INIT',
+      'QUESTION',
+      'AWAIT_FIRST_ANSWER',
+      'FOLLOWUP',
+      'VERIFY',
+      'DRAFT_CONFIRMED',
+      'FINAL_REPLIED',
+      'SUBMITTED'
+    ]
     const idx = order.indexOf(state)
-    const hasFollowup = Boolean(view.value?.script?.followup?.text) && (state === 'FOLLOWUP' || idx > order.indexOf('FOLLOWUP'))
+    const hasFollowup =
+      Boolean(view.value?.script?.followup?.text) &&
+      (state === 'FOLLOWUP' || idx > order.indexOf('FOLLOWUP'))
     const steps = [
       { key: 'INIT', label: '进入实训', active: state === 'INIT', done: idx > 0 },
       { key: 'QUESTION', label: '听取游客问题', active: state === 'QUESTION', done: idx > 1 },
-      { key: 'AWAIT_FIRST_ANSWER', label: '首次回答', active: state === 'AWAIT_FIRST_ANSWER', done: idx > 2 },
-      ...(hasFollowup ? [{ key: 'FOLLOWUP', label: '游客追问', active: state === 'FOLLOWUP', done: idx > 3 }] : []),
-      { key: 'VERIFY', label: '查阅资料与核实', active: state === 'VERIFY' || state === 'DRAFT_CONFIRMED', done: idx > 5 },
-      { key: 'FINAL_REPLIED', label: '最终答复与交卷', active: state === 'FINAL_REPLIED', done: state === 'SUBMITTED' },
-      { key: 'SUBMITTED', label: '查看成绩', active: state === 'SUBMITTED', done: state === 'SUBMITTED' }
+      {
+        key: 'AWAIT_FIRST_ANSWER',
+        label: '首次回答',
+        active: state === 'AWAIT_FIRST_ANSWER',
+        done: idx > 2
+      },
+      ...(hasFollowup
+        ? [{ key: 'FOLLOWUP', label: '游客追问', active: state === 'FOLLOWUP', done: idx > 3 }]
+        : []),
+      {
+        key: 'VERIFY',
+        label: '查阅资料与核实',
+        active: state === 'VERIFY' || state === 'DRAFT_CONFIRMED',
+        done: idx > 5
+      },
+      {
+        key: 'FINAL_REPLIED',
+        label: '最终答复与交卷',
+        active: state === 'FINAL_REPLIED',
+        done: state === 'SUBMITTED'
+      },
+      {
+        key: 'SUBMITTED',
+        label: '查看成绩',
+        active: state === 'SUBMITTED',
+        done: state === 'SUBMITTED'
+      }
     ]
     return steps
   })
@@ -391,7 +438,10 @@
     if (!silent) loading.value = true
     try {
       view.value = await fetchTrainingSheetView(sheetId.value)
-      localRetrievalCount.value = Math.max(localRetrievalCount.value, Number(view.value.retrievalCount || 0))
+      localRetrievalCount.value = Math.max(
+        localRetrievalCount.value,
+        Number(view.value.retrievalCount || 0)
+      )
       // T-315 I（P1）：刷新视图时用响应携带的服务端时刻做漂移检查（>2s 自动重同步）。
       const serverRef = (view.value as unknown as { serverNowMs?: number } | null)?.serverNowMs
       if (clockSync && serverRef != null) {
@@ -484,7 +534,9 @@
     }
   }
 
-  async function playFollowupNode(fuNode?: { nodeId?: string; text: string; emotion?: string | null } | null) {
+  async function playFollowupNode(
+    fuNode?: { nodeId?: string; text: string; emotion?: string | null } | null
+  ) {
     await waitForStageMounted()
     if (fuNode?.text?.trim() && stageRef.value) {
       stageRef.value.unlockAudio()
@@ -528,11 +580,11 @@
       if (res.overTime) {
         ElMessage.warning('首答已超时提交，本场次将记录首答超时')
       } else {
-      if (res.overTime) {
-        ElMessage.warning('首次回答已超过规定时间，系统会如实记录本次用时，请尽快提交')
-      } else {
-        ElMessage.success('首次回答已提交并锁定')
-      }
+        if (res.overTime) {
+          ElMessage.warning('首次回答已超过规定时间，系统会如实记录本次用时，请尽快提交')
+        } else {
+          ElMessage.success('首次回答已提交并锁定')
+        }
       }
       if (res.state === 'FOLLOWUP') {
         const fuNode = res.followUp || view.value.script?.followup
@@ -558,6 +610,12 @@
           ? Math.max(0, serverNowMs.value - view.value.questionEndAt)
           : null
       })
+      replySource.value =
+        res.source === 'deepseek'
+          ? 'DeepSeek · 题卡对话'
+          : res.source === 'fallback'
+            ? '模型暂不可用 · 题卡回复'
+            : '题卡回复'
       clarifyInput.value = ''
       await refreshView(true)
       if (res.answer && stageRef.value) {

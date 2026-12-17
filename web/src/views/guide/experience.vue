@@ -459,8 +459,10 @@
   // ---- 数字人事件 ----
   function onAvatarReady(config: { engine?: string } | null) {
     if (config?.engine) avatarEngine.value = config.engine
+    if (avatarEngine.value === 'live2d') preferredEngine.value = 'live2d'
     if (avatarEngine.value === 'xfyun') avatarEngineLabel.value = '讯飞云端数字人'
-    else if (avatarEngineLabel.value === '讯飞云端数字人') avatarEngineLabel.value = '本地动画数字人'
+    else if (avatarEngineLabel.value === '讯飞云端数字人')
+      avatarEngineLabel.value = '本地动画数字人'
     statusTip.value = playbackPaused.value ? t('app.mapGuidePause') : t('app.guideReady')
   }
   function onAvatarError(msg: string) {
@@ -468,12 +470,19 @@
   }
 
   function onSwitchPreferredEngine() {
+    resetPlaybackState()
+    if (preferredEngine.value === 'xfyun') avatarRef.value?.switchToCloud()
+    else avatarRef.value?.switchToLocalFallback(fallbackModelId.value)
+    avatarEngine.value = preferredEngine.value
+    avatarEngineLabel.value =
+      preferredEngine.value === 'xfyun' ? '讯飞云端数字人' : '本地动画数字人'
     statusTip.value =
       preferredEngine.value === 'xfyun' ? '正在切换至讯飞云端数字人…' : '正在切换至本地卡通数字人…'
   }
 
   function onAvatarFallback(reason: string) {
     // 云端形象连接失败时透明告知已切到本地动画数字人，避免“静默失败”误导评委
+    preferredEngine.value = 'live2d'
     avatarEngine.value = 'live2d'
     avatarEngineLabel.value = '本地动画数字人（云端连接失败，已自动接管）'
     statusTip.value = reason ? `云端数字人暂不可用：${reason}` : t('app.mapGuideAvatarUnavailable')
@@ -564,10 +573,7 @@
     return { label: '本地景区资料生成（离线模式）', fallbackUsed: false }
   }
 
-  async function ask(
-    preset?: string,
-    inputSourceLabel = '键盘输入'
-  ) {
+  async function ask(preset?: string, inputSourceLabel = '键盘输入') {
     const question = (preset ?? input.value).trim()
     if (!question || asking.value) return
     // 在用户手势中解锁数字人音频并打断上一条未播完的讲解
@@ -776,7 +782,10 @@
     }
 
     // 中文环境优先使用 16 kHz PCM WAV 走服务端 /api/voice/asr（支持讯飞流式听写与长句分段）。
-    if (typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.mediaDevices?.getUserMedia === 'function'
+    ) {
       const recorder = createSegmentedVoiceRecorder({
         segmentDurationMs: 40_000,
         maxTotalDurationMs: 60_000,

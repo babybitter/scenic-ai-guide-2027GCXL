@@ -1416,6 +1416,8 @@ export function submitTrainingClarify(
     answer: string
     matched: boolean
     overLimit: boolean
+    source: 'script' | 'deepseek' | 'fallback'
+    model?: string
     personaNodeId: string | null
     clarifyCount: number
   }>({

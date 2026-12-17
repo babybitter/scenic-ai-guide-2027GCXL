@@ -65,6 +65,7 @@ const webBootstrap = getDigitalHumanWebBootstrap(webSession.token);
 assert.equal(webBootstrap.digitalHuman.id, active.id);
 assert.equal(webBootstrap.digitalHuman.avatarId, active.avatarId);
 assert.equal(webBootstrap.globalParams.avatar.avatar_id, active.avatarId);
+assert.equal(webBootstrap.globalParams.stream.alpha, 1, "transparent stream preserves the stage background");
 assert.equal(webBootstrap.globalParams.tts.vcn, active.vcn);
 assert.equal(webBootstrap.apiInfo.appId, "unit-avatar-app-id");
 assert.ok(webBootstrap.apiInfo.signedUrl.startsWith("wss://avatar.cn-huadong-1.xf-yun.com/v1/interact?"));

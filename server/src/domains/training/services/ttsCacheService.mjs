@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { getDb } from "../../../db/database.mjs";
 import { config } from "../../../config.mjs";
+import { dialogueNodes } from "./visitorDialogue.mjs";
 import { compileCardToScript } from "./scriptCompiler.mjs";
 
 /**
@@ -260,7 +261,8 @@ export async function getScriptNodeAudio({ sheetId, nodeId, authPayload, options
     throw error;
   }
   const snapshot = JSON.parse(sheet.card_snapshot_json || "{}");
-  const node = extractScriptNodes(snapshot).find((item) => item.nodeId === String(nodeId || "").trim());
+  const node = [...extractScriptNodes(snapshot), ...dialogueNodes(snapshot)]
+    .find((item) => item.nodeId === String(nodeId || "").trim());
   if (!node) {
     const error = new Error(`脚本节点「${nodeId}」不存在。`);
     error.statusCode = 404;

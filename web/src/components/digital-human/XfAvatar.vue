@@ -7,7 +7,11 @@
   <div class="dh-avatar" :class="`dh-status-${avatar.status.value}`">
     <div class="dh-stage">
       <!-- 讯飞虚拟人渲染容器 -->
-      <div ref="wrapperRef" class="dh-wrapper" v-show="isStreaming"></div>
+      <div
+        ref="wrapperRef"
+        class="dh-wrapper"
+        :style="{ visibility: isStreaming ? 'visible' : 'hidden' }"
+      ></div>
 
       <!-- 降级 / 加载态 -->
       <div v-if="!isStreaming" class="dh-fallback">
@@ -85,6 +89,7 @@
     return t('app.avatarPreparing')
   })
 
+  let disposed = false
   async function init() {
     // 纯文本模式或无可用形象：不启动流，直接降级
     if (
@@ -93,7 +98,7 @@
     ) {
       avatar.status.value = 'error'
       avatar.errorMessage.value = t('app.avatarTextOnly')
-      emit('ready', config.value)
+      emit('error', avatar.errorMessage.value)
       return
     }
 
@@ -104,6 +109,7 @@
       configId: config.value?.id || '',
       wrapper: wrapperRef.value
     })
+    if (disposed) return
     if (ok) {
       avatar.setUtterCallbacks({
         onUtterStart: () => emit('speak-start'),
@@ -126,7 +132,7 @@
     opts?: { emotion?: string; subtitle?: string }
   ): Promise<boolean> {
     if (opts?.subtitle) emit('subtitle', opts.subtitle)
-    return avatar.speakAudio(url)
+    return avatar.speakAudio(url, opts?.subtitle)
   }
 
   /** 在用户手势中解锁音频 */
@@ -165,8 +171,15 @@
     config
   })
 
+  // 已上线后断流也要通知调度器，避免画面消失或一直等待播报结束。
+  watch(avatar.status, (status, previous) => {
+    if (['ready', 'speaking'].includes(previous) && ['idle', 'error'].includes(status)) {
+      emit('error', avatar.errorMessage.value || t('app.guideUnavailable'))
+    }
+  })
   onMounted(init)
   onBeforeUnmount(() => {
+    disposed = true
     avatar.setUtterCallbacks(null)
     avatar.destroy()
   })
@@ -191,6 +204,8 @@
   }
 
   .dh-wrapper {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
 

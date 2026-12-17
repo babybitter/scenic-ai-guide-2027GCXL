@@ -213,4 +213,28 @@ check("matchPersonaClarification：命中/兜底/超限行为符合方案 2.2.2"
   assert.equal(custom.overLimit, true);
 });
 
+
+// DeepSeek 只选择可播报的节点，越界输出、异常和次数上限均不能扩大题卡范围。
+const { selectVisitorReply, dialogueNodes } = await import("../src/domains/training/services/visitorDialogue.mjs");
+const visitorCard = {
+  cardCode: "SC-05", paper: "B", visitor: { persona_hint: "团队游领队，关心座位", question: "能坐多少人？" },
+  expected: "PRIVATE_RUBRIC", instructorNote: "PRIVATE_NOTE"
+};
+let sent;
+const reply = await selectVisitorReply(visitorCard, "您是带团来的吗？", [], async ({ messages }) => {
+  sent = JSON.stringify(messages);
+  return { provider: "openai", text: "1", model: "deepseek-test" };
+});
+assert.equal(reply.source, "deepseek");
+assert.doesNotMatch(sent, /PRIVATE_/);
+assert.match(reply.text, /领队/);
+assert.ok(dialogueNodes(visitorCard).some((node) => node.nodeId === reply.personaNodeId && node.text === reply.text));
+for (const complete of [async () => ({ provider: "openai", text: "999" }), async () => { throw new Error("offline"); }]) {
+  assert.equal((await selectVisitorReply(visitorCard, "请问？", [], complete)).source, "fallback");
+}
+let called = false;
+const capped = await selectVisitorReply(visitorCard, "请问？", [{}, {}, {}], async () => { called = true; });
+assert.ok(capped.overLimit && !called);
+console.log("PASS  DeepSeek visitor selection, audio alignment, redaction and fallback");
+passed += 1;
 console.log(`${passed}/${passed} passed`);

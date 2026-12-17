@@ -34,7 +34,7 @@
         v-else
         :key="avatarKey"
         ref="childRef"
-        :config="config"
+        :config="effectiveConfig"
         @ready="onReady"
         @error="onError"
         @speak-start="emit('speak-start')"
@@ -128,8 +128,24 @@
         assetAvailable: true
       }
     }
-    if (props.configIdOverride && config.value && config.value.id !== props.configIdOverride) {
-      return { ...config.value, id: props.configIdOverride }
+    if (engine.value === 'xfyun' && config.value) {
+      const id =
+        props.configIdOverride ||
+        (config.value.engine === 'live2d' ? 'dh_xf_sophia' : config.value.id)
+      if (id !== config.value.id) {
+        // 由服务端按指定配置解析形象与音色，不能用后台当前 Live2D 的字段覆盖。
+        return {
+          ...config.value,
+          id,
+          name: id === 'dh_xf_sophia' ? '云觉·Sophia' : '',
+          engine: 'xfyun',
+          avatarId: '',
+          vcn: '',
+          modelId: '',
+          serviceStatus: 'online',
+          assetAvailable: true
+        } as DigitalHumanConfig
+      }
     }
     return config.value
   })
@@ -148,7 +164,7 @@
     emit('ready', effectiveConfig.value)
   }
   function onError(message: string) {
-    if (props.preferLocalFallback && !forceLocalFallback.value) {
+    if (props.preferLocalFallback && engine.value === 'xfyun') {
       forceLocalFallback.value = true
       emit('fallback', message || '云端数字人暂不可用，已自动切换为本地动画数字人')
       return

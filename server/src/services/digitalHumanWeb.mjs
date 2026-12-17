@@ -301,7 +301,7 @@ function publicDigitalHumanConfig(digitalHuman) {
 function buildAvatarGlobalParams(digitalHuman) {
   const speed = Math.max(0, Math.min(100, Math.round(Number(digitalHuman.speechRate || 1) * 50)));
   return {
-    stream: { protocol: "xrtc", fps: 25, bitrate: 1_000_000, alpha: 0 },
+    stream: { protocol: "xrtc", fps: 25, bitrate: 1_000_000, alpha: 1 },
     avatar: {
       avatar_id: digitalHuman.avatarId,
       width: 1080,

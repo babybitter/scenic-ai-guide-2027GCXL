@@ -13,10 +13,7 @@ import AvatarPlatform, {
   SDKEvents,
   PlayerEvents
 } from '@/vm-sdk/avatar-sdk-web_3.1.1.1011/index.js'
-import {
-  createDigitalHumanWebSession,
-  fetchDigitalHumanWebBootstrap
-} from '@/api/digital-human'
+import { createDigitalHumanWebSession, fetchDigitalHumanWebBootstrap } from '@/api/digital-human'
 import {
   hasShortLivedAvatarBootstrap,
   extractServerUrlFromSignedUrl
@@ -107,6 +104,7 @@ export function useXfAvatar() {
   const connectionSource = ref<'server-signed-session' | 'unavailable'>('unavailable')
   const connectedServerUrl = ref('')
   const platform = shallowRef<InstanceType<typeof AvatarPlatform> | null>(null)
+  let connectionGeneration = 0
   let activeSpeech: { text: string; emotion?: string } | null = null
   let pausedSpeech: { text: string; emotion?: string } | null = null
   let spokenOffset = 0
@@ -163,7 +161,7 @@ export function useXfAvatar() {
 
   function buildGlobalParams(avatarId: string, vcn: string) {
     return {
-      stream: { protocol: 'xrtc', fps: 25, bitrate: 1000000, alpha: 0 },
+      stream: { protocol: 'xrtc', fps: 25, bitrate: 1000000, alpha: 1 },
       avatar: {
         avatar_id: avatarId,
         width: 1080,
@@ -187,12 +185,18 @@ export function useXfAvatar() {
   }
 
   async function start(options: AvatarStartOptions): Promise<boolean> {
+    const generation = ++connectionGeneration
     let bootstrap = options.bootstrap ?? null
     if (!bootstrap) {
       status.value = 'connecting'
       errorMessage.value = ''
-      bootstrap = await requestServerSignedBootstrap(options.avatarId || '', options.vcn || '', options.configId || '')
+      bootstrap = await requestServerSignedBootstrap(
+        options.avatarId || '',
+        options.vcn || '',
+        options.configId || ''
+      )
     }
+    if (generation !== connectionGeneration) return false
     if (!bootstrap || !hasShortLivedAvatarBootstrap(bootstrap.apiInfo)) {
       status.value = 'error'
       if (!errorMessage.value) {
@@ -214,7 +218,10 @@ export function useXfAvatar() {
       if (bootstrap.apiInfo.sceneId) info.sceneId = bootstrap.apiInfo.sceneId
       if (bootstrap.apiInfo.sceneVersion) info.sceneVersion = bootstrap.apiInfo.sceneVersion
       ap.setApiInfo(info as never)
-      ap.setGlobalParams((bootstrap.globalParams || buildGlobalParams(options.avatarId || '', options.vcn || '')) as never)
+      ap.setGlobalParams(
+        (bootstrap.globalParams ||
+          buildGlobalParams(options.avatarId || '', options.vcn || '')) as never
+      )
       connectionSource.value = 'server-signed-session'
       connectedServerUrl.value = extractServerUrlFromSignedUrl(bootstrap.apiInfo.signedUrl)
 
@@ -275,6 +282,10 @@ export function useXfAvatar() {
       })
 
       await ap.start({ wrapper: options.wrapper as HTMLDivElement })
+      if (generation !== connectionGeneration) {
+        ap.destroy()
+        return false
+      }
       status.value = 'ready'
 
       const player = ap.player
@@ -361,14 +372,18 @@ export function useXfAvatar() {
     }
   }
 
-  async function speakAudio(url: string): Promise<boolean> {
+  async function speakAudio(url: string, text = ''): Promise<boolean> {
     const ap = platform.value
-    if (!ap || !url || status.value === 'error' || status.value === 'idle') return false
+    if (!ap || !url || status.value !== 'ready') return false
     try {
       resetSpeechPlayback()
+      const generation = speechGeneration
       const pcm = await decodeAudioToPcm16(url)
+      if (generation !== speechGeneration || pcm.byteLength < 4) return false
+      activeSpeech = { text }
       status.value = 'speaking'
-      const chunkBytes = 6400
+      // 起始帧和结束帧均须含完整 PCM16 采样，空尾帧会导致讯飞 22106 断流。
+      const chunkBytes = Math.min(6400, Math.floor(pcm.byteLength / 4) * 2)
       const extend = {
         nlp: false,
         audio: { encoding: 'raw', channels: 1, bit_depth: 16, sample_rate: 16000 },
@@ -376,11 +391,13 @@ export function useXfAvatar() {
       }
       for (let offset = 0; offset < pcm.byteLength; offset += chunkBytes) {
         const chunk = pcm.slice(offset, Math.min(offset + chunkBytes, pcm.byteLength))
-        await ap.writeAudio(chunk, offset === 0 ? (0 as never) : (1 as never), extend as never)
+        if (generation !== speechGeneration) return false
+        const frame = offset === 0 ? 0 : offset + chunkBytes >= pcm.byteLength ? 2 : 1
+        await ap.writeAudio(chunk, frame, extend as never)
       }
-      await ap.writeAudio(new ArrayBuffer(0), 2 as never, extend as never)
       return true
     } catch (err) {
+      activeSpeech = null
       errorMessage.value = normalizeError(err)
       if (status.value === 'speaking') status.value = 'ready'
       return false
@@ -496,6 +513,7 @@ export function useXfAvatar() {
   }
 
   function destroy(): void {
+    connectionGeneration += 1
     utterCallbacks = null
     try {
       platform.value?.destroy?.()

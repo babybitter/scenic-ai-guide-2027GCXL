@@ -22,6 +22,7 @@
         <button
           type="button"
           class="engine-pill"
+          :disabled="speaking"
           :class="{ 'is-active': activeEngine === 'xfyun' }"
           @click="switchEngine('xfyun')"
         >
@@ -30,6 +31,7 @@
         <button
           type="button"
           class="engine-pill"
+          :disabled="speaking"
           :class="{ 'is-active': activeEngine === 'live2d' }"
           @click="switchEngine('live2d')"
         >
@@ -71,15 +73,13 @@
   import NarrationSubtitle from '@/components/map-guide/NarrationSubtitle.vue'
   import { getTrainingScriptAudioUrl } from '@/api/training'
   import { getTrainingBearerToken } from '@/utils/training/sseClient'
-  import {
-    useScriptedAvatar,
-    type ScriptedAvatarEngine
-  } from '@/composables/useScriptedAvatar'
+  import { useScriptedAvatar, type ScriptedAvatarEngine } from '@/composables/useScriptedAvatar'
   import { useUserStore } from '@/store/modules/user'
   import type { NarrationSegment } from '@/types/map-guide'
 
   const props = defineProps<{
     sheetId: number
+    initialEngine?: ScriptedAvatarEngine
   }>()
 
   const emit = defineEmits<{
@@ -103,20 +103,22 @@
   const avatarRef = ref<AvatarChild | null>(null)
   // 默认本地卡通形象 Haru（配合讯飞语音合成，零延迟且不占云端并发路数）；
   // 评委或学员可随时点击右下角「云端数字人」一键切换为讯飞云端高写实动态形象（Sophia）。
-  const activeEngine = ref<ScriptedAvatarEngine>('live2d')
+  const activeEngine = ref<ScriptedAvatarEngine>(props.initialEngine || 'live2d')
   const cloudConfigId = 'dh_xf_sophia'
   const speaking = ref(false)
   const deliveryMode = ref<AvatarDeliveryMode>('idle')
-  const deliveryNotice = ref('本地卡通形象就绪 · 右下角可切换云端数字人')
+  const deliveryNotice = ref('正在加载数字人…')
   const subtitleSegments = ref<NarrationSegment[]>([])
   const activeSubtitleIndex = ref(-1)
   const fallbackText = ref('数字人准备中…')
 
   let objectUrl: string | null = null
   let activeFallbackAudio: HTMLAudioElement | null = null
+  let cancelSubtitle: (() => void) | undefined
   let activeSubtitleTimer: ReturnType<typeof setTimeout> | null = null
   let playbackToken = 0
   let lastAudioDurationMs = 0
+  let playbackFailed = false
 
   const scriptedAvatar = useScriptedAvatar({
     avatarRef,
@@ -132,7 +134,9 @@
       avatarRef.value?.switchToLocalFallback?.('Haru')
       setDeliveryMode(
         'local-audio',
-        message ? `云端数字人暂不可用，已切本地形象：${message}` : '云端数字人暂不可用，已切本地形象'
+        message
+          ? `云端数字人暂不可用，已切本地形象：${message}`
+          : '云端数字人暂不可用，已切本地形象'
       )
     }
   })
@@ -144,7 +148,8 @@
   }
 
   async function switchEngine(target: ScriptedAvatarEngine) {
-    if (activeEngine.value === target && avatarRef.value?.engine === target) return
+    if (speaking.value || (activeEngine.value === target && avatarRef.value?.engine === target))
+      return
     playbackToken += 1
     clearPendingPlayback()
     await scriptedAvatar.interrupt()
@@ -176,7 +181,9 @@
   }
 
   function onFallback(reason: string) {
+    playbackFailed = true
     activeEngine.value = 'live2d'
+    if (speaking.value) scriptedAvatar.handleError(reason)
     setDeliveryMode(
       'local-audio',
       reason ? `云端未连上，已切回本地卡通形象：${reason}` : '已自动切回本地卡通形象'
@@ -184,6 +191,7 @@
   }
 
   function onError(message: string) {
+    playbackFailed = true
     if (!speaking.value) {
       fallbackText.value = '数字人暂不可用，已切换为字幕呈现'
     }
@@ -218,6 +226,8 @@
     if (activeSubtitleTimer) {
       clearTimeout(activeSubtitleTimer)
       activeSubtitleTimer = null
+      cancelSubtitle?.()
+      cancelSubtitle = undefined
     }
     if (activeFallbackAudio) {
       activeFallbackAudio.pause()
@@ -265,7 +275,9 @@
 
   function waitSubtitleWindow(ms: number, token: number): Promise<boolean> {
     return new Promise((resolve) => {
+      cancelSubtitle = () => resolve(false)
       activeSubtitleTimer = setTimeout(() => {
+        cancelSubtitle = undefined
         activeSubtitleTimer = null
         resolve(token === playbackToken)
       }, ms)
@@ -299,12 +311,16 @@
     }
   }
 
-  function playWithAudioElement(url: string, token: number): Promise<'ended' | 'failed' | 'interrupted'> {
+  function playWithAudioElement(
+    url: string,
+    token: number
+  ): Promise<'ended' | 'failed' | 'interrupted'> {
     return new Promise((resolve) => {
       clearPendingPlayback()
       const audio = new Audio(url)
       activeFallbackAudio = audio
       const finish = (outcome: 'ended' | 'failed' | 'interrupted') => {
+        window.clearInterval(checkToken)
         if (activeFallbackAudio === audio) {
           activeFallbackAudio = null
         }
@@ -323,12 +339,26 @@
           finish('interrupted')
         }
       }, 120)
-      const origEnded = audio.onended
-      audio.onended = (ev) => {
-        window.clearInterval(checkToken)
-        if (typeof origEnded === 'function') origEnded.call(audio, ev)
-      }
     })
+  }
+
+  // 等待真实结束事件。事件丢失时停止原声道，改走单轨音频或字幕，不直接启动答题计时。
+  async function waitForUtterEnd(end: Promise<void>, durationMs: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        end,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            playbackFailed = true
+            void scriptedAvatar.interrupt()
+            resolve()
+          }, Math.max(20000, durationMs + 8000))
+        })
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /**
@@ -347,17 +377,29 @@
     const token = playbackToken
     clearPendingPlayback()
     releaseObjectUrl()
+    speaking.value = true
     // 先确保舞台完成引擎初始化（云端连接失败时 DigitalHumanAvatar 会自动切到本地形象），
-    // 最多等待 6 秒，超时则直接走字幕路径，绝不让学员卡在“游客提问中”。
-    for (let waited = 0; waited < 6000 && !avatarRef.value?.engine; waited += 100) {
+    // 云端首次建立 WebRTC 连接可能超过 6 秒，未就绪时不向连接中的 SDK 写音频。
+    const readyTimeout = activeEngine.value === 'xfyun' ? 20000 : 6000
+    for (
+      let waited = 0;
+      waited < readyTimeout && token === playbackToken && avatarRef.value?.getStatus() !== 'ready';
+      waited += 100
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
-    await scriptedAvatar.interrupt()
+    if (
+      token === playbackToken &&
+      activeEngine.value === 'xfyun' &&
+      avatarRef.value?.getStatus() !== 'ready'
+    ) {
+      avatarRef.value?.switchToLocalFallback?.('Haru')
+      onFallback('连接超时')
+    }
     if (token !== playbackToken) {
       return { completed: false, interrupted: true, deliveryMode: deliveryMode.value }
     }
 
-    speaking.value = true
     const emotion = String(node?.emotion || 'neutral')
     subtitleSegments.value = [
       { id: `${node.nodeId}-${playbackToken}`, text, emotion } as NarrationSegment
@@ -376,6 +418,7 @@
 
       // 路径 1：拿到真实语音音频，通过 useScriptedAvatar 驱动口型并等待真实播报结束事件。
       if (audioAsset.url && audioAsset.isRealSpeech) {
+        playbackFailed = false
         objectUrl = audioAsset.url
         const result = await scriptedAvatar.speak({
           nodeId: node.nodeId,
@@ -395,27 +438,13 @@
                 : '按题卡提问 · 云端数字人语音播报'
               : '按题卡提问 · 本地动画数字人播报'
           )
-          // 仅在底层音频事件异常丢失时兜底（按音频实际长度 + 8 秒宽限，绝不截断正常音频，也不无限卡死学员）。
-          let guardTimer: ReturnType<typeof setTimeout> | null = null
-          const guardMs = Math.max(20_000, lastAudioDurationMs > 0 ? lastAudioDurationMs + 8000 : estimateSubtitleMs(text) + 10_000)
-          await Promise.race([
-            result.utterEnd,
-            new Promise<void>((resolve) => {
-              guardTimer = setTimeout(() => {
-                guardTimer = null
-                scriptedAvatar.handleUtterEnd()
-                resolve()
-              }, guardMs)
-            })
-          ])
-          if (guardTimer) {
-            clearTimeout(guardTimer)
-            guardTimer = null
-          }
-          return {
-            completed: token === playbackToken,
-            interrupted: token !== playbackToken,
-            deliveryMode: deliveryMode.value
+          await waitForUtterEnd(result.utterEnd, lastAudioDurationMs || text.length * 500)
+          if (!playbackFailed || token !== playbackToken) {
+            return {
+              completed: token === playbackToken,
+              interrupted: token !== playbackToken,
+              deliveryMode: deliveryMode.value
+            }
           }
         }
 
@@ -434,6 +463,7 @@
 
       // 路径 2：无真实语音音频（如离线模拟模式），若当前是讯飞云端数字人则直接文本驱动云端 TTS+口型。
       if (currentEngine === 'xfyun' && avatarRef.value?.getStatus?.() === 'ready') {
+        playbackFailed = false
         const result = await scriptedAvatar.speak({
           nodeId: node.nodeId,
           text,
@@ -444,11 +474,13 @@
         }
         if (result.accepted) {
           setDeliveryMode('cloud-tts', '按题卡提问 · 云端数字人播报')
-          await result.utterEnd
-          return {
-            completed: token === playbackToken,
-            interrupted: token !== playbackToken,
-            deliveryMode: deliveryMode.value
+          await waitForUtterEnd(result.utterEnd, text.length * 500)
+          if (!playbackFailed || token !== playbackToken) {
+            return {
+              completed: token === playbackToken,
+              interrupted: token !== playbackToken,
+              deliveryMode: deliveryMode.value
+            }
           }
         }
       }
@@ -566,6 +598,10 @@
     transition:
       background 0.15s ease,
       color 0.15s ease;
+
+    &:disabled {
+      cursor: wait;
+    }
 
     &.is-active {
       font-weight: 600;

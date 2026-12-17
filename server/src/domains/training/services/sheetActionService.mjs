@@ -20,7 +20,8 @@ import {
   SIDE_EFFECT_ACTIONS,
   REQUIRED_EVENT_TYPES
 } from "./sheetStateMachine.mjs";
-import { shouldTriggerFollowUp, matchPersonaClarification } from "./scriptCompiler.mjs";
+import { selectVisitorReply } from "./visitorDialogue.mjs";
+import { shouldTriggerFollowUp } from "./scriptCompiler.mjs";
 import { classifyFirstAnswer } from "./firstAnswerClassifier.mjs";
 import { searchWithinMaterials } from "./materialSearchService.mjs";
 import { emitTrainingEvent } from "./trainingEvents.mjs";
@@ -382,7 +383,7 @@ export function submitFirstAnswer(sheetId, payload, body = {}) {
  * @returns {{answer: string, matched: boolean, overLimit: boolean, personaNodeId: string|null,
  *   clarifyCount: number}} 回答。
  */
-export function submitClarify(sheetId, payload, body = {}) {
+export async function submitClarify(sheetId, payload, body = {}) {
   const db = getDb();
   const sheet = loadSheetForActor(sheetId, payload);
   assertNotSealed(sheet);
@@ -391,7 +392,19 @@ export function submitClarify(sheetId, payload, body = {}) {
   const history = db
     .prepare("SELECT role, text FROM training_turns WHERE sheet_id = ? AND kind = 'clarify_ask' ORDER BY seq_no ASC")
     .all(sheet.id);
-  const decision = matchPersonaClarification(snapshot, String(body?.question || ""), history);
+  const question = String(body?.question || "").trim();
+  if (!question || question.length > 500) {
+    throw Object.assign(new Error("核实问题应为 1 到 500 个字符。"), { statusCode: 400, code: "QUESTION_INVALID" });
+  }
+  const decision = await selectVisitorReply(snapshot, question, history);
+  // 网络等待期间可能已经交卷、切换阶段或在另一个窗口提问。
+  const current = loadSheetForActor(sheetId, payload);
+  assertNotSealed(current);
+  if (current.state !== sheet.state) throwInvalidTransition(current.state, "clarify");
+  const count = db.prepare("SELECT COUNT(*) AS n FROM training_turns WHERE sheet_id = ? AND kind = 'clarify_ask'").get(sheet.id).n;
+  if (count !== history.length) {
+    throw Object.assign(new Error("本轮对话已更新，请刷新答卷。"), { statusCode: 409, code: "CLARIFY_CHANGED" });
+  }
   const now = Date.now();
   const tMs = sheet.question_end_at ? now - sheet.question_end_at : null;
   const frames = [];
@@ -413,7 +426,7 @@ export function submitClarify(sheetId, payload, body = {}) {
       actor: "trainee",
       modality: "text",
       target: "CLARIFY",
-      payload: { question: String(body?.question || ""), personaNodeId: decision.personaNodeId },
+      payload: { question, personaNodeId: decision.personaNodeId, source: decision.source },
       clientTMs: body?.clientTMs
     }).frames);
     frames.push(...appendEvent(db, sheet, {
@@ -428,6 +441,8 @@ export function submitClarify(sheetId, payload, body = {}) {
   publishFrames(frames);
   return {
     answer: decision.text,
+    source: decision.source,
+    model: decision.model,
     matched: decision.matched,
     overLimit: decision.overLimit,
     personaNodeId: decision.personaNodeId,
