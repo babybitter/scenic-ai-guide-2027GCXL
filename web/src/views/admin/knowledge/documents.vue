@@ -42,7 +42,15 @@
       <ElCol :xs="12" :sm="8" :md="4">
         <ElCard shadow="hover" class="stat-card">
           <ElTag :type="summary?.status === 'ready' ? 'success' : 'info'" effect="light">
-            {{ summary?.status || '-' }}
+            {{
+              summary?.status === 'ready'
+                ? '已就绪'
+                : summary?.status === 'rebuilding'
+                  ? '更新中'
+                  : summary?.status === 'empty'
+                    ? '暂无资料'
+                    : summary?.status || '-'
+            }}
           </ElTag>
           <p class="stat-label">{{ $t('app.status') }}</p>
         </ElCard>

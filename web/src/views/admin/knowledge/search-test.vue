@@ -3,6 +3,12 @@
 -->
 <template>
   <div class="kn-search-test">
+    <ElAlert
+      type="info"
+      :closable="false"
+      class="mb-3"
+      title="验证景区资料检索与智能问答效果：左侧测试按关键词或语义查找景区资料片段，右侧模拟游客提问并检查回答依据、生成来源（DeepSeek 实时生成 / 离线兜底）与响应耗时。"
+    />
     <ElRow :gutter="16">
       <!-- 知识检索预览 -->
       <ElCol :xs="24" :md="12">
@@ -78,7 +84,7 @@
             <div v-else class="answer-block">
               <div class="answer-head">
                 <ElTag v-if="answer.label" type="info" effect="light">{{ answer.label }}</ElTag>
-                <ElTag v-if="answer.scenario" effect="plain">{{ answer.scenario }}</ElTag>
+                <ElTag v-if="answer.scenario" effect="plain">{{ ({ grounded: '有景区资料依据', no_data: '资料未载明', out_of_scope: '超出景区范围', chitchat: '日常问候', sensitive: '安全拦截' } as Record<string, string>)[answer.scenario] || answer.scenario }}</ElTag>
                 <span v-if="answer.latency?.totalMs !== undefined" class="latency">
                   {{ $t('app.responseMs', { latency: answer.latency.totalMs }) }}
                 </span>

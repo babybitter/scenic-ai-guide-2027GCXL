@@ -296,10 +296,15 @@ const catalog = {
     'サービス品質レポート'
   ],
   navTraining: ['实训考核', 'Training', '실습 평가', '實訓考核', '実習評価'],
-  navTrainingCards: ['题卡管理', 'Question Cards', '문제 카드 관리', '題卡管理', '問題カード管理'],
-  navTrainingVersions: ['题库版本', 'Bank Versions', '문제은행 버전', '題庫版本', '問題バンク版'],
+  navGroupTraining: ['景区游客咨询岗实训教评系统', 'Consultation Training System', '상담 실습 교육평가 시스템', '景區遊客諮詢崗實訓教評系統', '観光案内研修評価システム'],
+  navGroupGuide: ['灵山胜境 AI 导览', 'Lingshan AI Guide', '링산 AI 가이드', '靈山勝境 AI 導覽', '霊山 AI ガイド'],
+  navMyTraining: ['我的实训', 'My Training', '내 실습', '我的實訓', 'マイ研修'],
+  navMyResults: ['我的考核结果', 'My Results', '내 평가 결과', '我的考核結果', 'マイ評価結果'],
+  navMyRetrains: ['我的复训任务', 'My Retrain Tasks', '내 재교육 과제', '我的複訓任務', 'マイ再訓練'],
+  navTrainingCards: ['情景题目管理', 'Scenario Questions', '상황 문제 관리', '情景題目管理', 'シナリオ問題管理'],
+  navTrainingVersions: ['题库版本管理', 'Question Banks', '문제은행 버전 관리', '題庫版本管理', '問題バンク管理'],
   navTrainingProfiles: ['评分方案', 'Scoring Profiles', '채점 기준', '評分方案', '採点基準'],
-  navTrainingSessions: ['实训监控', 'Sessions', '실습 모니터링', '實訓監控', '実習モニター'],
+  navTrainingSessions: ['实训场次与监控', 'Sessions & Monitor', '실습 회차 및 모니터링', '實訓場次與監控', '研修セッション・監視'],
   navTrainingMonitor: [
     '场次实时监控',
     'Live Monitor',
@@ -307,10 +312,10 @@ const catalog = {
     '場次即時監控',
     'リアルタイム監視'
   ],
-  navTrainingReview: ['三栏复核', 'Review Workbench', '복수 채점', '三欄複核', '3ペイン採点'],
+  navTrainingReview: ['答卷复核', 'Answer Review', '답안 복수 채점', '答卷複核', '答案レビュー'],
   navTrainingReplay: ['过程回放', 'Session Replay', '과정 재생', '過程回放', 'プロセス再生'],
-  navTrainingRetrain: ['复训任务', 'Retrain Tasks', '재교육 과제', '複訓任務', '再訓練タスク'],
-  navTrainingKpi: ['KPI 看板', 'KPI Dashboard', 'KPI 대시보드', 'KPI 看板', 'KPI ダッシュボード'],
+  navTrainingRetrain: ['复训任务管理', 'Retrain Management', '재교육 과제 관리', '複訓任務管理', '再訓練管理'],
+  navTrainingKpi: ['实训成绩分析', 'Training Analytics', '실습 성적 분석', '實訓成績分析', '研修成績分析'],
   navTrainingLobby: ['实训大厅', 'Training Lobby', '실습 로비', '實訓大廳', '実習ロビー'],
   navTrainingSheet: ['情景演练', 'Consultation Drill', '상황 연습', '情景演練', 'シナリオ演習'],
   navTrainingResult: ['考核结果', 'Assessment Result', '평가 결과', '考核結果', '評価結果'],
@@ -489,7 +494,7 @@ const catalog = {
   docsCount: ['文档数', 'Documents', '문서 수', '文件數', '文書数'],
   docsSpotCount: ['景点数', 'Attractions', '관광지 수', '景點數', 'スポット数'],
   docsSections: ['讲解章节', 'Narration sections', '해설 섹션', '講解章節', '解説セクション'],
-  docsChunks: ['知识切片', 'Knowledge chunks', '지식 청크', '知識切片', 'ナレッジチャンク'],
+  docsChunks: ['知识条目', 'Knowledge entries', '지식 항목', '知識條目', 'ナレッジ項目'],
   docsScope: ['知识范围', 'Knowledge scope', '지식 범위', '知識範圍', 'ナレッジ範囲'],
   docsUploadScope: ['上传用途', 'Upload purpose', '업로드 용도', '上傳用途', 'アップロード用途'],
   docsScopeVisitor: ['游客问答', 'Visitor Q&A', '관광객 문답', '遊客問答', '観光客向けQ&A'],
@@ -1907,8 +1912,8 @@ const catalog = {
     '渲染引擎',
     'レンダリングエンジン'
   ],
-  dhXfyun: ['讯飞云端', 'iFlytek Cloud', 'iFlytek 클라우드', '訊飛雲端', 'iFlytek クラウド'],
-  dhLive2d: ['Live2D 本地', 'Local Live2D', '로컬 Live2D', 'Live2D 本機', 'ローカル Live2D'],
+  dhXfyun: ['讯飞云端数字人', 'iFlytek Cloud Avatar', 'iFlytek 클라우드', '訊飛雲端', 'iFlytek クラウド'],
+  dhLive2d: ['本地卡通形象', 'Local Live2D Avatar', '로컬 Live2D 아바타', '本機卡通形象', 'ローカル Live2D'],
   dhAppearanceModel: [
     '形象 / 模型',
     'Avatar / Model',
@@ -1965,14 +1970,14 @@ const catalog = {
     '例：雲覚・大仏文化ナビゲーター（女性）'
   ],
   dhLive2dHint: [
-    '本地 Live2D 画布渲染，声音由后端 TTS 合成，无需云端形象凭证；与讯飞互为冗余。',
+    '本地 Live2D 卡通形象配合语音合成播报，不依赖云端数字人额度；断网或云端异常时自动接管。',
     'Local Live2D canvas with backend TTS; no cloud avatar credentials are required. It provides redundancy for iFlytek.',
     '로컬 Live2D 캔버스와 백엔드 TTS를 사용하며 클라우드 아바타 인증 정보가 필요하지 않습니다. iFlytek의 예비 수단입니다.',
     '本機 Live2D 畫布搭配後端 TTS，無需雲端形象憑證；可與訊飛互為備援。',
     'ローカル Live2D とバックエンド TTS を使用し、クラウドアバター認証は不要です。iFlytek の予備として利用できます。'
   ],
   dhXfyunHint: [
-    '讯飞交互平台云端流式数字人，需填写形象 ID 与音色。',
+    '讯飞云端高写实动态数字人，通过服务端短期安全签名接入，长期密钥仅保存在服务端。',
     'iFlytek cloud-streamed digital human; an avatar ID and voice are required.',
     'iFlytek 클라우드 스트리밍 디지털 휴먼으로 아바타 ID와 음색이 필요합니다.',
     '訊飛互動平台雲端串流數位人，需填寫形象 ID 與音色。',
@@ -2150,6 +2155,11 @@ const catalog = {
     'ガイド女性音声'
   ],
   dhVoiceGuideMale: ['导览男声', 'Guide male', '가이드 남성 음성', '導覽男聲', 'ガイド男性音声'],
+  dhAvatarSophia: ['云觉·Sophia（云端女）', 'Yunjue · Sophia (Cloud)', '윈쥐에 · Sophia (클라우드)', '雲覺·Sophia（雲端女）', 'ユンジュエ・Sophia（クラウド）'],
+  dhAvatarYuxi: ['云觉·语熙一新（云端女）', 'Yunjue · Yuxi (Cloud)', '윈쥐에 · 위시 (클라우드)', '雲覺·語熙一新（雲端女）', 'ユンジュエ・語熙（クラウド）'],
+  dhAvatarJiangding: ['景行·江丁（云端男）', 'Jingxing · Jiangding (Cloud)', '징싱 · 장딩 (클라우드)', '景行·江丁（雲端男）', 'ジンシン・江丁（クラウド）'],
+  dhAvatarYunchen: ['景行·云辰（云端男）', 'Jingxing · Yunchen (Cloud)', '징싱 · 윈천 (클라우드)', '景行·雲辰（雲端男）', 'ジンシン・雲辰（クラウド）'],
+  dhVoiceYezi: ['聆小琪 / 叶子（普通话女声）', 'Yezi (Mandarin Female)', '예즈 (표준 중국어 여성)', '叶子（普通話女聲）', '叶子（標準中国語女性）'],
   dhAvatarReceptionMale: [
     '景行·灵山迎宾使（男）',
     'Jingxing · Lingshan Host (Male)',

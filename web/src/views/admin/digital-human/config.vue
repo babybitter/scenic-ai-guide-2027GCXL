@@ -1,6 +1,12 @@
 <!-- 数字人配置：形象(avatar_id)、音色(vcn)、欢迎语、情绪风格、服务状态；启用项下发到游客端。 -->
 <template>
   <div class="dh-config">
+    <ElAlert
+      type="info"
+      :closable="false"
+      class="mb-3"
+      title="管理游客导览使用的数字人形象与音色：支持「讯飞云端动态形象」（服务端短期签名接入）与「本地动画形象」（断网或云端未授权时自动接管）。注意：此处“在线”代表后台允许接入，云端实际可用性以讯飞控制台的形象/音色授权与剩余时长为准。"
+    />
     <div class="toolbar">
       <ElButton type="primary" @click="openCreate">{{ $t('app.dhCreate') }}</ElButton>
       <ElButton @click="load">{{ $t('app.refresh') }}</ElButton>
