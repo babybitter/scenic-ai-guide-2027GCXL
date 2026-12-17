@@ -135,6 +135,7 @@
               v-for="role in roles"
               :key="role.roleCode"
               :label="role.roleName"
+              :disabled="role.enabled === false"
               :value="role.roleCode" /></ElSelect
         ></ElFormItem>
       </ElForm>
@@ -156,17 +157,21 @@
   import {
     createAdminUser2,
     getAdminUsers,
+    getAdminRoles,
     updateAdminUser,
     deleteAdminUser,
     type AdminUser
   } from '@/api/admin'
   import { fetchLoginRoles, type LoginRole } from '@/api/auth'
+  import { useUserStore } from '@/store/modules/user'
   import defaultAvatar from '@/assets/images/avatar/ling-avatar-1.webp'
 
   defineOptions({ name: 'SystemUser' })
   const { t, locale } = useI18n()
   const users = ref<AdminUser[]>([])
-  const roles = ref<LoginRole[]>([])
+  const userStore = useUserStore()
+  const roles = ref<(LoginRole & { enabled?: boolean })[]>([])
+  const assignable = computed(() => roles.value.filter((role) => role.enabled !== false))
   const loading = ref(false)
   const saving = ref(false)
   const dialogVisible = ref(false)
@@ -179,8 +184,8 @@
 
   const defaultRole = computed(
     () =>
-      roles.value.find((role) => role.roleCode === 'operator')?.roleCode ||
-      roles.value.find((role) => role.roleCode !== 'admin')?.roleCode ||
+      assignable.value.find((role) => role.roleCode === 'operator')?.roleCode ||
+      assignable.value.find((role) => role.roleCode !== 'admin')?.roleCode ||
       ''
   )
   const filteredUsers = computed(() =>
@@ -196,15 +201,24 @@
   const pagedUsers = computed(() =>
     filteredUsers.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
   )
-  const roleName = (code: string) =>
-    roles.value.find((role) => role.roleCode === code)?.roleName || code
+  const roleName = (code: string) => {
+    const role = roles.value.find((item) => item.roleCode === code)
+    if (!role) return code
+    return role.enabled === false ? role.roleName + ' · ' + t('app.disable') : role.roleName
+  }
   const statusName = (status: string) =>
     status === 'active' ? t('app.usersActive') : t('app.disable')
 
   async function load() {
     loading.value = true
     try {
-      const [userRows, roleRows] = await Promise.all([getAdminUsers(), fetchLoginRoles()])
+      const mayListRoles = userStore.info.permissions?.some((path) =>
+        ['*', '/system', '/system/role'].includes(path)
+      )
+      const [userRows, roleRows] = await Promise.all([
+        getAdminUsers(),
+        mayListRoles ? getAdminRoles() : fetchLoginRoles()
+      ])
       users.value = userRows
       roles.value = roleRows
       if (!dialogVisible.value) form.role = defaultRole.value
@@ -240,7 +254,7 @@
       ElMessage.warning(t('app.usersRequired'))
       return
     }
-    if (!roles.value.some((role) => role.roleCode === form.role)) {
+    if (!assignable.value.some((role) => role.roleCode === form.role)) {
       ElMessage.warning(t('app.roleSelectPlaceholder'))
       return
     }
@@ -297,37 +311,45 @@
     gap: 16px;
     padding: 12px 0 24px;
   }
+
   .search-card,
   .table-card {
     border: 1px solid var(--art-card-border);
   }
+
   .table-toolbar {
     display: flex;
     gap: 10px;
     margin-bottom: 18px;
   }
+
   .user-cell {
     display: flex;
     gap: 10px;
     align-items: center;
   }
+
   .user-cell div {
     display: grid;
     gap: 3px;
   }
+
   .user-cell small {
     color: var(--el-text-color-secondary);
   }
+
   .pagination-wrap {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding-top: 18px;
   }
+
   .w-full {
     width: 100%;
   }
-  @media (max-width: 700px) {
+
+  @media (width <= 700px) {
     .pagination-wrap {
       display: grid;
       gap: 10px;

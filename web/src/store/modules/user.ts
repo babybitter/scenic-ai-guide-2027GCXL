@@ -133,7 +133,10 @@ export const useUserStore = defineStore(
       resetRouterState(0)
       // 跳转到登录页，携带当前路由作为 redirect 参数
       const currentRoute = router.currentRoute.value
-      const redirect = currentRoute.name !== 'Login' ? currentRoute.fullPath : undefined
+      const redirect =
+        currentRoute.name !== 'Login' && currentRoute.name !== 'Exception403'
+          ? currentRoute.fullPath
+          : undefined
       router.push({
         name: 'Login',
         query: redirect ? { redirect } : undefined

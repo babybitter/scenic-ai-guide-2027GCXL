@@ -144,7 +144,11 @@ try {
   await manage(rolePath, { enabled: false }, "PUT");
   assert.equal((await manage("/api/auth/login", remembered)).response.status, 403);
   assert.ok(!(await jsonRequest(origin, "/api/auth/roles")).body.data.some((entry) => entry.roleCode === "judge"));
+  const userPath = "/api/admin/users/" + created.body.data.id;
+  assert.equal((await manage(userPath, { status: "disabled" }, "PUT")).response.status, 200);
   await manage(rolePath, { enabled: true }, "PUT");
+  assert.equal((await manage("/api/auth/login", remembered)).response.status, 401);
+  await manage(userPath, { status: "active" }, "PUT");
   await manage("/api/admin/users/" + created.body.data.id, { password: "replaced" }, "PUT");
   const stale = await manage("/api/auth/login", remembered);
   check("password resets revoke saved credentials", () => assert.equal(stale.response.status, 401));

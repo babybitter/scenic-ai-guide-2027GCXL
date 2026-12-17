@@ -1,11 +1,11 @@
 /**
  * @fileoverview 实训域接口契约克制测试。
- * @description 校验：openapi.json 合法且原 64 条非实训路径原样保留、全部新增路径以
- * /api/training 或 /api/admin/training 开头；三份 JSON Schema 可加载；
+ * @description 校验：openapi.json 合法且原 64 条非实训路径原样保留，单独校验登录角色目录及数字人会话接口；三份 JSON Schema 可加载；
  * 《扩展重构方案.md》2.3.5 节 SC-05 输出样例与对应 ScoreInput 样例通过手写结构校验器；
  * event-types.mjs 恰好 27 类且与 event.schema.json 的枚举一致。
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const { TRAINING_EVENT_TYPES, TRAINING_EVENT_GROUPS } = await import("../src/domains/training/contracts/event-types.mjs");
@@ -100,15 +100,22 @@ function validateAgainstSchema(schema, value, root = schema, path = "$") {
 
 const spec = JSON.parse(readFileSync("src/contracts/openapi.json", "utf8"));
 
-check("openapi.json 合法且原 64 条非实训路径原样保留，并补录 Web 数字人短期会话路径（T-508）", () => {
+check("openapi.json 合法且保留原 64 条路径，另验登录角色目录及 Web 数字人短期会话", () => {
   const paths = Object.keys(spec.paths);
   const dhWebPaths = paths.filter((p) => p === "/api/digital-human/web/session" || p === "/api/digital-human/web/bootstrap");
-  const nonTraining = paths.filter((p) => !p.startsWith("/api/training") && !p.startsWith("/api/admin/training") && !dhWebPaths.includes(p));
+  const nonTraining = paths.filter((p) => !p.startsWith("/api/training") && !p.startsWith("/api/admin/training") && !dhWebPaths.includes(p) && p !== "/api/auth/roles");
   const training = paths.filter((p) => p.startsWith("/api/training") || p.startsWith("/api/admin/training"));
   assert.equal(nonTraining.length, 64, "既有 64 条路径数量不变");
+  // 固定 995e0d0 的 64 条路径名，防止以其他新路径替换旧路径后数量仍相等。
+  assert.equal(createHash("sha256").update(nonTraining.sort().join("\n")).digest("hex"),
+    "eff9c699965cb03796991ff87cda37232d805d466e8ed437025b5c4e729a5f56");
+  assert.ok(spec.paths["/api/auth/roles"]?.get);
+  const login = spec.paths["/api/auth/login"].post.requestBody.content["application/json"].schema;
+  assert.equal(login.properties.role.enum, undefined, "允许启用的自定义角色登录");
+  assert.deepEqual(login.anyOf, [{ required: ["password"] }, { required: ["credential"] }]);
   assert.equal(dhWebPaths.length, 2, "T-508 应补录 2 条数字人短期会话与启动路径");
   assert.ok(training.length >= 30, `实训路径应不少于 30 条，实际 ${training.length}`);
-  assert.ok(paths.length >= 64 + 2 + 30);
+  assert.ok(paths.length >= 64 + 2 + 1 + 30);
   for (const path of [...training, ...dhWebPaths]) {
     const ops = spec.paths[path];
     assert.ok(Object.keys(ops).length >= 1, `${path} 至少定义一个方法`);

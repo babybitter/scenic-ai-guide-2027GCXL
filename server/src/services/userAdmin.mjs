@@ -146,7 +146,7 @@ export function updateAdminUser(id, input = {}) {
   }
   const displayName = input.displayName !== undefined ? String(input.displayName).trim() : row.display_name;
   const role = input.role === undefined ? row.role : String(input.role).trim();
-  if (!isConfiguredRole(db, role)) {
+  if (role !== row.role && !isConfiguredRole(db, role)) {
     const error = new Error("Selected role does not exist or is disabled.");
     error.statusCode = 400;
     error.code = "ROLE_INVALID";

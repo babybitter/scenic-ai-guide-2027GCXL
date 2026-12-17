@@ -5,7 +5,7 @@
       <div class="ml-15 w-75 max-md:mx-auto max-md:mt-10 max-md:w-full max-md:text-center">
         <p class="text-xl leading-7 text-g-600 max-md:text-lg">{{ data.desc }}</p>
         <ElButton type="primary" size="large" @click="backHome" v-ripple class="mt-5">{{
-          data.btnText
+          noHome ? $t('topBar.user.logout') : data.btnText
         }}</ElButton>
       </div>
     </div>
@@ -39,7 +39,13 @@
 
   const { homePath } = useCommon()
 
+  const noHome = computed(() => userStore.isLogin && !homePath.value)
+
   const backHome = () => {
+    if (noHome.value) {
+      userStore.logOut()
+      return
+    }
     const targetHomePath = homePath.value || '/'
 
     if (!userStore.isLogin) {
