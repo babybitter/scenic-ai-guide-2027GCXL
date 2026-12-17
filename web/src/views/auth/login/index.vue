@@ -285,10 +285,13 @@
 
       // 获取 redirect 参数，如果存在则跳转到指定页面，否则跳转到首页
       const redirect = route.query.redirect as string
+      // 管理员与教员默认落到实训场次与监控；学员落到实训大厅；游客落到 AI 导览；运营落到知识库。
       const target =
-        redirect === '/training/lobby' && formData.account === 'instructor'
+        redirect === '/training/lobby' && ['instructor', 'admin'].includes(formData.account)
           ? '/admin/training/sessions'
-          : redirect || '/'
+          : redirect && redirect !== '/'
+            ? redirect
+            : '/'
       router.push(target)
     } catch (error) {
       // 处理 HttpError

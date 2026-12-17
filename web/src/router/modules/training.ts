@@ -1,7 +1,9 @@
 /**
- * @fileoverview 实训考核域动态路由配置（T-301）。
- * @description 教员端挂 `/admin/training`（复用管理端带侧边栏布局，含 4 主菜单 + 5 隐藏详情页）；
- * 学员端挂 `/training`（独立无侧边栏全屏布局，首子路由 `lobby` 自动成为学员登录后默认首页）。
+ * @fileoverview 实训考核域动态路由配置（T-301 / T-502 双系统融合）。
+ * @description
+ * - 教员端挂 `/admin/training`（复用管理端带侧边栏布局，含 4 主菜单 + 5 隐藏详情页，详情页高亮父菜单）；
+ * - 学员端挂 `/training`（独立专注布局，含“我的实训 / 我的考核结果 / 我的复训任务”三个真实子入口，
+ *   以及作答页 `sheets/:sheetId`、结果页 `results/:sheetId` 两个隐藏详情页）。
  */
 import type { AppRouteRecord } from '@/types/router'
 
@@ -123,7 +125,7 @@ export const trainingAdminRoutes: AppRouteRecord = {
 }
 
 /**
- * @description 学员端实训演练路由树（无侧边栏全屏布局，首子路由为 lobby）。
+ * @description 学员端实训大厅路由树（专注布局；3 个可见子入口复用真实任务/成绩/复训视图）。
  * @type {AppRouteRecord}
  */
 export const trainingTraineeRoutes: AppRouteRecord = {
@@ -141,8 +143,30 @@ export const trainingTraineeRoutes: AppRouteRecord = {
       name: 'TrainingLobby',
       component: '/training/lobby',
       meta: {
-        title: 'app.navTrainingLobby',
-        icon: 'ri:home-4-line',
+        title: 'app.navMyTraining',
+        icon: 'ri:task-line',
+        keepAlive: false
+      }
+    },
+    {
+      path: 'results',
+      name: 'TrainingMyResults',
+      component: '/training/lobby',
+      meta: {
+        title: 'app.navMyResults',
+        icon: 'ri:award-line',
+        lobbyTab: 'results',
+        keepAlive: false
+      }
+    },
+    {
+      path: 'retrains',
+      name: 'TrainingMyRetrains',
+      component: '/training/lobby',
+      meta: {
+        title: 'app.navMyRetrains',
+        icon: 'ri:repeat-2-line',
+        lobbyTab: 'retrains',
         keepAlive: false
       }
     },
@@ -164,9 +188,9 @@ export const trainingTraineeRoutes: AppRouteRecord = {
       component: '/training/result',
       meta: {
         title: 'app.navTrainingResult',
-        icon: 'ri:award-line',
+        icon: 'ri:file-chart-line',
         isHide: true,
-        activePath: '/training/lobby',
+        activePath: '/training/results',
         keepAlive: false
       }
     }

@@ -299,12 +299,13 @@ async function handleDynamicRoutes(
       return
     }
 
-    // 8. 验证目标路径权限
+    // 8. 验证目标路径权限（撤权或无有效深链接时回退到当前角色首个可访问菜单）
     const { homePath } = useCommon()
+    const fallbackHome = homePath.value || '/'
     const { path: validatedPath, hasPermission } = RoutePermissionValidator.validatePath(
       to.path,
       menuList,
-      homePath.value || '/'
+      fallbackHome
     )
 
     // 初始化成功，重置进行中标记

@@ -192,7 +192,7 @@
 
   // 菜单数据
   const firstLevelMenus = computed(() => {
-    return useMenuStore().menuList.filter((menu) => !menu.meta.isHide)
+    return useMenuStore().menuList.filter((menu) => !menu.meta.isHide && !menu.meta.isGroupHeader)
   })
 
   const menuList = computed(() => {

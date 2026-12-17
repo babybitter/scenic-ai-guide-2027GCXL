@@ -103,6 +103,10 @@ export interface RouteMeta extends Record<string | number | symbol, unknown> {
    * @description 父级路径
    */
   parentPath?: string
+  /** 侧边栏纯视觉分组标题（不注册路由，空组自动隐藏） */
+  isGroupHeader?: boolean
+  /** 实训大厅子视图标识 */
+  lobbyTab?: 'tasks' | 'results' | 'retrains'
 }
 
 /**

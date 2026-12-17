@@ -56,6 +56,7 @@ export class RouteRegistry {
     const removeRouteFns: (() => void)[] = []
 
     menuList.forEach((route) => {
+      if (route.meta?.isGroupHeader) return
       if (route.name && !this.router.hasRoute(route.name)) {
         const routeConfig = this.transformer.transform(route)
         const removeRouteFn = this.router.addRoute(routeConfig as RouteRecordRaw)

@@ -124,6 +124,7 @@ export class RouteValidator {
     parentPath = ''
   ): void {
     routes.forEach((route) => {
+      if (route.meta?.isGroupHeader) return
       const hasExternalLink = !!route.meta?.link?.trim()
       const hasChildren = Array.isArray(route.children) && route.children.length > 0
       const routePath = route.path || '[未定义路径]'

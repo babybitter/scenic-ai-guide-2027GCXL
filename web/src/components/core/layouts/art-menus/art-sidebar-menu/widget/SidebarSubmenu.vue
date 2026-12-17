@@ -1,5 +1,14 @@
 <template>
   <template v-for="(item, index) in filteredMenuItems" :key="getUniqueKey(item, index)">
+    <li
+      v-if="level === 0 && item.meta?.isGroupHeader"
+      class="sidebar-group-header"
+      :class="{ 'is-first-group': index === 0, 'is-collapsed': !menuOpen }"
+      role="presentation"
+    >
+      <span v-if="menuOpen" class="sidebar-group-title">{{ formatMenuTitle(item.meta.title) }}</span>
+      <span v-else class="sidebar-group-divider" aria-hidden="true" />
+    </li>
     <ElSubMenu v-if="hasChildren(item)" :index="item.path || item.meta.title" :level="level">
       <template #title>
         <div class="menu-icon flex-cc">
@@ -128,7 +137,7 @@
   const isNavigableRoute = (item: AppRouteRecord): boolean => {
     return !!(
       !item.meta.isHide &&
-      ((item.path && item.path.trim()) || item.meta.link || item.meta.isIframe === true) &&
+      (item.path === '/' || Boolean((item.path && item.path.trim()) || item.meta.link || item.meta.isIframe === true)) &&
       (item.component || item.meta.link || item.meta.isIframe === true)
     )
   }
@@ -142,6 +151,10 @@
   const filterRoutes = (items: AppRouteRecord[]): AppRouteRecord[] => {
     return items
       .filter((item) => {
+        // 分组标题由权限过滤后的非空组动态生成，此处直接保留用于展示
+        if (item.meta?.isGroupHeader) {
+          return true
+        }
         // 如果当前项被隐藏，直接过滤掉
         if (item.meta.isHide) {
           return false
@@ -169,6 +182,7 @@
    * @returns 是否包含可见的子菜单
    */
   const hasChildren = (item: AppRouteRecord): boolean => {
+    if (item.meta?.isGroupHeader) return false
     if (!item.children || item.children.length === 0) {
       return false
     }

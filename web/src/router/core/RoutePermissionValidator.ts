@@ -42,7 +42,7 @@ export class RoutePermissionValidator {
     }
 
     for (const menuItem of menuList) {
-      if (!menuItem.path) {
+      if (menuItem.meta?.isGroupHeader || !menuItem.path) {
         continue
       }
 

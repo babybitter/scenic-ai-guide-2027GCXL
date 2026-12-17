@@ -35,8 +35,8 @@ export class MenuProcessor {
     // 在规范化路径之前，验证原始路径配置
     this.validateMenuPaths(menuList)
 
-    // 规范化路径（将相对路径转换为完整路径）
-    return this.normalizeMenuPaths(menuList)
+    // 在规范化路径之后，按两大业务系统插入视觉分组标题（空组自动隐藏，不注册路由）
+    return this.attachGroupHeaders(this.normalizeMenuPaths(menuList))
   }
 
   /**
@@ -78,6 +78,7 @@ export class MenuProcessor {
    */
   private filterMenuByRoles(menu: AppRouteRecord[], roles: string[]): AppRouteRecord[] {
     return menu.reduce((acc: AppRouteRecord[], item) => {
+      if (item.meta?.isGroupHeader) return acc
       const itemRoles = item.meta?.roles
       const hasPermission = !itemRoles || itemRoles.some((role) => roles?.includes(role))
 
@@ -108,6 +109,7 @@ export class MenuProcessor {
     if (permissions.includes('*')) return menu
 
     return menu.reduce((acc: AppRouteRecord[], item) => {
+      if (item.meta?.isGroupHeader) return acc
       const fullPath = this.buildFullPath(item.path || '', parentPath)
       const hasPermission = permissions.some((permission) => {
         const normalized = permission.trim().replace(/\/$/, '')
@@ -240,6 +242,7 @@ export class MenuProcessor {
    * @returns {boolean} 路由可作为目录默认落点时返回 `true`。
    */
   private isNavigableRoute(route: AppRouteRecord): boolean {
+    if (route.meta?.isGroupHeader) return false
     return Boolean(
       route.path &&
         route.path !== '/' &&
@@ -348,5 +351,41 @@ export class MenuProcessor {
 
     // 没有父路径，添加前导斜杠
     return `/${path}`
+  }
+
+  /**
+   * @description 为权限过滤后的顶层菜单附加两大业务系统纯视觉分组标题；空组不生成标题。
+   */
+  private attachGroupHeaders(menuList: AppRouteRecord[]): AppRouteRecord[] {
+    const isTrainingItem = (item: AppRouteRecord): boolean =>
+      item.path === '/admin/training' ||
+      item.path.startsWith('/admin/training/') ||
+      item.path === '/training' ||
+      item.path.startsWith('/training/')
+
+    const trainingItems: AppRouteRecord[] = []
+    const guideItems: AppRouteRecord[] = []
+    for (const item of menuList) {
+      if (item.meta?.isGroupHeader) continue
+      if (isTrainingItem(item)) trainingItems.push(item)
+      else guideItems.push(item)
+    }
+
+    const grouped: AppRouteRecord[] = []
+    if (trainingItems.length > 0) {
+      grouped.push({
+        path: '',
+        meta: { title: 'app.navGroupTraining', isGroupHeader: true }
+      })
+      grouped.push(...trainingItems)
+    }
+    if (guideItems.length > 0) {
+      grouped.push({
+        path: '',
+        meta: { title: 'app.navGroupGuide', isGroupHeader: true }
+      })
+      grouped.push(...guideItems)
+    }
+    return grouped
   }
 }
