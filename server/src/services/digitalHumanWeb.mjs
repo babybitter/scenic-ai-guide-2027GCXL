@@ -254,12 +254,14 @@ function resolveOnlineXfyunConfig(configId = "") {
   if (!digitalHuman) {
     throw serviceError(404, "DIGITAL_HUMAN_CONFIG_NOT_FOUND", "The digital-human config was not found.");
   }
+  const resolvedAvatarId = digitalHuman.avatarId || config.digitalHumanWeb.defaultAvatarId || "";
+  const resolvedVcn = digitalHuman.vcn || config.digitalHumanWeb.defaultAvatarVcn || "";
   if (
     digitalHuman.engine !== "xfyun"
     || digitalHuman.serviceStatus !== "online"
     || !digitalHuman.assetAvailable
-    || !digitalHuman.avatarId
-    || !digitalHuman.vcn
+    || !resolvedAvatarId
+    || !resolvedVcn
   ) {
     throw serviceError(
       409,
@@ -267,7 +269,7 @@ function resolveOnlineXfyunConfig(configId = "") {
       "Only an online iFlytek digital-human config can start a web session."
     );
   }
-  return digitalHuman;
+  return { ...digitalHuman, avatarId: resolvedAvatarId, vcn: resolvedVcn };
 }
 
 /**
