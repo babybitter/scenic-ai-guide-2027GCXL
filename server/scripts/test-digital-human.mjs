@@ -115,6 +115,19 @@ for (const id of ["dh_l2d_kei", "dh_l2d_hibiki"]) {
 }
 
 const db = getDb();
+const { config: runtime } = await import("../src/config.mjs");
+const previousDefault = runtime.digitalHumanWeb.defaultAvatarId;
+runtime.digitalHumanWeb.defaultAvatarId = "201350001";
+assert.equal(getActiveDigitalHumanConfig().avatarId, "201350001");
+assert.equal(getDigitalHumanWebBootstrap(webSession.token).globalParams.avatar.avatar_id, "201350001");
+assert.equal(db.prepare("SELECT avatar_id FROM digital_human_configs WHERE id = ?").get(active.id).avatar_id, active.avatarId);
+assert.equal(listDigitalHumanConfigs().find((item) => item.id === receptionFemale.id).avatarId, receptionFemale.avatarId);
+runtime.digitalHumanWeb.defaultAvatarId = previousDefault;
+for (const [id, avatarId] of authorizedCloudAvatars) {
+  assert.equal(updateDigitalHumanConfig({ id, engine: "xfyun", avatarId }).avatarId, avatarId);
+}
+assert.throws(() => updateDigitalHumanConfig({ id: "bad", engine: "xfyun", avatarId: "12" }),
+  (error) => error.code === "AVATAR_ID_INVALID");
 const originalReceptionFemale = db
   .prepare("SELECT * FROM digital_human_configs WHERE id = ?")
   .get("dh_xf_zhanting_female");

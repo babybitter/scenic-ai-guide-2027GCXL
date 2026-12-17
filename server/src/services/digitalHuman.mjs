@@ -48,12 +48,13 @@
  */
 
 import { getDb } from "../db/database.mjs";
+import { config as runtime } from "../config.mjs";
 
 /**
  * @description 定义讯飞交互数字人形象 ID 的合法格式。
  * @type {RegExp} 讯飞交互数字人形象 ID 的允许格式。
  */
-const XFYUN_AVATAR_ID_PATTERN = /^[a-z0-9]{16,64}$/i;
+const XFYUN_AVATAR_ID_PATTERN = /^(?:\d{9}|[a-z0-9]{16,64})$/i;
 
 /**
  * @description 将数据库行转换为客户端配置，并计算资源可用性和降级策略。
@@ -62,12 +63,17 @@ const XFYUN_AVATAR_ID_PATTERN = /^[a-z0-9]{16,64}$/i;
  * @returns {DigitalHumanConfig} 对外数字人配置。
  */
 function toConfig(row) {
+  // 旧库出厂导览形象使用 512 宽的非标准流，开启透明合成后会错行。
+  // 只对旧的内置默认组合解析部署指定的标准形象，不改库、不覆盖其他形象配置。
+  const standardId = runtime.digitalHumanWeb.defaultAvatarId;
+  const useStandard = row.id === "dh_xf_daolan_female_a" && row.engine === "xfyun" &&
+    row.avatar_id === "cnrmkf0e2000000006" && /^\d{9}$/.test(standardId);
   const config = {
     id: row.id,
     name: row.name,
     // Rendering engine: 'xfyun' (iFlytek cloud stream) or 'live2d' (local canvas).
     engine: row.engine === "live2d" ? "live2d" : "xfyun",
-    avatarId: row.avatar_id || "",
+    avatarId: useStandard ? standardId : row.avatar_id || "",
     vcn: row.vcn || "",
     // Live2D character folder name (only meaningful when engine === 'live2d').
     modelId: row.model_id || "",
