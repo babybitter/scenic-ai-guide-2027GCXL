@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { getDb } from "../../../db/database.mjs";
+import { config } from "../../../config.mjs";
 import { compileCardToScript } from "./scriptCompiler.mjs";
 
 /**
@@ -42,14 +43,16 @@ function resolveTtsCacheDir() {
 }
 
 /**
- * @description 计算台词缓存键。
+ * @description 计算台词缓存键（区分供应商与实际发音人，防止模拟提示音与真实语音串缓存）。
  * @param {string} text 台词。
  * @param {string} voice 音色。
  * @param {number} speed 语速。
  * @returns {string} 64 位小写 hex 缓存键。
  */
 function ttsCacheKey(text, voice, speed) {
-  return createHash("sha256").update(`${text}|${voice}|${speed}`).digest("hex");
+  const provider = config.providers.tts || "mock";
+  const effectiveVoice = provider === "xfyun" ? (voice || config.xfyun.ttsVoice) : voice;
+  return createHash("sha256").update(`${text}|${voice}|${speed}|${provider}|${effectiveVoice}|v2`).digest("hex");
 }
 
 /**
@@ -81,9 +84,17 @@ async function synthesizeToCache(text, voice = DEFAULT_TTS_PARAMS.voice, speed =
   const cachedPath = join(cacheDir, `${hash}.audio`);
   if (existsSync(cachedPath)) {
     const raw = await readFile(cachedPath);
-    const mimeType = readMimeHeader(raw);
-    const body = raw.subarray(1 + raw[0]);
-    return { hash, mimeType, body, bytes: body.length, synthesized: false };
+    const parsed = readCacheHeader(raw);
+    const body = raw.subarray(parsed.headerBytes);
+    return {
+      hash,
+      mimeType: parsed.mimeType,
+      provider: parsed.provider,
+      isRealSpeech: parsed.isRealSpeech,
+      body,
+      bytes: body.length,
+      synthesized: false
+    };
   }
   const existing = inflight.get(hash);
   if (existing) {
@@ -114,10 +125,26 @@ async function synthesizeToCache(text, voice = DEFAULT_TTS_PARAMS.voice, speed =
       return clip.buffer;
     }));
     const audio = Buffer.concat(buffers);
+    const provider = config.providers.tts || "mock";
+    const headerObj = {
+      mimeType,
+      provider,
+      isRealSpeech: provider !== "mock"
+    };
+    const headerBuf = Buffer.from(JSON.stringify(headerObj), "utf8");
+    const lenBuf = Buffer.alloc(2);
+    lenBuf.writeUInt16BE(headerBuf.length, 0);
     await mkdir(cacheDir, { recursive: true });
-    const header = Buffer.concat([Buffer.from([mimeType.length]), Buffer.from(mimeType, "utf8")]);
-    await writeFile(cachedPath, Buffer.concat([header, audio]));
-    return { hash, mimeType, body: audio, bytes: audio.length, synthesized: true };
+    await writeFile(cachedPath, Buffer.concat([lenBuf, headerBuf, audio]));
+    return {
+      hash,
+      mimeType,
+      provider,
+      isRealSpeech: provider !== "mock",
+      body: audio,
+      bytes: audio.length,
+      synthesized: true
+    };
   })();
   inflight.set(hash, task);
   try {
@@ -132,9 +159,33 @@ async function synthesizeToCache(text, voice = DEFAULT_TTS_PARAMS.voice, speed =
  * @param {Buffer} stat 缓存文件内容。
  * @returns {string} MIME 类型。
  */
-function readMimeHeader(stat) {
-  const mimeLength = stat[0];
-  return stat.subarray(1, 1 + mimeLength).toString("utf8");
+function readCacheHeader(stat) {
+  // 兼容旧版单字节长度头，同时支持新版 2 字节 JSON 头（含 provider/isRealSpeech）。
+  if (stat.length >= 2) {
+    const maybeJsonLen = stat.readUInt16BE(0);
+    if (maybeJsonLen > 2 && maybeJsonLen < 512 && stat.length >= 2 + maybeJsonLen) {
+      try {
+        const parsed = JSON.parse(stat.subarray(2, 2 + maybeJsonLen).toString("utf8"));
+        if (parsed && typeof parsed.mimeType === "string") {
+          return {
+            headerBytes: 2 + maybeJsonLen,
+            mimeType: parsed.mimeType,
+            provider: parsed.provider || "mock",
+            isRealSpeech: parsed.isRealSpeech !== false
+          };
+        }
+      } catch {
+        // fall through to legacy header
+      }
+    }
+  }
+  const mimeLength = stat[0] || 0;
+  return {
+    headerBytes: 1 + mimeLength,
+    mimeType: stat.subarray(1, 1 + mimeLength).toString("utf8"),
+    provider: "mock",
+    isRealSpeech: false
+  };
 }
 
 /**
@@ -221,6 +272,8 @@ export async function getScriptNodeAudio({ sheetId, nodeId, authPayload, options
   const result = await synthesizeToCache(node.text, voice, speed);
   return {
     mimeType: result.mimeType,
+    provider: result.provider,
+    isRealSpeech: result.isRealSpeech,
     body: result.body,
     hash: result.hash,
     synthesized: result.synthesized

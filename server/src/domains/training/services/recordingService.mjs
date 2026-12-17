@@ -148,7 +148,11 @@ export async function uploadRecording({ sheetId, authPayload, file, fields = {} 
       mimeType,
       transcript: String(fields?.transcript || "")
     });
-    transcription = { text: result.text, confidence: result.confidence ?? 0.9 };
+    transcription = {
+      text: result.text,
+      confidence: result.confidence ?? 0.9,
+      provider: result.provider || "unknown"
+    };
   }
   // 存盘：路径只由服务端生成的 recordingId 决定（扩展名取白名单映射，杜绝目录穿越）。
   const recordingIdHolder = { value: null };

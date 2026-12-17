@@ -81,18 +81,42 @@ add("official Lingshan DOCX files", official.docx.length >= 2, `${official.docx.
 const portFree = await canBindPort(config.host, config.port);
 add("configured port available", portFree, `${config.host}:${config.port}${portFree ? "" : " is already in use"}`);
 
-add("LLM provider config", config.providers.llm === "mock" || Boolean(config.llm.apiKey), config.providers.llm === "mock" ? "mock mode" : "LLM_API_KEY required");
-add("ASR provider config", config.providers.asr === "mock" || Boolean(process.env.ASR_API_KEY), config.providers.asr === "mock" ? "mock mode" : "ASR_API_KEY required");
+add("LLM provider config", config.providers.llm === "mock" || Boolean(config.llm.apiKey), config.providers.llm === "mock" ? "mock mode" : `openai-compatible (${config.llm.model})`);
+const xfyunAsrConfigured = Boolean(config.xfyun.appId && config.xfyun.apiKey && config.xfyun.apiSecret);
+add(
+  "ASR provider config",
+  config.providers.asr === "mock" || (config.providers.asr === "xfyun" ? xfyunAsrConfigured : Boolean(process.env.ASR_API_KEY)),
+  config.providers.asr === "mock"
+    ? "mock mode"
+    : config.providers.asr === "xfyun"
+      ? (xfyunAsrConfigured ? "xfyun IAT WebAPI (configured)" : "XFYUN_APP_ID / XFYUN_API_KEY / XFYUN_API_SECRET required")
+      : "ASR_API_KEY required"
+);
+const xfyunTtsConfigured = Boolean(config.xfyun.appId && config.xfyun.apiKey && config.xfyun.apiSecret);
 add(
   "TTS provider config",
   config.providers.tts === "mock"
     || Boolean(process.env.TTS_API_KEY)
-    || (config.providers.tts === "xfyun" && Boolean(config.xfyun.appId && config.xfyun.apiKey && config.xfyun.apiSecret)),
+    || (config.providers.tts === "xfyun" && xfyunTtsConfigured),
   config.providers.tts === "mock"
     ? "mock mode"
     : config.providers.tts === "xfyun"
-      ? "xfyun WebAPI"
+      ? (xfyunTtsConfigured ? `xfyun TTS WebAPI (voice=${config.xfyun.ttsVoice})` : "XFYUN_APP_ID / XFYUN_API_KEY / XFYUN_API_SECRET required")
       : "TTS_API_KEY required"
+);
+const avatarConfigured = Boolean(
+  config.digitalHumanWeb.appId
+  && config.digitalHumanWeb.apiKey
+  && config.digitalHumanWeb.apiSecret
+  && config.digitalHumanWeb.sessionSecret
+  && config.digitalHumanWeb.sessionSecret.length >= 32
+);
+add(
+  "Digital human Web session config",
+  true,
+  avatarConfigured
+    ? `configured (ttl=${config.digitalHumanWeb.sessionTtlSeconds}s, server=${config.digitalHumanWeb.serverUrl})`
+    : "not configured (local Live2D / text fallback active)"
 );
 add("demo mode", config.demoMode, config.demoMode ? "enabled" : "disabled");
 
