@@ -860,8 +860,19 @@ function clearSpeechCompletionTimer() {
  * @returns {string} 用户可读错误说明。
  */
 function normalizeError(error) {
-  if (typeof error === "string") return error;
-  return error?.message || (error?.code ? `数字人服务错误（${error.code}）` : "数字人服务暂不可用");
+  const raw = typeof error === "string"
+    ? error
+    : String(error?.message || (error?.code ? `数字人服务错误（${error.code}）` : "数字人服务暂不可用"));
+  if (/11200|avatar authentication failed|vcn authentication failed/i.test(raw)) {
+    return "云端数字人形象或音色尚未在讯飞控制台授权（或交互时长已用完，错误码 11200）";
+  }
+  if (/11203/i.test(raw)) {
+    return "云端数字人同时在线路数已满（错误码 11203），请稍后重试";
+  }
+  if (/22106/i.test(raw)) {
+    return "云端数字人参数校验未通过（错误码 22106），请核对形象与音色配置";
+  }
+  return raw;
 }
 
 /**

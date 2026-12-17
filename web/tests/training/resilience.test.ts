@@ -713,9 +713,37 @@ test('T-404④ 双服务降级：麦克风不可用转文字作答（计时不�
     '降级重试成功的话语应正常收束'
   )
 
-  // 播报中途报错（handleError）同样触发自动降级。
+  // 播报中途报错（handleError）同样触发自动降级，且绝不挂死正在等待的 utterEnd Promise。
   engine = 'xfyun'
-  controller.handleError('XFYUN_PLAYBACK_ERROR')
+  let midSpeakResolve!: () => void
+  const midDriver: ScriptedAvatarDriver = {
+    ...driver,
+    getEngine: () => engine,
+    speak: async () => true
+  }
+  const midController = createScriptedAvatarController(midDriver)
+  const midRes = await midController.speak({ nodeId: 'ask-mid', text: questionText, emotion: 'neutral' })
+  let midSettled = false
+  const midWait = midRes.utterEnd.then(() => {
+    midSettled = true
+  })
+  midController.handleError('XFYUN_PLAYBACK_ERROR')
+  await midWait
+  assert.equal(midSettled, true, '播报中途报错必须立刻兑现 utterEnd，绝不允许挂死学员首答流程')
   assert.equal(engine, 'live2d', '播报报错应自动切到 Live2D Haru')
-  assert.equal(errors[1], 'XFYUN_PLAYBACK_ERROR')
+
+  // 问题开始前（questionEndAt=null）采集的事件必须使用相对起点毫秒（< 24h），绝不写入 Unix 绝对时间戳导致回放时长炸裂。
+  const preCollector = createCollector({
+    sheetId,
+    eventsUrl: `${fixture.baseUrl}/api/training/sheets/${sheetId}/events`,
+    getQuestionEndAt: () => null,
+    now: () => 1_760_000_000_000,
+    transport: { sendBatch: async () => {} }
+  })
+  const preEvt = preCollector.emit({ type: 'ACK' })
+  preCollector.destroy()
+  assert.ok(
+    preEvt.clientT.tMs >= 0 && preEvt.clientT.tMs < 60_000,
+    `questionEndAt 缺失时应记录相对毫秒而非绝对时间戳，实际=${preEvt.clientT.tMs}`
+  )
 })

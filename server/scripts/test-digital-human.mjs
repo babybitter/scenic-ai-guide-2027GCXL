@@ -91,6 +91,21 @@ assert.ok(receptionFemale, "the reception-female avatar is present in the catalo
 assert.equal(receptionFemale.avatarId, "cnrfb86h2000000004");
 assert.equal(receptionFemale.vcn, "x6_jingqudaolannvsheng_mini");
 assert.equal(receptionFemale.voiceId, "x6_jingqudaolannvsheng_mini");
+// T-511：工创赛虚拟人交互平台已授权的标准虚拟人形象（接口服务 391936047187103744）必须同时存在于目录中，
+// 供管理员与导览/实训页面一键切换；它们与超拟人 cnr 形象并存，不覆盖任何既有行。
+const authorizedCloudAvatars = [
+  ["dh_xf_sophia", "201350001"],
+  ["dh_xf_yuxi", "201365001"],
+  ["dh_xf_jiangding", "111334001"],
+  ["dh_xf_yunchen", "201362001"]
+];
+for (const [id, avatarId] of authorizedCloudAvatars) {
+  const row = catalog.find((item) => item.id === id);
+  assert.ok(row, `${id} is present in the digital-human catalog`);
+  assert.equal(row.engine, "xfyun");
+  assert.equal(row.avatarId, avatarId);
+  assert.ok(row.vcn, `${id} must carry a voice for cloud TTS`);
+}
 for (const id of ["dh_l2d_kei", "dh_l2d_hibiki"]) {
   const live2d = catalog.find((item) => item.id === id);
   assert.ok(live2d, `${id} is present in the digital-human catalog`);

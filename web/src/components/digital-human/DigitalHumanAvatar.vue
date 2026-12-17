@@ -61,11 +61,19 @@
   const props = withDefaults(
     defineProps<{
       preferLocalFallback?: boolean
+      preferLocalDirect?: boolean
       fallbackModelId?: string
       engineOverride?: DigitalHumanEngine
+      configIdOverride?: string
       presentation?: Live2dPresentation
     }>(),
-    { preferLocalFallback: false, fallbackModelId: 'Kei', presentation: 'stage' }
+    {
+      preferLocalFallback: false,
+      preferLocalDirect: false,
+      fallbackModelId: 'Kei',
+      configIdOverride: '',
+      presentation: 'stage'
+    }
   )
 
   const presentation = computed(() => props.presentation)
@@ -73,6 +81,7 @@
   const emit = defineEmits<{
     (e: 'ready', config: DigitalHumanConfig | null): void
     (e: 'error', message: string): void
+    (e: 'fallback', reason: string): void
     (e: 'speak-start'): void
     (e: 'speak-end'): void
     (e: 'subtitle', text: string): void
@@ -87,33 +96,42 @@
     resume?: () => void | Promise<void>
     getStatus?: () => 'idle' | 'connecting' | 'ready' | 'speaking' | 'error'
     getSubtitle?: () => string
+    switchToLocalFallback?: (modelId?: string) => void
   }
 
   const config = ref<DigitalHumanConfig | null>(null)
   const loaded = ref(false)
   const childRef = ref<AvatarChild | null>(null)
   const forceLocalFallback = ref(false)
+  const cloudRetryNonce = ref(0)
   let configRequest = 0
 
-  const engine = computed(() =>
-    forceLocalFallback.value ? 'live2d' : props.engineOverride || config.value?.engine || 'xfyun'
-  )
+  const engine = computed<'xfyun' | 'live2d'>(() => {
+    if (props.engineOverride === 'live2d') return 'live2d'
+    if (forceLocalFallback.value) return 'live2d'
+    return props.engineOverride || config.value?.engine || 'xfyun'
+  })
   const effectiveConfig = computed<DigitalHumanConfig | null>(() => {
-    if (!forceLocalFallback.value) return config.value
-    return {
-      id: config.value?.id || 'map-local-fallback',
-      name: config.value?.name || 'Scenic guide',
-      engine: 'live2d',
-      avatarId: config.value?.avatarId || '',
-      vcn: config.value?.vcn || '',
-      modelId: props.fallbackModelId,
-      welcomeText: config.value?.welcomeText || '',
-      speechRate: config.value?.speechRate || 1,
-      emotionStyle: config.value?.emotionStyle || 'neutral',
-      serviceStatus: 'online',
-      enabled: true,
-      assetAvailable: true
+    if (engine.value === 'live2d' && config.value?.engine !== 'live2d') {
+      return {
+        id: config.value?.id || 'map-local-fallback',
+        name: config.value?.name || 'Scenic guide',
+        engine: 'live2d',
+        avatarId: config.value?.avatarId || '',
+        vcn: config.value?.vcn || '',
+        modelId: props.fallbackModelId,
+        welcomeText: config.value?.welcomeText || '',
+        speechRate: config.value?.speechRate || 1,
+        emotionStyle: config.value?.emotionStyle || 'neutral',
+        serviceStatus: 'online',
+        enabled: true,
+        assetAvailable: true
+      }
     }
+    if (props.configIdOverride && config.value && config.value.id !== props.configIdOverride) {
+      return { ...config.value, id: props.configIdOverride }
+    }
+    return config.value
   })
   const avatarKey = computed(() => {
     const active = effectiveConfig.value
@@ -121,7 +139,8 @@
       engine.value,
       active?.id || 'default',
       active?.modelId || active?.avatarId || 'unconfigured',
-      active?.updatedAt || 'initial'
+      active?.updatedAt || 'initial',
+      cloudRetryNonce.value
     ].join(':')
   })
 
@@ -131,6 +150,7 @@
   function onError(message: string) {
     if (props.preferLocalFallback && !forceLocalFallback.value) {
       forceLocalFallback.value = true
+      emit('fallback', message || '云端数字人暂不可用，已自动切换为本地动画数字人')
       return
     }
     emit('error', message)
@@ -169,6 +189,18 @@
     return childRef.value?.getSubtitle?.() || ''
   }
 
+  function switchToLocalFallback(modelId?: string) {
+    forceLocalFallback.value = true
+    if (modelId && config.value) {
+      config.value = { ...config.value, modelId }
+    }
+  }
+
+  function switchToCloud() {
+    forceLocalFallback.value = false
+    cloudRetryNonce.value += 1
+  }
+
   defineExpose({
     speak,
     speakAudio,
@@ -178,6 +210,9 @@
     interrupt,
     getStatus,
     getSubtitle,
+    switchToLocalFallback,
+    switchToCloud,
+    engine,
     config
   })
 
@@ -198,8 +233,9 @@
 
     await childRef.value?.interrupt()
     forceLocalFallback.value = Boolean(
-      props.preferLocalFallback &&
-        (!nextConfig || nextConfig.serviceStatus !== 'online' || !nextConfig.assetAvailable)
+      props.preferLocalDirect ||
+        (props.preferLocalFallback &&
+          (!nextConfig || nextConfig.serviceStatus !== 'online' || !nextConfig.assetAvailable))
     )
     config.value = nextConfig
     loaded.value = true

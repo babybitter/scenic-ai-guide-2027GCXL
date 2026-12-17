@@ -1046,6 +1046,11 @@ function seedDigitalHumanCatalog(instance) {
   };
 
   const catalog = [
+    // 工创赛已授权标准虚拟人形象（虚拟人交互平台 · 接口服务 391936047187103744）
+    { ...baseXfyun, id: "dh_xf_sophia", name: "云觉·Sophia（云端女）", vcn: "x6_jingqudaolannvsheng_mini", avatar_id: "201350001", voice_id: "x6_jingqudaolannvsheng_mini" },
+    { ...baseXfyun, id: "dh_xf_yuxi", name: "云觉·语熙一新（云端女）", vcn: "x6_jingqudaolannvsheng_mini", avatar_id: "201365001", voice_id: "x6_jingqudaolannvsheng_mini" },
+    { ...baseXfyun, id: "dh_xf_yunchen", name: "景行·云辰（云端男）", vcn: "x6_zhantingnanjiedai_pro", avatar_id: "201362001", voice_id: "x6_zhantingnanjiedai_pro" },
+    { ...baseXfyun, id: "dh_xf_jiangding", name: "景行·江丁（云端男）", vcn: "x6_zhantingnanjiedai_pro", avatar_id: "111334001", voice_id: "x6_zhantingnanjiedai_pro" },
     // iFlytek cloud avatars (name, vcn, avatar_id) supplied for this deployment.
     { ...baseXfyun, id: "dh_xf_zhanting_male", name: DIGITAL_HUMAN_NAMES.receptionMale, vcn: "x6_zhantingnanjiedai_pro", avatar_id: "cnr5dg8n2000000003", voice_id: "x6_zhantingnanjiedai_pro" },
     { ...baseXfyun, id: "dh_xf_zhanting_female", name: DIGITAL_HUMAN_NAMES.receptionFemale, vcn: LICENSED_RECEPTION_FEMALE_VOICE, avatar_id: "cnrfb86h2000000004", voice_id: LICENSED_RECEPTION_FEMALE_VOICE },

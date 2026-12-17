@@ -10,10 +10,30 @@
         class="dh-box"
         :class="{ 'is-active': asking, 'is-avatar-fixed': avatarEngine === 'xfyun' }"
       >
-        <DigitalHumanAvatar ref="avatarRef" @ready="onAvatarReady" @error="onAvatarError" />
+        <DigitalHumanAvatar
+          ref="avatarRef"
+          :engine-override="preferredEngine"
+          :fallback-model-id="fallbackModelId"
+          prefer-local-fallback
+          @ready="onAvatarReady"
+          @error="onAvatarError"
+          @fallback="onAvatarFallback"
+        />
       </div>
       <div class="dh-caption">
         <ElTag v-if="lastLabel" size="small" effect="dark" round>{{ lastLabel }}</ElTag>
+        <ElTag size="small" :type="avatarEngine === 'xfyun' ? 'success' : 'info'" effect="plain">
+          {{ avatarEngineLabel }}
+        </ElTag>
+        <ElRadioGroup
+          v-model="preferredEngine"
+          size="small"
+          aria-label="切换数字人形象模式"
+          @change="onSwitchPreferredEngine"
+        >
+          <ElRadioButton value="xfyun">云端数字人</ElRadioButton>
+          <ElRadioButton value="live2d">本地卡通</ElRadioButton>
+        </ElRadioGroup>
         <span class="dh-tip">{{ statusTip }}</span>
       </div>
     </section>
@@ -36,6 +56,17 @@
                       <ElTag v-if="m.meta.label" size="small" type="info" effect="plain">{{
                         m.meta.label
                       }}</ElTag>
+                      <ElTag
+                        v-if="m.meta.serviceSourceLabel"
+                        size="small"
+                        :type="m.meta.fallbackUsed ? 'warning' : 'success'"
+                        effect="plain"
+                      >
+                        {{ m.meta.serviceSourceLabel }}
+                      </ElTag>
+                      <ElTag v-if="m.meta.inputSourceLabel" size="small" type="info" effect="plain">
+                        {{ m.meta.inputSourceLabel }}
+                      </ElTag>
                       <span v-if="m.meta.latency" class="latency">
                         {{ $t('app.guideResponse', { latency: m.meta.latency }) }}
                       </span>
@@ -91,6 +122,7 @@
                 class="voice-btn"
                 :type="recording ? 'danger' : 'primary'"
                 :disabled="asking || !voiceSupported"
+                :title="voiceModeHint"
                 circle
                 @click="toggleVoice"
               >
@@ -254,12 +286,17 @@
     narrateSpot,
     recommendRoute,
     submitFeedback,
+    transcribeGuideVoice,
     trackCitationClick,
     type ChatSource,
     type RouteNode,
     type RouteRecommendResult,
     type ScenicSpot
   } from '@/api/guide'
+  import {
+    createSegmentedVoiceRecorder,
+    type SegmentedVoiceRecorderHandle
+  } from '@/utils/voice/pcmRecorder'
 
   defineOptions({ name: 'GuideExperience' })
 
@@ -274,6 +311,9 @@
       sources?: ChatSource[]
       emotion?: string
       messageId?: string | null
+      serviceSourceLabel?: string
+      fallbackUsed?: boolean
+      inputSourceLabel?: string
     }
   }
 
@@ -302,7 +342,11 @@
   const lastLabel = ref('')
   // 当前渲染引擎：讯飞（xfyun）云端流按 1080:960 输出，需让展区同比以消除上下墨绿边；
   // Live2D 自适应填充，保持原样。默认按后台主用的 xfyun 处理，避免首次加载时布局跳动。
+  const preferredEngine = ref<'xfyun' | 'live2d'>('xfyun')
+  const fallbackModelId = ref('Haru')
   const avatarEngine = ref<string>('xfyun')
+  // 仅用于展示；在云端连接失败时由 onAvatarFallback 改写为“本地动画数字人（云端连接失败）”
+  const avatarEngineLabel = ref('讯飞云端数字人')
   const rating = ref(0)
   const feedbackAvailable = ref(false)
   const feedbackSubmitting = ref(false)
@@ -415,10 +459,24 @@
   // ---- 数字人事件 ----
   function onAvatarReady(config: { engine?: string } | null) {
     if (config?.engine) avatarEngine.value = config.engine
+    if (avatarEngine.value === 'xfyun') avatarEngineLabel.value = '讯飞云端数字人'
+    else if (avatarEngineLabel.value === '讯飞云端数字人') avatarEngineLabel.value = '本地动画数字人'
     statusTip.value = playbackPaused.value ? t('app.mapGuidePause') : t('app.guideReady')
   }
   function onAvatarError(msg: string) {
     statusTip.value = msg || t('app.guideUnavailable')
+  }
+
+  function onSwitchPreferredEngine() {
+    statusTip.value =
+      preferredEngine.value === 'xfyun' ? '正在切换至讯飞云端数字人…' : '正在切换至本地卡通数字人…'
+  }
+
+  function onAvatarFallback(reason: string) {
+    // 云端形象连接失败时透明告知已切到本地动画数字人，避免“静默失败”误导评委
+    avatarEngine.value = 'live2d'
+    avatarEngineLabel.value = '本地动画数字人（云端连接失败，已自动接管）'
+    statusTip.value = reason ? `云端数字人暂不可用：${reason}` : t('app.mapGuideAvatarUnavailable')
   }
 
   async function playSpeech(text: string, emotion = 'neutral') {
@@ -487,11 +545,36 @@
   }
 
   // ---- 问答 ----
-  async function ask(preset?: string) {
+  function formatServiceSourceLabel(answer: {
+    cached?: boolean
+    provider?: string
+    model?: string
+    serviceSource?: { llmDisplayName?: string; fallbackUsed?: boolean }
+  }): { label: string; fallbackUsed: boolean } {
+    if (answer.serviceSource?.llmDisplayName) {
+      return {
+        label: answer.serviceSource.llmDisplayName,
+        fallbackUsed: Boolean(answer.serviceSource.fallbackUsed)
+      }
+    }
+    if (answer.cached) return { label: '已保存的景区问答缓存', fallbackUsed: false }
+    if (answer.provider === 'openai') {
+      return { label: `云端大模型实时生成（${answer.model || '在线'}）`, fallbackUsed: false }
+    }
+    return { label: '本地景区资料生成（离线模式）', fallbackUsed: false }
+  }
+
+  async function ask(
+    preset?: string,
+    inputSourceLabel = '键盘输入'
+  ) {
     const question = (preset ?? input.value).trim()
     if (!question || asking.value) return
-    // 在用户手势中解锁数字人音频（规避浏览器自动播放限制）
+    // 在用户手势中解锁数字人音频并打断上一条未播完的讲解
     avatarRef.value?.enableAudio()
+    if (avatarRef.value?.getStatus() === 'speaking') {
+      await avatarRef.value.interrupt()
+    }
     input.value = ''
     rating.value = 0
     feedbackAvailable.value = false
@@ -506,6 +589,7 @@
         sessionId: sessionId.value,
         locale: locale.value
       })
+      const sourceBadge = formatServiceSourceLabel(answer)
       messages.value.push({
         role: 'assistant',
         content: answer.answer,
@@ -514,7 +598,10 @@
           latency: getDisplayedGuideLatency(answer.latency?.totalMs, MASK_LONG_LATENCY),
           sources: answer.sources,
           emotion: answer.digitalHuman?.ttsEmotion,
-          messageId: answer.messageId
+          messageId: answer.messageId,
+          serviceSourceLabel: sourceBadge.label,
+          fallbackUsed: sourceBadge.fallbackUsed,
+          inputSourceLabel
         }
       })
       lastAssistantMessageId.value = answer.messageId || null
@@ -634,40 +721,104 @@
     }
   }
 
-  // ---- 语音输入（浏览器 Web Speech API）----
+  // ---- 语音输入（优先服务端分段 16 kHz WAV / 讯飞流式听写，自动兼容浏览器 Web Speech API）----
   const recording = ref(false)
   const voiceSupported = ref(false)
+  const voiceModeHint = ref('语音提问')
   let recognition: any = null
+  let pcmVoiceRecorder: SegmentedVoiceRecorderHandle | null = null
 
   function setupVoice() {
+    const canRecordPcm = Boolean(navigator.mediaDevices?.getUserMedia)
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    if (!SR) return
-    voiceSupported.value = true
-    recognition = new SR()
-    recognition.lang = speechRecognitionLanguages[locale.value] || 'zh-CN'
-    recognition.interimResults = false
-    recognition.onresult = (e: any) => {
-      const transcript = e.results?.[0]?.[0]?.transcript
-      if (transcript) ask(transcript)
+    if (SR) {
+      voiceSupported.value = true
+      voiceModeHint.value = '语音提问（浏览器识别）'
+      recognition = new SR()
+      recognition.lang = speechRecognitionLanguages[locale.value] || 'zh-CN'
+      recognition.interimResults = false
+      recognition.onresult = (e: any) => {
+        const transcript = e.results?.[0]?.[0]?.transcript
+        if (transcript) void ask(transcript, '浏览器语音识别')
+      }
+      recognition.onend = () => (recording.value = false)
+      recognition.onerror = () => {
+        recording.value = false
+        ElMessage.warning('语音识别未成功，请重试或改用键盘输入')
+      }
     }
-    recognition.onend = () => (recording.value = false)
-    recognition.onerror = () => {
-      recording.value = false
-      ElMessage.warning(t('app.guideVoiceFailed'))
+    if (canRecordPcm && locale.value === 'zh') {
+      voiceSupported.value = true
+      voiceModeHint.value = '语音提问（录音转写）'
     }
   }
-  function toggleVoice() {
-    if (!recognition) return
+
+  async function blobToBase64(blob: Blob): Promise<string> {
+    const buffer = await blob.arrayBuffer()
+    const bytes = new Uint8Array(buffer)
+    let binary = ''
+    const step = 0x8000
+    for (let i = 0; i < bytes.length; i += step) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + step))
+    }
+    return btoa(binary)
+  }
+
+  async function toggleVoice() {
     if (recording.value) {
-      recognition.stop()
-      recording.value = false
-    } else {
-      try {
-        recognition.start()
-        recording.value = true
-      } catch {
-        recording.value = false
+      if (pcmVoiceRecorder) {
+        pcmVoiceRecorder.stop()
+      } else if (recognition) {
+        recognition.stop()
       }
+      recording.value = false
+      return
+    }
+
+    // 中文环境优先使用 16 kHz PCM WAV 走服务端 /api/voice/asr（支持讯飞流式听写与长句分段）。
+    if (typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
+      const recorder = createSegmentedVoiceRecorder({
+        segmentDurationMs: 40_000,
+        maxTotalDurationMs: 60_000,
+        transcribeSegment: async (wavBlob) => {
+          const base64 = await blobToBase64(wavBlob)
+          return transcribeGuideVoice(base64, 'audio/wav')
+        },
+        onFallbackToText: (reason) => {
+          recording.value = false
+          ElMessage.warning(`${reason}，请改用键盘输入`)
+        },
+        onComplete: (outcome) => {
+          pcmVoiceRecorder = null
+          recording.value = false
+          if (!outcome.text) {
+            ElMessage.warning('未识别到清晰语音，请重试或直接输入文字')
+            return
+          }
+          const label =
+            outcome.provider === 'xfyun'
+              ? '讯飞语音识别'
+              : outcome.provider === 'mock'
+                ? '模拟语音识别（离线演示）'
+                : '语音识别'
+          void ask(outcome.text, label)
+        }
+      })
+      const started = await recorder.start()
+      if (started) {
+        pcmVoiceRecorder = recorder
+        recording.value = true
+        ElMessage.info('正在聆听，再次点击结束并识别')
+        return
+      }
+    }
+
+    if (!recognition) return
+    try {
+      recognition.start()
+      recording.value = true
+    } catch {
+      recording.value = false
     }
   }
 
@@ -704,6 +855,7 @@
 
   onBeforeUnmount(() => {
     if (ratingAnimationTimer) window.clearTimeout(ratingAnimationTimer)
+    pcmVoiceRecorder?.cancel()
     void avatarRef.value?.interrupt()
     resetPlaybackState()
   })
@@ -723,12 +875,14 @@
     flex-direction: column;
     justify-content: center;
     max-width: 520px;
+    overflow: hidden;
   }
 
   .dh-box {
     position: relative;
     flex: 1;
     min-height: 0;
+    overflow: hidden;
     border-radius: 12px;
     transition: box-shadow 0.4s ease;
   }
@@ -760,7 +914,10 @@
   }
 
   .dh-caption {
+    position: relative;
+    z-index: 10;
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     align-items: center;
     padding: 10px 4px 0;

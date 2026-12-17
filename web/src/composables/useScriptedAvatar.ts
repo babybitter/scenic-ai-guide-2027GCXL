@@ -320,6 +320,10 @@ export function createScriptedAvatarController(
     if (driver.getEngine() === 'xfyun') {
       void driver.switchToLive2DFallback('Haru')
     }
+    // 绝不挂死等待中的 utterEnd Promise：异常后立刻以 interrupted=true 结束本轮，交由上层自动接管重播。
+    if (activeEndResolver) {
+      settleCurrentUtter(true)
+    }
   }
 
   return {

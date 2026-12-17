@@ -45,6 +45,34 @@ export interface VoiceOption {
  */
 export const avatarOptions: AvatarOption[] = [
   {
+    id: 'xf-sophia',
+    engine: 'xfyun',
+    avatarId: '201350001',
+    modelId: '',
+    labelKey: 'app.dhAvatarSophia'
+  },
+  {
+    id: 'xf-yuxi',
+    engine: 'xfyun',
+    avatarId: '201365001',
+    modelId: '',
+    labelKey: 'app.dhAvatarYuxi'
+  },
+  {
+    id: 'xf-jiangding',
+    engine: 'xfyun',
+    avatarId: '111334001',
+    modelId: '',
+    labelKey: 'app.dhAvatarJiangding'
+  },
+  {
+    id: 'xf-yunchen',
+    engine: 'xfyun',
+    avatarId: '201362001',
+    modelId: '',
+    labelKey: 'app.dhAvatarYunchen'
+  },
+  {
     id: 'xf-reception-male',
     engine: 'xfyun',
     avatarId: 'cnr5dg8n2000000003',
@@ -89,6 +117,11 @@ export const avatarOptions: AvatarOption[] = [
  * const firstVoice = voiceOptions[0]
  */
 export const voiceOptions: VoiceOption[] = [
+  {
+    parameter: 'x4_yezi',
+    labelKey: 'app.dhVoiceYezi',
+    languageKey: 'app.dhLanguageMandarin'
+  },
   {
     parameter: 'x5_EnUs_Grant_flow',
     labelKey: 'app.dhVoiceGrant',
