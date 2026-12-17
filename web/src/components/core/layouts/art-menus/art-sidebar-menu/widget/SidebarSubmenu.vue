@@ -1,18 +1,17 @@
 <template>
   <template v-for="(item, index) in filteredMenuItems" :key="getUniqueKey(item, index)">
-    <li
-      v-if="level === 0 && item.meta?.isGroupHeader"
-      class="sidebar-group-header"
-      :class="{ 'is-first-group': index === 0, 'is-collapsed': !menuOpen }"
-      role="presentation"
-    >
-      <span v-if="menuOpen" class="sidebar-group-title">{{ formatMenuTitle(item.meta.title) }}</span>
-      <span v-else class="sidebar-group-divider" aria-hidden="true" />
-    </li>
     <ElSubMenu v-if="hasChildren(item)" :index="item.path || item.meta.title" :level="level">
       <template #title>
         <div class="menu-icon flex-cc">
+          <i
+            v-if="item.meta.isGroupHeader"
+            class="art-svg-icon system-icon"
+            :class="item.path === 'system:training' ? 'training-icon' : 'guide-icon'"
+            :style="{ color: theme.iconColor }"
+            aria-hidden="true"
+          />
           <ArtSvgIcon
+            v-else
             :icon="item.meta.icon"
             :color="theme?.iconColor"
             :style="{ color: theme.iconColor }"
@@ -67,6 +66,7 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { groupSidebarItems } from '../groups'
   import type { AppRouteRecord } from '@/types/router'
   import { formatMenuTitle } from '@/utils/router'
   import { handleMenuJump } from '@/utils/navigation'
@@ -112,7 +112,10 @@
    * 过滤后的菜单项列表
    * 只显示未隐藏的菜单项
    */
-  const filteredMenuItems = computed(() => filterRoutes(props.list))
+  const filteredMenuItems = computed(() => {
+    const visible = filterRoutes(props.list)
+    return props.level === 0 ? groupSidebarItems(visible) : visible
+  })
 
   /**
    * 跳转到指定页面
@@ -137,43 +140,27 @@
   const isNavigableRoute = (item: AppRouteRecord): boolean => {
     return !!(
       !item.meta.isHide &&
-      (item.path === '/' || Boolean((item.path && item.path.trim()) || item.meta.link || item.meta.isIframe === true)) &&
+      (item.path === '/' ||
+        Boolean(
+          (item.path && item.path.trim()) || item.meta.link || item.meta.isIframe === true
+        )) &&
       (item.component || item.meta.link || item.meta.isIframe === true)
     )
   }
 
-  /**
-   * 递归过滤菜单路由，移除隐藏的菜单项
-   * 但如果父菜单本身就是可访问页面，则即使子菜单都被隐藏也应该保留
-   * @param items 菜单项数组
-   * @returns 过滤后的菜单项数组
-   */
+  // 先去除隐藏页面和空目录，随后才生成业务分组。
   const filterRoutes = (items: AppRouteRecord[]): AppRouteRecord[] => {
-    return items
-      .filter((item) => {
-        // 分组标题由权限过滤后的非空组动态生成，此处直接保留用于展示
-        if (item.meta?.isGroupHeader) {
-          return true
-        }
-        // 如果当前项被隐藏，直接过滤掉
-        if (item.meta.isHide) {
-          return false
-        }
-
-        // 如果有子菜单，递归过滤子菜单
-        if (item.children && item.children.length > 0) {
-          const filteredChildren = filterRoutes(item.children)
-          // 目录菜单要求有可见子菜单；页面菜单则允许仅保留自身
-          return filteredChildren.length > 0 || isNavigableRoute(item)
-        }
-
-        // 叶子节点且未被隐藏，保留
-        return isNavigableRoute(item)
-      })
-      .map((item) => ({
-        ...item,
-        children: item.children ? filterRoutes(item.children) : undefined
-      }))
+    const visible: AppRouteRecord[] = []
+    for (const item of items) {
+      if (item.meta.isHide || item.meta.isGroupHeader) continue
+      if (item.children?.length) {
+        const children = filterRoutes(item.children)
+        if (children.length) visible.push({ ...item, children })
+      } else if (isNavigableRoute(item)) {
+        visible.push(item)
+      }
+    }
+    return visible
   }
 
   /**
@@ -182,13 +169,7 @@
    * @returns 是否包含可见的子菜单
    */
   const hasChildren = (item: AppRouteRecord): boolean => {
-    if (item.meta?.isGroupHeader) return false
-    if (!item.children || item.children.length === 0) {
-      return false
-    }
-    // 递归检查是否有可见的子菜单
-    const filteredChildren = filterRoutes(item.children)
-    return filteredChildren.length > 0
+    return Boolean(item.children?.length)
   }
 
   /**
@@ -211,3 +192,23 @@
     return `${item.path || item.meta.title || 'menu'}-${props.level}-${index}`
   }
 </script>
+
+<style scoped>
+  .system-icon {
+    display: block;
+    width: 20px;
+    height: 20px;
+    background-color: currentColor;
+    mask:
+      var(--system-mask) center / contain no-repeat,
+      var(--system-mask) center / contain no-repeat;
+  }
+
+  .training-icon {
+    --system-mask: url('../training.png');
+  }
+
+  .guide-icon {
+    --system-mask: url('../guide.png');
+  }
+</style>

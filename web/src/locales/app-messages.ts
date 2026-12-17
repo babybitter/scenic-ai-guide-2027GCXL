@@ -296,7 +296,13 @@ const catalog = {
     'サービス品質レポート'
   ],
   navTraining: ['实训考核', 'Training', '실습 평가', '實訓考核', '実習評価'],
-  navGroupTraining: ['景区游客咨询岗实训教评系统', 'Consultation Training System', '상담 실습 교육평가 시스템', '景區遊客諮詢崗實訓教評系統', '観光案内研修評価システム'],
+  navGroupTraining: [
+    '实训教评系统',
+    'Training & Assessment',
+    '실습 교육평가 시스템',
+    '實訓教評系統',
+    '研修評価システム'
+  ],
   navGroupGuide: ['灵山胜境 AI 导览', 'Lingshan AI Guide', '링산 AI 가이드', '靈山勝境 AI 導覽', '霊山 AI ガイド'],
   navMyTraining: ['我的实训', 'My Training', '내 실습', '我的實訓', 'マイ研修'],
   navMyResults: ['我的考核结果', 'My Results', '내 평가 결과', '我的考核結果', 'マイ評価結果'],

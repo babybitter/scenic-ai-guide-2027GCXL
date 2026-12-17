@@ -35,8 +35,7 @@ export class MenuProcessor {
     // 在规范化路径之前，验证原始路径配置
     this.validateMenuPaths(menuList)
 
-    // 在规范化路径之后，按两大业务系统插入视觉分组标题（空组自动隐藏，不注册路由）
-    return this.attachGroupHeaders(this.normalizeMenuPaths(menuList))
+    return this.normalizeMenuPaths(menuList)
   }
 
   /**
@@ -156,10 +155,7 @@ export class MenuProcessor {
         return item
       })
       .filter((item) => {
-        // 如果定义了 children 属性（即使是空数组），说明这是一个目录菜单，应该保留
-        if ('children' in item) {
-          return true
-        }
+        if (item.children) return item.children.length > 0
 
         // 如果有外链或 iframe，保留
         if (item.meta?.isIframe === true || item.meta?.link) {
@@ -351,41 +347,5 @@ export class MenuProcessor {
 
     // 没有父路径，添加前导斜杠
     return `/${path}`
-  }
-
-  /**
-   * @description 为权限过滤后的顶层菜单附加两大业务系统纯视觉分组标题；空组不生成标题。
-   */
-  private attachGroupHeaders(menuList: AppRouteRecord[]): AppRouteRecord[] {
-    const isTrainingItem = (item: AppRouteRecord): boolean =>
-      item.path === '/admin/training' ||
-      item.path.startsWith('/admin/training/') ||
-      item.path === '/training' ||
-      item.path.startsWith('/training/')
-
-    const trainingItems: AppRouteRecord[] = []
-    const guideItems: AppRouteRecord[] = []
-    for (const item of menuList) {
-      if (item.meta?.isGroupHeader) continue
-      if (isTrainingItem(item)) trainingItems.push(item)
-      else guideItems.push(item)
-    }
-
-    const grouped: AppRouteRecord[] = []
-    if (trainingItems.length > 0) {
-      grouped.push({
-        path: '',
-        meta: { title: 'app.navGroupTraining', isGroupHeader: true }
-      })
-      grouped.push(...trainingItems)
-    }
-    if (guideItems.length > 0) {
-      grouped.push({
-        path: '',
-        meta: { title: 'app.navGroupGuide', isGroupHeader: true }
-      })
-      grouped.push(...guideItems)
-    }
-    return grouped
   }
 }
