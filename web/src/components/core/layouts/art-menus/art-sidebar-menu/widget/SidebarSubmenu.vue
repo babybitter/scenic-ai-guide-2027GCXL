@@ -198,7 +198,7 @@
     display: block;
     width: 20px;
     height: 20px;
-    background-color: currentColor;
+    background-color: currentcolor;
     mask:
       var(--system-mask) center / contain no-repeat,
       var(--system-mask) center / contain no-repeat;

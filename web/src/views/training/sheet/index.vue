@@ -854,10 +854,10 @@
 
 <style scoped lang="scss">
   .training-sheet-page {
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     // 外层 training-main 已扣除导航栏，避免重复占用整个视口。
-    box-sizing: border-box;
     height: 100%;
     padding: 12px 16px;
     overflow: hidden;
@@ -935,8 +935,8 @@
   .sheet-grid {
     display: grid;
     flex: 1;
-    grid-template-columns: 42% minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: 42% minmax(0, 1fr);
     gap: 12px;
     min-height: 0;
   }
@@ -1018,8 +1018,8 @@
     margin: 0;
     font-size: 13px;
     line-height: 1.5;
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
 
   @media (width <= 960px) {
@@ -1032,8 +1032,8 @@
 
     .sheet-grid {
       flex: none;
-      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .left-column,

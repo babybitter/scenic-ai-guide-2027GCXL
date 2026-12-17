@@ -941,8 +941,8 @@
     position: relative;
     display: flex;
     flex: 1;
-    min-width: 0;
     flex-direction: column;
+    min-width: 0;
   }
 
   .guide-tabs {
@@ -1073,14 +1073,14 @@
     width: fit-content;
     max-width: 100%;
     min-height: 28px;
-    margin: 6px 48px 0 auto;
     padding: 3px 8px;
+    margin: 6px 48px 0 auto;
+    font-size: 12px;
+    background: rgb(255 255 255 / 88%);
+    backdrop-filter: blur(4px);
     border: 1px solid rgb(122 103 70 / 14%);
     border-radius: 999px;
-    background: rgb(255 255 255 / 88%);
     box-shadow: 0 2px 8px rgb(63 52 34 / 7%);
-    backdrop-filter: blur(4px);
-    font-size: 12px;
 
     :deep(.el-rate) {
       height: 20px;
@@ -1100,8 +1100,8 @@
   }
 
   .fb-label {
-    color: var(--el-text-color-regular);
     font-weight: 500;
+    color: var(--el-text-color-regular);
     white-space: nowrap;
   }
 
@@ -1152,10 +1152,6 @@
     padding: 4px;
   }
 
-  .spot-card {
-    cursor: pointer;
-  }
-
   .spot-name {
     font-size: 15px;
     font-weight: 600;
@@ -1163,12 +1159,12 @@
 
   .spot-loc,
   .spot-hl {
+    display: -webkit-box;
     margin-top: 4px;
     overflow: hidden;
     font-size: 12px;
     color: var(--el-text-color-secondary);
     text-overflow: ellipsis;
-    display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
@@ -1271,6 +1267,7 @@
   .spot-card {
     position: relative;
     overflow: hidden;
+    cursor: pointer;
 
     &::before {
       position: absolute;
@@ -1278,8 +1275,8 @@
       left: 0;
       width: 3px;
       height: 100%;
-      background: linear-gradient(180deg, #d4af37, #1c6b6b);
       content: '';
+      background: linear-gradient(180deg, #d4af37, #1c6b6b);
       opacity: 0;
       transition: opacity 0.25s ease;
     }
@@ -1297,7 +1294,7 @@
       color 0.2s ease;
   }
 
-  @media (max-width: 900px) {
+  @media (width <= 900px) {
     .guide-page {
       flex-direction: column;
       height: auto;

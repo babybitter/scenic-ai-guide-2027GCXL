@@ -303,14 +303,44 @@ const catalog = {
     '實訓教評系統',
     '研修評価システム'
   ],
-  navGroupGuide: ['灵山胜境 AI 导览', 'Lingshan AI Guide', '링산 AI 가이드', '靈山勝境 AI 導覽', '霊山 AI ガイド'],
+  navGroupGuide: [
+    '灵山胜境 AI 导览',
+    'Lingshan AI Guide',
+    '링산 AI 가이드',
+    '靈山勝境 AI 導覽',
+    '霊山 AI ガイド'
+  ],
   navMyTraining: ['我的实训', 'My Training', '내 실습', '我的實訓', 'マイ研修'],
   navMyResults: ['我的考核结果', 'My Results', '내 평가 결과', '我的考核結果', 'マイ評価結果'],
-  navMyRetrains: ['我的复训任务', 'My Retrain Tasks', '내 재교육 과제', '我的複訓任務', 'マイ再訓練'],
-  navTrainingCards: ['情景题目管理', 'Scenario Questions', '상황 문제 관리', '情景題目管理', 'シナリオ問題管理'],
-  navTrainingVersions: ['题库版本管理', 'Question Banks', '문제은행 버전 관리', '題庫版本管理', '問題バンク管理'],
+  navMyRetrains: [
+    '我的复训任务',
+    'My Retrain Tasks',
+    '내 재교육 과제',
+    '我的複訓任務',
+    'マイ再訓練'
+  ],
+  navTrainingCards: [
+    '情景题目管理',
+    'Scenario Questions',
+    '상황 문제 관리',
+    '情景題目管理',
+    'シナリオ問題管理'
+  ],
+  navTrainingVersions: [
+    '题库版本管理',
+    'Question Banks',
+    '문제은행 버전 관리',
+    '題庫版本管理',
+    '問題バンク管理'
+  ],
   navTrainingProfiles: ['评分方案', 'Scoring Profiles', '채점 기준', '評分方案', '採点基準'],
-  navTrainingSessions: ['实训场次与监控', 'Sessions & Monitor', '실습 회차 및 모니터링', '實訓場次與監控', '研修セッション・監視'],
+  navTrainingSessions: [
+    '实训场次与监控',
+    'Sessions & Monitor',
+    '실습 회차 및 모니터링',
+    '實訓場次與監控',
+    '研修セッション・監視'
+  ],
   navTrainingMonitor: [
     '场次实时监控',
     'Live Monitor',
@@ -320,8 +350,20 @@ const catalog = {
   ],
   navTrainingReview: ['答卷复核', 'Answer Review', '답안 복수 채점', '答卷複核', '答案レビュー'],
   navTrainingReplay: ['过程回放', 'Session Replay', '과정 재생', '過程回放', 'プロセス再生'],
-  navTrainingRetrain: ['复训任务管理', 'Retrain Management', '재교육 과제 관리', '複訓任務管理', '再訓練管理'],
-  navTrainingKpi: ['实训成绩分析', 'Training Analytics', '실습 성적 분석', '實訓成績分析', '研修成績分析'],
+  navTrainingRetrain: [
+    '复训任务管理',
+    'Retrain Management',
+    '재교육 과제 관리',
+    '複訓任務管理',
+    '再訓練管理'
+  ],
+  navTrainingKpi: [
+    '实训成绩分析',
+    'Training Analytics',
+    '실습 성적 분석',
+    '實訓成績分析',
+    '研修成績分析'
+  ],
   navTrainingLobby: ['实训大厅', 'Training Lobby', '실습 로비', '實訓大廳', '実習ロビー'],
   navTrainingSheet: ['情景演练', 'Consultation Drill', '상황 연습', '情景演練', 'シナリオ演習'],
   navTrainingResult: ['考核结果', 'Assessment Result', '평가 결과', '考核結果', '評価結果'],
@@ -342,14 +384,44 @@ const catalog = {
     '網站備案資訊',
     'ウェブサイト登録情報'
   ],
-  avatarAlt: ['灵山导览头像', 'Scenic guide avatar', '관광 안내 아바타', '靈山導覽頭像', '観光ガイドアバター'],
+  avatarAlt: [
+    '灵山导览头像',
+    'Scenic guide avatar',
+    '관광 안내 아바타',
+    '靈山導覽頭像',
+    '観光ガイドアバター'
+  ],
   profileChooseAvatar: ['选择头像', 'Choose avatar', '아바타 선택', '選擇頭像', 'アバターを選択'],
   profileVisitor: ['游客', 'Visitor', '방문객', '遊客', '訪問者'],
-  profileSummary: ['灵山胜境数字导览服务用户', 'Lingshan digital guide user', '링산 디지털 가이드 사용자', '靈山勝境數位導覽服務使用者', '霊山デジタルガイドユーザー'],
+  profileSummary: [
+    '灵山胜境数字导览服务用户',
+    'Lingshan digital guide user',
+    '링산 디지털 가이드 사용자',
+    '靈山勝境數位導覽服務使用者',
+    '霊山デジタルガイドユーザー'
+  ],
   profileUnset: ['暂未填写', 'Not set', '미설정', '尚未填寫', '未設定'],
-  profileGuideRole: ['景区导览用户', 'Scenic guide user', '관광 안내 사용자', '景區導覽使用者', '観光ガイドユーザー'],
-  profileLocation: ['江苏省无锡市灵山胜境', 'Lingshan, Wuxi, Jiangsu', '장쑤성 우시 링산', '江蘇省無錫市靈山勝境', '江蘇省無錫市霊山勝境'],
-  profileTeam: ['数字文旅服务平台', 'Digital tourism service platform', '디지털 관광 서비스 플랫폼', '數位文旅服務平台', 'デジタル観光サービスプラットフォーム'],
+  profileGuideRole: [
+    '景区导览用户',
+    'Scenic guide user',
+    '관광 안내 사용자',
+    '景區導覽使用者',
+    '観光ガイドユーザー'
+  ],
+  profileLocation: [
+    '江苏省无锡市灵山胜境',
+    'Lingshan, Wuxi, Jiangsu',
+    '장쑤성 우시 링산',
+    '江蘇省無錫市靈山勝境',
+    '江蘇省無錫市霊山勝境'
+  ],
+  profileTeam: [
+    '数字文旅服务平台',
+    'Digital tourism service platform',
+    '디지털 관광 서비스 플랫폼',
+    '數位文旅服務平台',
+    'デジタル観光サービスプラットフォーム'
+  ],
   profileTags: ['标签', 'Tags', '태그', '標籤', 'タグ'],
   profileBasicSettings: ['基本设置', 'Basic settings', '기본 설정', '基本設定', '基本設定'],
   profileRealName: ['姓名', 'Name', '이름', '姓名', '氏名'],
@@ -361,53 +433,233 @@ const catalog = {
   profileBio: ['个人介绍', 'Bio', '소개', '個人介紹', '自己紹介'],
   profileMale: ['男', 'Male', '남성', '男', '男性'],
   profileFemale: ['女', 'Female', '여성', '女', '女性'],
-  profileChangePassword: ['更改密码', 'Change password', '비밀번호 변경', '更改密碼', 'パスワード変更'],
-  profileCurrentPassword: ['当前密码', 'Current password', '현재 비밀번호', '目前密碼', '現在のパスワード'],
+  profileChangePassword: [
+    '更改密码',
+    'Change password',
+    '비밀번호 변경',
+    '更改密碼',
+    'パスワード変更'
+  ],
+  profileCurrentPassword: [
+    '当前密码',
+    'Current password',
+    '현재 비밀번호',
+    '目前密碼',
+    '現在のパスワード'
+  ],
   profileNewPassword: ['新密码', 'New password', '새 비밀번호', '新密碼', '新しいパスワード'],
-  profileConfirmPassword: ['确认新密码', 'Confirm new password', '새 비밀번호 확인', '確認新密碼', '新しいパスワードの確認'],
-  profileAvatarOption: ['头像 {index}', 'Avatar {index}', '아바타 {index}', '頭像 {index}', 'アバター {index}'],
+  profileConfirmPassword: [
+    '确认新密码',
+    'Confirm new password',
+    '새 비밀번호 확인',
+    '確認新密碼',
+    '新しいパスワードの確認'
+  ],
+  profileAvatarOption: [
+    '头像 {index}',
+    'Avatar {index}',
+    '아바타 {index}',
+    '頭像 {index}',
+    'アバター {index}'
+  ],
   profileTagGuide: ['智慧导览', 'Smart guide', '스마트 가이드', '智慧導覽', 'スマートガイド'],
   profileTagCulture: ['文化探索', 'Culture explorer', '문화 탐방', '文化探索', '文化探訪'],
   profileTagService: ['游客服务', 'Visitor service', '방문객 서비스', '遊客服務', '訪問者サービス'],
-  profileBioDefault: ['关注景区文化与智慧导览体验。', 'Interested in scenic culture and smart guide experiences.', '관광 문화와 스마트 가이드 경험에 관심이 있습니다.', '關注景區文化與智慧導覽體驗。', '観光文化とスマートガイド体験に関心があります。'],
-  profileRealNameRequired: ['请输入姓名', 'Enter a name.', '이름을 입력해 주세요.', '請輸入姓名', '氏名を入力してください。'],
-  profileNicknameRequired: ['请输入昵称', 'Enter a nickname.', '닉네임을 입력해 주세요.', '請輸入暱稱', 'ニックネームを入力してください。'],
-  profileEmailRequired: ['请输入邮箱', 'Enter an email.', '이메일을 입력해 주세요.', '請輸入電子郵件', 'メールを入力してください。'],
-  profileSaved: ['个人资料已保存', 'Profile saved.', '프로필이 저장되었습니다.', '個人資料已儲存', 'プロフィールを保存しました。'],
-  profileSaveFailed: ['个人资料保存失败', 'Failed to save profile.', '프로필 저장에 실패했습니다.', '個人資料儲存失敗', 'プロフィールの保存に失敗しました。'],
-  profilePasswordRequired: ['请输入当前密码和至少 6 位新密码', 'Enter the current password and a new password of at least 6 characters.', '현재 비밀번호와 6자 이상의 새 비밀번호를 입력해 주세요.', '請輸入目前密碼與至少 6 位的新密碼', '現在のパスワードと6文字以上の新しいパスワードを入力してください。'],
-  profilePasswordMismatch: ['两次输入的新密码不一致', 'The new passwords do not match.', '새 비밀번호가 일치하지 않습니다.', '兩次輸入的新密碼不一致', '新しいパスワードが一致しません。'],
-  profilePasswordSaved: ['密码已更新', 'Password updated.', '비밀번호가 업데이트되었습니다.', '密碼已更新', 'パスワードを更新しました。'],
-  profilePasswordFailed: ['密码更新失败', 'Failed to update password.', '비밀번호 업데이트에 실패했습니다.', '密碼更新失敗', 'パスワードの更新に失敗しました。'],
-  roleSelectPlaceholder: ['请选择角色', 'Select a role', '역할을 선택하세요', '請選擇角色', 'ロールを選択'],
-  statusSelectPlaceholder: ['请选择状态', 'Select a status', '상태를 선택하세요', '請選擇狀態', '状態を選択'],
-  usersSaved: ['账号已保存', 'Account saved.', '계정이 저장되었습니다.', '帳號已儲存', 'アカウントを保存しました。'],
+  profileBioDefault: [
+    '关注景区文化与智慧导览体验。',
+    'Interested in scenic culture and smart guide experiences.',
+    '관광 문화와 스마트 가이드 경험에 관심이 있습니다.',
+    '關注景區文化與智慧導覽體驗。',
+    '観光文化とスマートガイド体験に関心があります。'
+  ],
+  profileRealNameRequired: [
+    '请输入姓名',
+    'Enter a name.',
+    '이름을 입력해 주세요.',
+    '請輸入姓名',
+    '氏名を入力してください。'
+  ],
+  profileNicknameRequired: [
+    '请输入昵称',
+    'Enter a nickname.',
+    '닉네임을 입력해 주세요.',
+    '請輸入暱稱',
+    'ニックネームを入力してください。'
+  ],
+  profileEmailRequired: [
+    '请输入邮箱',
+    'Enter an email.',
+    '이메일을 입력해 주세요.',
+    '請輸入電子郵件',
+    'メールを入力してください。'
+  ],
+  profileSaved: [
+    '个人资料已保存',
+    'Profile saved.',
+    '프로필이 저장되었습니다.',
+    '個人資料已儲存',
+    'プロフィールを保存しました。'
+  ],
+  profileSaveFailed: [
+    '个人资料保存失败',
+    'Failed to save profile.',
+    '프로필 저장에 실패했습니다.',
+    '個人資料儲存失敗',
+    'プロフィールの保存に失敗しました。'
+  ],
+  profilePasswordRequired: [
+    '请输入当前密码和至少 6 位新密码',
+    'Enter the current password and a new password of at least 6 characters.',
+    '현재 비밀번호와 6자 이상의 새 비밀번호를 입력해 주세요.',
+    '請輸入目前密碼與至少 6 位的新密碼',
+    '現在のパスワードと6文字以上の新しいパスワードを入力してください。'
+  ],
+  profilePasswordMismatch: [
+    '两次输入的新密码不一致',
+    'The new passwords do not match.',
+    '새 비밀번호가 일치하지 않습니다.',
+    '兩次輸入的新密碼不一致',
+    '新しいパスワードが一致しません。'
+  ],
+  profilePasswordSaved: [
+    '密码已更新',
+    'Password updated.',
+    '비밀번호가 업데이트되었습니다.',
+    '密碼已更新',
+    'パスワードを更新しました。'
+  ],
+  profilePasswordFailed: [
+    '密码更新失败',
+    'Failed to update password.',
+    '비밀번호 업데이트에 실패했습니다.',
+    '密碼更新失敗',
+    'パスワードの更新に失敗しました。'
+  ],
+  roleSelectPlaceholder: [
+    '请选择角色',
+    'Select a role',
+    '역할을 선택하세요',
+    '請選擇角色',
+    'ロールを選択'
+  ],
+  statusSelectPlaceholder: [
+    '请选择状态',
+    'Select a status',
+    '상태를 선택하세요',
+    '請選擇狀態',
+    '状態を選択'
+  ],
+  usersSaved: [
+    '账号已保存',
+    'Account saved.',
+    '계정이 저장되었습니다.',
+    '帳號已儲存',
+    'アカウントを保存しました。'
+  ],
   roleId: ['角色 ID', 'Role ID', '역할 ID', '角色 ID', 'ロール ID'],
   roleName: ['角色名称', 'Role name', '역할 이름', '角色名稱', 'ロール名'],
-  roleNamePlaceholder: ['请输入角色名称', 'Enter a role name', '역할 이름을 입력하세요', '請輸入角色名稱', 'ロール名を入力'],
+  roleNamePlaceholder: [
+    '请输入角色名称',
+    'Enter a role name',
+    '역할 이름을 입력하세요',
+    '請輸入角色名稱',
+    'ロール名を入力'
+  ],
   roleCode: ['角色编码', 'Role code', '역할 코드', '角色編碼', 'ロールコード'],
-  roleCodePlaceholder: ['请输入角色编码', 'Enter a role code', '역할 코드를 입력하세요', '請輸入角色編碼', 'ロールコードを入力'],
+  roleCodePlaceholder: [
+    '请输入角色编码',
+    'Enter a role code',
+    '역할 코드를 입력하세요',
+    '請輸入角色編碼',
+    'ロールコードを入力'
+  ],
   roleDescription: ['角色描述', 'Description', '설명', '角色描述', '説明'],
   roleAdd: ['新增角色', 'Add role', '역할 추가', '新增角色', 'ロールを追加'],
   roleEdit: ['编辑角色', 'Edit role', '역할 편집', '編輯角色', 'ロールを編集'],
   rolePermissions: ['菜单权限', 'Menu permissions', '메뉴 권한', '選單權限', 'メニュー権限'],
-  rolePermissionHint: ['选择该角色可访问的页面，保存后立即生效。', 'Select pages this role can access. Changes take effect after saving.', '이 역할이 접근할 수 있는 페이지를 선택하세요.', '選擇此角色可存取的頁面，儲存後立即生效。', 'このロールがアクセスできるページを選択します。'],
-  roleRequired: ['请填写角色名称和角色编码', 'Enter a role name and code.', '역할 이름과 코드를 입력해 주세요.', '請填寫角色名稱與角色編碼', 'ロール名とコードを入力してください。'],
-  roleSaved: ['角色已保存', 'Role saved.', '역할이 저장되었습니다.', '角色已儲存', 'ロールを保存しました。'],
-  roleSaveFailed: ['角色保存失败', 'Failed to save role.', '역할 저장에 실패했습니다.', '角色儲存失敗', 'ロールの保存に失敗しました。'],
-  rolePermissionsSaved: ['菜单权限已保存', 'Menu permissions saved.', '메뉴 권한이 저장되었습니다.', '選單權限已儲存', 'メニュー権限を保存しました。'],
+  rolePermissionHint: [
+    '选择该角色可访问的页面，保存后立即生效。',
+    'Select pages this role can access. Changes take effect after saving.',
+    '이 역할이 접근할 수 있는 페이지를 선택하세요.',
+    '選擇此角色可存取的頁面，儲存後立即生效。',
+    'このロールがアクセスできるページを選択します。'
+  ],
+  roleRequired: [
+    '请填写角色名称和角色编码',
+    'Enter a role name and code.',
+    '역할 이름과 코드를 입력해 주세요.',
+    '請填寫角色名稱與角色編碼',
+    'ロール名とコードを入力してください。'
+  ],
+  roleSaved: [
+    '角色已保存',
+    'Role saved.',
+    '역할이 저장되었습니다.',
+    '角色已儲存',
+    'ロールを保存しました。'
+  ],
+  roleSaveFailed: [
+    '角色保存失败',
+    'Failed to save role.',
+    '역할 저장에 실패했습니다.',
+    '角色儲存失敗',
+    'ロールの保存に失敗しました。'
+  ],
+  rolePermissionsSaved: [
+    '菜单权限已保存',
+    'Menu permissions saved.',
+    '메뉴 권한이 저장되었습니다.',
+    '選單權限已儲存',
+    'メニュー権限を保存しました。'
+  ],
   roleDeleteTitle: ['删除角色', 'Delete role', '역할 삭제', '刪除角色', 'ロールを削除'],
-  roleDeleteConfirm: ['确认删除该角色？', 'Delete this role?', '이 역할을 삭제하시겠습니까?', '確認刪除此角色？', 'このロールを削除しますか？'],
-  mapGuideArtworkAttribution: ['手绘图来源于官方', 'Hand-drawn map source: official', '손그림 지도 출처: 공식', '手繪圖來源於官方', '手描き地図の出典：公式'],
+  roleDeleteConfirm: [
+    '确认删除该角色？',
+    'Delete this role?',
+    '이 역할을 삭제하시겠습니까?',
+    '確認刪除此角色？',
+    'このロールを削除しますか？'
+  ],
+  mapGuideArtworkAttribution: [
+    '手绘图来源于官方',
+    'Hand-drawn map source: official',
+    '손그림 지도 출처: 공식',
+    '手繪圖來源於官方',
+    '手描き地図の出典：公式'
+  ],
   changeLogTitle: ['更新日志', 'Change log', '변경 로그', '更新日誌', '更新履歴'],
   quickLinks: ['快速链接', 'Quick links', '빠른 링크', '快速連結', 'クイックリンク'],
-  officialDocsName: ['官方文档', 'Official documentation', '공식 문서', '官方文件', '公式ドキュメント'],
-  officialDocsDescription: ['使用指南与开发文档', 'Guides and developer documentation', '사용 및 개발 가이드', '使用指南與開發文件', '利用ガイドと開発資料'],
+  officialDocsName: [
+    '官方文档',
+    'Official documentation',
+    '공식 문서',
+    '官方文件',
+    '公式ドキュメント'
+  ],
+  officialDocsDescription: [
+    '使用指南与开发文档',
+    'Guides and developer documentation',
+    '사용 및 개발 가이드',
+    '使用指南與開發文件',
+    '利用ガイドと開発資料'
+  ],
   changeLogName: ['更新日志', 'Change log', '변경 로그', '更新日誌', '更新履歴'],
-  changeLogDescription: ['版本更新与变更记录', 'Version updates and change records', '버전 업데이트 및 변경 기록', '版本更新與變更記錄', 'バージョン更新と変更記録'],
+  changeLogDescription: [
+    '版本更新与变更记录',
+    'Version updates and change records',
+    '버전 업데이트 및 변경 기록',
+    '版本更新與變更記錄',
+    'バージョン更新と変更記録'
+  ],
   loginLink: ['登录', 'Sign in', '로그인', '登入', 'ログイン'],
   registerLink: ['注册', 'Register', '회원가입', '註冊', '登録'],
-  forgotPasswordLink: ['忘记密码', 'Forgot password', '비밀번호 찾기', '忘記密碼', 'パスワードを忘れた場合'],
+  forgotPasswordLink: [
+    '忘记密码',
+    'Forgot password',
+    '비밀번호 찾기',
+    '忘記密碼',
+    'パスワードを忘れた場合'
+  ],
   userCenterLink: ['个人中心', 'Profile', '개인 센터', '個人中心', 'プロフィール'],
   save: ['保存', 'Save', '저장', '儲存', '保存'],
   edit: ['编辑', 'Edit', '편집', '編輯', '編集'],
@@ -594,28 +846,124 @@ const catalog = {
     '確定停用「{fileName}」嗎？原始文件會保留，但不再參與遊客檢索。',
     '「{fileName}」を無効にしますか？原本は保持されますが、訪問者検索から除外されます。'
   ],
-  docsEnableDone: ['文档已启用并重新进入索引', 'Document enabled and reindexed.', '문서가 활성화되고 다시 색인되었습니다.', '文件已啟用並重新進入索引', '文書を有効化して再索引しました'],
-  docsDisableDone: ['文档已禁用并从活动索引移除', 'Document disabled and removed from the active index.', '문서가 비활성화되고 활성 색인에서 제거되었습니다.', '文件已停用並從活動索引移除', '文書を無効化してアクティブな索引から削除しました'],
-  docsEnableFailed: ['文档启用失败', 'Failed to enable the document.', '문서를 활성화하지 못했습니다.', '文件啟用失敗', '文書の有効化に失敗しました'],
-  docsDisableFailed: ['文档禁用失败', 'Failed to disable the document.', '문서를 비활성화하지 못했습니다.', '文件停用失敗', '文書の無効化に失敗しました'],
+  docsEnableDone: [
+    '文档已启用并重新进入索引',
+    'Document enabled and reindexed.',
+    '문서가 활성화되고 다시 색인되었습니다.',
+    '文件已啟用並重新進入索引',
+    '文書を有効化して再索引しました'
+  ],
+  docsDisableDone: [
+    '文档已禁用并从活动索引移除',
+    'Document disabled and removed from the active index.',
+    '문서가 비활성화되고 활성 색인에서 제거되었습니다.',
+    '文件已停用並從活動索引移除',
+    '文書を無効化してアクティブな索引から削除しました'
+  ],
+  docsEnableFailed: [
+    '文档启用失败',
+    'Failed to enable the document.',
+    '문서를 활성화하지 못했습니다.',
+    '文件啟用失敗',
+    '文書の有効化に失敗しました'
+  ],
+  docsDisableFailed: [
+    '文档禁用失败',
+    'Failed to disable the document.',
+    '문서를 비활성화하지 못했습니다.',
+    '文件停用失敗',
+    '文書の無効化に失敗しました'
+  ],
   docsCitations: ['查看引用', 'View citations', '인용 보기', '查看引用', '引用を表示'],
-  docsCitationOpen: ['打开文档引用', 'Open document citations', '문서 인용 열기', '開啟文件引用', '文書の引用を開く'],
-  docsCitationEmpty: ['当前活动索引中没有该文档的引用片段', 'No citation chunks for this document are in the active index.', '활성 색인에 이 문서의 인용 청크가 없습니다.', '目前活動索引中沒有此文件的引用片段', 'アクティブな索引にこの文書の引用チャンクはありません'],
-  docsCitationDisabled: ['该文档已禁用，当前不会参与游客问答检索。', 'This document is disabled and is not used for visitor retrieval.', '이 문서는 비활성화되어 관광객 검색에 사용되지 않습니다.', '此文件已停用，目前不參與遊客檢索。', 'この文書は無効で、訪問者検索には使用されません。'],
-  docsCitationIndexVersion: ['活动知识版本', 'Active knowledge version', '활성 지식 버전', '活動知識版本', 'アクティブなナレッジバージョン'],
+  docsCitationOpen: [
+    '打开文档引用',
+    'Open document citations',
+    '문서 인용 열기',
+    '開啟文件引用',
+    '文書の引用を開く'
+  ],
+  docsCitationEmpty: [
+    '当前活动索引中没有该文档的引用片段',
+    'No citation chunks for this document are in the active index.',
+    '활성 색인에 이 문서의 인용 청크가 없습니다.',
+    '目前活動索引中沒有此文件的引用片段',
+    'アクティブな索引にこの文書の引用チャンクはありません'
+  ],
+  docsCitationDisabled: [
+    '该文档已禁用，当前不会参与游客问答检索。',
+    'This document is disabled and is not used for visitor retrieval.',
+    '이 문서는 비활성화되어 관광객 검색에 사용되지 않습니다.',
+    '此文件已停用，目前不參與遊客檢索。',
+    'この文書は無効で、訪問者検索には使用されません。'
+  ],
+  docsCitationIndexVersion: [
+    '活动知识版本',
+    'Active knowledge version',
+    '활성 지식 버전',
+    '活動知識版本',
+    'アクティブなナレッジバージョン'
+  ],
   docsCitationLocation: ['来源位置', 'Source location', '출처 위치', '來源位置', '出典位置'],
   docsCitationPage: ['第', 'Page', '페이지', '第', 'ページ'],
-  docsIndexVersions: ['知识索引版本', 'Knowledge index versions', '지식 색인 버전', '知識索引版本', 'ナレッジ索引バージョン'],
-  docsIndexVersionsHint: ['仅可恢复已校验快照，切换操作会写入管理员审计。', 'Only validated snapshots can be restored; activation is audited.', '검증된 스냅샷만 복원할 수 있으며 전환 작업은 감사 로그에 기록됩니다.', '僅可還原已驗證快照，切換操作會寫入管理員稽核。', '検証済みスナップショットのみ復元でき、切替操作は監査ログに記録されます。'],
+  docsIndexVersions: [
+    '知识索引版本',
+    'Knowledge index versions',
+    '지식 색인 버전',
+    '知識索引版本',
+    'ナレッジ索引バージョン'
+  ],
+  docsIndexVersionsHint: [
+    '仅可恢复已校验快照，切换操作会写入管理员审计。',
+    'Only validated snapshots can be restored; activation is audited.',
+    '검증된 스냅샷만 복원할 수 있으며 전환 작업은 감사 로그에 기록됩니다.',
+    '僅可還原已驗證快照，切換操作會寫入管理員稽核。',
+    '検証済みスナップショットのみ復元でき、切替操作は監査ログに記録されます。'
+  ],
   docsIndexVersion: ['索引版本', 'Index version', '색인 버전', '索引版本', '索引バージョン'],
-  docsChunkerVersion: ['分块器版本', 'Chunker version', '청커 버전', '分塊器版本', 'チャンク分割バージョン'],
+  docsChunkerVersion: [
+    '分块器版本',
+    'Chunker version',
+    '청커 버전',
+    '分塊器版本',
+    'チャンク分割バージョン'
+  ],
   docsIndexActive: ['当前活动', 'Active', '활성', '目前活動', 'アクティブ'],
   docsIndexHistory: ['历史版本', 'History', '이력', '歷史版本', '履歴'],
-  docsIndexRestore: ['恢复此版本', 'Restore version', '이 버전 복원', '還原此版本', 'このバージョンを復元'],
-  docsIndexRestoreConfirm: ['确认将活动知识索引切换为 {version}？', 'Switch the active knowledge index to {version}?', '활성 지식 색인을 {version}(으)로 전환할까요?', '確認將活動知識索引切換為 {version}？', 'アクティブなナレッジ索引を {version} に切り替えますか？'],
-  docsIndexRestoreDone: ['知识索引版本已恢复', 'Knowledge index version restored.', '지식 색인 버전을 복원했습니다.', '知識索引版本已還原', 'ナレッジ索引バージョンを復元しました。'],
-  docsIndexRestoreFailed: ['知识索引版本恢复失败', 'Failed to restore the knowledge index version.', '지식 색인 버전 복원에 실패했습니다.', '知識索引版本還原失敗', 'ナレッジ索引バージョンの復元に失敗しました。'],
-  docsIndexLoadFailed: ['知识索引版本加载失败', 'Failed to load knowledge index versions.', '지식 색인 버전을 불러오지 못했습니다.', '知識索引版本載入失敗', 'ナレッジ索引バージョンの読み込みに失敗しました。'],
+  docsIndexRestore: [
+    '恢复此版本',
+    'Restore version',
+    '이 버전 복원',
+    '還原此版本',
+    'このバージョンを復元'
+  ],
+  docsIndexRestoreConfirm: [
+    '确认将活动知识索引切换为 {version}？',
+    'Switch the active knowledge index to {version}?',
+    '활성 지식 색인을 {version}(으)로 전환할까요?',
+    '確認將活動知識索引切換為 {version}？',
+    'アクティブなナレッジ索引を {version} に切り替えますか？'
+  ],
+  docsIndexRestoreDone: [
+    '知识索引版本已恢复',
+    'Knowledge index version restored.',
+    '지식 색인 버전을 복원했습니다.',
+    '知識索引版本已還原',
+    'ナレッジ索引バージョンを復元しました。'
+  ],
+  docsIndexRestoreFailed: [
+    '知识索引版本恢复失败',
+    'Failed to restore the knowledge index version.',
+    '지식 색인 버전 복원에 실패했습니다.',
+    '知識索引版本還原失敗',
+    'ナレッジ索引バージョンの復元に失敗しました。'
+  ],
+  docsIndexLoadFailed: [
+    '知识索引版本加载失败',
+    'Failed to load knowledge index versions.',
+    '지식 색인 버전을 불러오지 못했습니다.',
+    '知識索引版本載入失敗',
+    'ナレッジ索引バージョンの読み込みに失敗しました。'
+  ],
   docsReprocess: ['重新处理', 'Reprocess', '다시 처리', '重新處理', '再処理'],
   docsReprocessConfirm: [
     '确定重新处理「{fileName}」吗？系统会重新解析并更新其知识索引。',
@@ -1918,8 +2266,20 @@ const catalog = {
     '渲染引擎',
     'レンダリングエンジン'
   ],
-  dhXfyun: ['讯飞云端数字人', 'iFlytek Cloud Avatar', 'iFlytek 클라우드', '訊飛雲端', 'iFlytek クラウド'],
-  dhLive2d: ['本地卡通形象', 'Local Live2D Avatar', '로컬 Live2D 아바타', '本機卡通形象', 'ローカル Live2D'],
+  dhXfyun: [
+    '讯飞云端数字人',
+    'iFlytek Cloud Avatar',
+    'iFlytek 클라우드',
+    '訊飛雲端',
+    'iFlytek クラウド'
+  ],
+  dhLive2d: [
+    '本地卡通形象',
+    'Local Live2D Avatar',
+    '로컬 Live2D 아바타',
+    '本機卡通形象',
+    'ローカル Live2D'
+  ],
   dhAppearanceModel: [
     '形象 / 模型',
     'Avatar / Model',
@@ -2161,11 +2521,41 @@ const catalog = {
     'ガイド女性音声'
   ],
   dhVoiceGuideMale: ['导览男声', 'Guide male', '가이드 남성 음성', '導覽男聲', 'ガイド男性音声'],
-  dhAvatarSophia: ['云觉·Sophia（云端女）', 'Yunjue · Sophia (Cloud)', '윈쥐에 · Sophia (클라우드)', '雲覺·Sophia（雲端女）', 'ユンジュエ・Sophia（クラウド）'],
-  dhAvatarYuxi: ['云觉·语熙一新（云端女）', 'Yunjue · Yuxi (Cloud)', '윈쥐에 · 위시 (클라우드)', '雲覺·語熙一新（雲端女）', 'ユンジュエ・語熙（クラウド）'],
-  dhAvatarJiangding: ['景行·江丁（云端男）', 'Jingxing · Jiangding (Cloud)', '징싱 · 장딩 (클라우드)', '景行·江丁（雲端男）', 'ジンシン・江丁（クラウド）'],
-  dhAvatarYunchen: ['景行·云辰（云端男）', 'Jingxing · Yunchen (Cloud)', '징싱 · 윈천 (클라우드)', '景行·雲辰（雲端男）', 'ジンシン・雲辰（クラウド）'],
-  dhVoiceYezi: ['聆小琪 / 叶子（普通话女声）', 'Yezi (Mandarin Female)', '예즈 (표준 중국어 여성)', '叶子（普通話女聲）', '叶子（標準中国語女性）'],
+  dhAvatarSophia: [
+    '云觉·Sophia（云端女）',
+    'Yunjue · Sophia (Cloud)',
+    '윈쥐에 · Sophia (클라우드)',
+    '雲覺·Sophia（雲端女）',
+    'ユンジュエ・Sophia（クラウド）'
+  ],
+  dhAvatarYuxi: [
+    '云觉·语熙一新（云端女）',
+    'Yunjue · Yuxi (Cloud)',
+    '윈쥐에 · 위시 (클라우드)',
+    '雲覺·語熙一新（雲端女）',
+    'ユンジュエ・語熙（クラウド）'
+  ],
+  dhAvatarJiangding: [
+    '景行·江丁（云端男）',
+    'Jingxing · Jiangding (Cloud)',
+    '징싱 · 장딩 (클라우드)',
+    '景行·江丁（雲端男）',
+    'ジンシン・江丁（クラウド）'
+  ],
+  dhAvatarYunchen: [
+    '景行·云辰（云端男）',
+    'Jingxing · Yunchen (Cloud)',
+    '징싱 · 윈천 (클라우드)',
+    '景行·雲辰（雲端男）',
+    'ジンシン・雲辰（クラウド）'
+  ],
+  dhVoiceYezi: [
+    '聆小琪 / 叶子（普通话女声）',
+    'Yezi (Mandarin Female)',
+    '예즈 (표준 중국어 여성)',
+    '叶子（普通話女聲）',
+    '叶子（標準中国語女性）'
+  ],
   dhAvatarReceptionMale: [
     '景行·灵山迎宾使（男）',
     'Jingxing · Lingshan Host (Male)',

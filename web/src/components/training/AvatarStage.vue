@@ -349,11 +349,14 @@
       await Promise.race([
         end,
         new Promise<void>((resolve) => {
-          timer = setTimeout(() => {
-            playbackFailed = true
-            void scriptedAvatar.interrupt()
-            resolve()
-          }, Math.max(20000, durationMs + 8000))
+          timer = setTimeout(
+            () => {
+              playbackFailed = true
+              void scriptedAvatar.interrupt()
+              resolve()
+            },
+            Math.max(20000, durationMs + 8000)
+          )
         })
       ])
     } finally {
