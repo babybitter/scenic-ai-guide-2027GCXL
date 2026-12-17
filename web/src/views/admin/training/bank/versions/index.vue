@@ -1,5 +1,11 @@
 <template>
   <div class="training-versions-page">
+    <ElAlert
+      type="info"
+      :closable="false"
+      class="mb-3"
+      title="管理不同版本的情景题库：草稿校验通过后方可发布用于建场考核；发布后内容永久冻结，保障不同批次考核口径可比。"
+    />
     <div v-if="publishedResult" class="mb-3">
       <ArtResultPage
         type="success"

@@ -2,11 +2,16 @@
   <div v-loading="loading" class="training-kpi-page">
     <ElCard shadow="never" class="filter-card">
       <div class="filter-header">
-        <div class="flex items-center gap-2">
-          <h1 class="text-lg font-semibold">{{ $t('app.navTrainingKpi') }}</h1>
-          <ElTag v-if="isSimulatedSource" type="warning" effect="dark" size="default">
-            模拟联调数据
-          </ElTag>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-semibold">{{ $t('app.navTrainingKpi') }}</h1>
+            <ElTag v-if="isSimulatedSource" type="warning" effect="dark" size="default">
+              模拟联调数据
+            </ElTag>
+          </div>
+          <p class="mt-1 mb-0 text-xs text-gray-500">
+            统计已签发答卷的核心实训指标与组间对照趋势；点击任意指标卡片可在下方查看对应答卷明细。
+          </p>
         </div>
 
         <div class="filter-controls">
@@ -35,8 +40,8 @@
             style="width: 130px"
             @change="loadAll"
           >
-            <ElOption label="对照组 (control)" value="control" />
-            <ElOption label="系统组 (treatment)" value="treatment" />
+            <ElOption label="传统带教对照组" value="control" />
+            <ElOption label="数字人实训系统组" value="treatment" />
           </ElSelect>
 
           <ElSelect
@@ -102,26 +107,37 @@
     </div>
 
     <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-      <ArtLineChartCard
-        :value="firstAnswerPct"
-        label="首答通过率场次趋势 (%)"
-        :percentage="summaryFirstAnswerPct"
-        :date="trendDateRange"
-        :height="12"
-        color="#10b981"
-        show-area-color
-        :chart-data="trendFirstAnswerSeries"
-      />
-      <ArtLineChartCard
-        :value="sheetPassPct"
-        label="整卷通过率场次趋势 (%)"
-        :percentage="trendSheetDeltaPct"
-        :date="trendDateRange"
-        :height="12"
-        color="#3b82f6"
-        show-area-color
-        :chart-data="trendSheetPassSeries"
-      />
+      <ElCard v-if="trendFirstAnswerSeries.length > 0" shadow="never">
+        <ArtLineChartCard
+          :value="firstAnswerPct"
+          label="首答通过率场次趋势 (%)"
+          :percentage="summaryFirstAnswerPct"
+          :date="trendDateRange"
+          :height="12"
+          color="#10b981"
+          show-area-color
+          :chart-data="trendFirstAnswerSeries"
+        />
+      </ElCard>
+      <ElCard v-else shadow="never">
+        <ElEmpty description="完成至少 1 个场次后，这里将展示首次回答达标率的场次变化趋势" :image-size="64" />
+      </ElCard>
+
+      <ElCard v-if="trendSheetPassSeries.length > 0" shadow="never">
+        <ArtLineChartCard
+          :value="sheetPassPct"
+          label="整卷通过率场次趋势 (%)"
+          :percentage="trendSheetDeltaPct"
+          :date="trendDateRange"
+          :height="12"
+          color="#3b82f6"
+          show-area-color
+          :chart-data="trendSheetPassSeries"
+        />
+      </ElCard>
+      <ElCard v-else shadow="never">
+        <ElEmpty description="完成至少 1 个场次后，这里将展示整卷达标率的场次变化趋势" :image-size="64" />
+      </ElCard>
     </div>
 
     <div class="grid grid-cols-1 gap-3 xl:grid-cols-12">
@@ -129,7 +145,7 @@
         <template #header>
           <div class="flex items-center justify-between">
             <span class="text-sm font-semibold"
-              >结业测：系统组相对对照组净提升（率为百分点差 pp，降幅为相对百分比 %）</span
+              >结业考核净提升对比（率看百分点差，降幅看相对下降 %；无对照样本显示暂无可比较数据）</span
             >
             <ElTag size="small" type="info">正=系统组更优</ElTag>
           </div>
@@ -150,7 +166,7 @@
 
       <ElCard shadow="never" class="xl:col-span-4">
         <template #header>
-          <span class="text-sm font-semibold">结业测：对照组 vs 系统组（双正向并列）</span>
+          <span class="text-sm font-semibold">结业考核：传统带教对照组 vs 数字人实训系统组</span>
         </template>
         <div class="group-compare-list">
           <div v-for="item in postCompareRows" :key="item.key" class="compare-row">
@@ -185,7 +201,7 @@
           show-percentage
         />
         <div class="efficiency-footer">
-          <span>复核用时中位数</span>
+          <span>教员复核用时中位数</span>
           <strong>
             {{
               overview?.reviewTimeMedianS != null
@@ -287,7 +303,7 @@
     return [
       {
         key: 'firstAnswer' as const,
-        title: '首答通过率 (KPI-1)',
+        title: '无提示首次回答达标率',
         count: toPct(ov?.firstAnswerPass.rate),
         description: `已签发 ${ov?.firstAnswerPass.total ?? 0} 卷 · 通过 ${ov?.firstAnswerPass.passed ?? 0} 卷`,
         icon: 'ri:flashlight-line',
@@ -298,7 +314,7 @@
       },
       {
         key: 'sheetPass' as const,
-        title: '整卷通过率',
+        title: '答卷整体达标率',
         count: toPct(ov?.sheetPass.rate),
         description: `已签发 ${ov?.sheetPass.total ?? 0} 卷 · 达标 ${ov?.sheetPass.passed ?? 0} 卷`,
         icon: 'ri:checkbox-circle-line',
@@ -308,7 +324,7 @@
       },
       {
         key: 'criticalError' as const,
-        title: '关键错误率 (KPI-2)',
+        title: '关键错误发生率',
         count: toPct(ov?.criticalError.rate),
         description: `触发关键错误 ${ov?.criticalError.withError ?? 0} / ${ov?.criticalError.total ?? 0} 卷`,
         icon: 'ri:error-warning-line',
@@ -318,7 +334,7 @@
       },
       {
         key: 'transfer' as const,
-        title: '正确转交率 (KPI-3)',
+        title: '正确转交率',
         count: toPct(ov?.correctTransfer.rate),
         description: `需转交 ${ov?.correctTransfer.total ?? 0} 卷 · 正确 ${ov?.correctTransfer.correct ?? 0} 卷`,
         icon: 'ri:share-forward-line',
@@ -329,9 +345,9 @@
       },
       {
         key: 'pending' as const,
-        title: '待核闭环率 (KPI-5)',
+        title: '待核实事项办结率',
         count: toPct(ov?.pendingClosure.rate),
-        description: `已登记 ${ov?.pendingClosure.total ?? 0} 项 · 已闭环 ${ov?.pendingClosure.closed ?? 0} 项`,
+        description: `已登记 ${ov?.pendingClosure.total ?? 0} 项 · 已办结 ${ov?.pendingClosure.closed ?? 0} 项`,
         icon: 'ri:task-line',
         iconStyle: 'bg-teal-500',
         // T-315 F：点击下钻"已登记未闭环"答卷。
@@ -372,11 +388,11 @@
   // T-315 F（P1）：组间差单位分口径——首答通过/正确转交/评分一致率是"百分点差"（rateT−rateC），
   // 关键错误降幅/复核提效是"相对降幅百分比"（1−rateT/rateC）。轴标签分别标注单位。
   const deltaAxisLabels = [
-    '首答通过 (pp)',
+    '首次回答达标 (百分点)',
     '关键错误降幅 (%)',
-    '正确转交 (pp)',
-    '复核提效 (%)',
-    '评分一致率 (pp)'
+    '正确转交率 (百分点)',
+    '复核用时缩短 (%)',
+    '双评一致率 (百分点)'
   ]
   const deltaPositiveValues = computed(() => {
     const s = compare.value?.summary
@@ -409,7 +425,7 @@
     return [
       {
         key: 'firstAnswerPass',
-        label: '首答通过率',
+        label: '无提示首次回答达标率',
         controlPct: toPct(post.control.firstAnswerPass.rate),
         treatmentPct: toPct(post.treatment.firstAnswerPass.rate),
         controlText: fmtPct(post.control.firstAnswerPass.rate),
@@ -417,7 +433,7 @@
       },
       {
         key: 'criticalError',
-        label: '关键错误率（越低越好）',
+        label: '关键错误发生率（越低越好）',
         controlPct: toPct(post.control.criticalError.rate),
         treatmentPct: toPct(post.treatment.criticalError.rate),
         controlText: fmtPct(post.control.criticalError.rate),
@@ -433,7 +449,7 @@
       },
       {
         key: 'pendingClosure',
-        label: '待核闭环率',
+        label: '待核实事项办结率',
         controlPct: toPct(post.control.pendingClosure.rate),
         treatmentPct: toPct(post.treatment.pendingClosure.rate),
         controlText: fmtPct(post.control.pendingClosure.rate),

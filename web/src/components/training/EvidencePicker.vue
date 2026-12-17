@@ -2,13 +2,13 @@
   <div class="evidence-picker">
     <div class="picker-header">
       <div>
-        <h3 class="picker-title">证据切片绑定（{{ modelValue.length }} 条）</h3>
+        <h3 class="picker-title">本题参考依据（{{ modelValue.length }} 条）</h3>
         <p class="picker-sub"
-          >支持按资料代号添加切片编号与章节标题；系统保存时自动解析激活切片并冻结内容哈希。</p
+          >每条依据对应资料库中的一段原文。学员在作答时选中这里登记的原文片段，才算完成了“查阅资料核实”。</p
         >
       </div>
       <ElButton v-if="!readonly" type="primary" plain size="small" @click="addEmptyRow">
-        新增证据切片
+        新增参考依据
       </ElButton>
     </div>
 
@@ -18,11 +18,11 @@
       show-icon
       :closable="false"
       class="mb-3"
-      :title="`检测到 ${invalidCount} 条已过期或失效证据（已标黄），请核对切片编号或章节标题后重新保存校验。`"
+      :title="`有 ${invalidCount} 条参考依据的原文片段已被删除或更新（已标黄），请核对片段编号或章节标题后重新保存。`"
     />
 
     <div v-if="modelValue.length === 0" class="picker-empty">
-      暂未绑定证据切片（信息缺失类题卡允许零证据）。
+      本题暂未登记参考依据（“现有资料信息缺失”类题目可以不登记）。
     </div>
 
     <div v-else class="evidence-list">
@@ -41,43 +41,43 @@
             :disabled="readonly"
             @change="emitUpdate"
           >
-            <ElOption label="来源甲 (A)" value="A" />
-            <ElOption label="来源乙 (B)" value="B" />
+            <ElOption label="资料来源甲" value="A" />
+            <ElOption label="资料来源乙" value="B" />
           </ElSelect>
           <ElInput
             v-model="item.chunkId"
-            placeholder="切片编号，如 chunk_guide_13_035"
+            placeholder="原文片段编号，如 chunk_guide_13_035"
             size="small"
             :disabled="readonly"
             @input="emitUpdate"
           />
           <ElInput
             v-model="item.section"
-            placeholder="章节标题（用于切片回链）"
+            placeholder="所在章节标题（便于跳回原文）"
             size="small"
             :disabled="readonly"
             @input="emitUpdate"
           />
           <ElInput
             v-model="item.supportsText"
-            placeholder="支持事实键，逗号分隔"
+            placeholder="该片段能支撑的要点，多个用逗号分隔"
             size="small"
             :disabled="readonly"
             @input="emitUpdate"
           />
           <div class="row-actions">
             <ElTag v-if="item.isValid === false" type="warning" size="small" effect="dark"
-              >已过期</ElTag
+              >原文已失效</ElTag
             >
-            <ElTag v-else-if="item.isValid === true" type="success" size="small">有效</ElTag>
-            <ElTag v-else type="info" size="small">待校验</ElTag>
+            <ElTag v-else-if="item.isValid === true" type="success" size="small">原文有效</ElTag>
+            <ElTag v-else type="info" size="small">待核对</ElTag>
             <ElButton v-if="!readonly" type="danger" link size="small" @click="removeRow(index)">
               移除
             </ElButton>
           </div>
         </div>
         <div v-if="item.snapshotChunkHash" class="row-hash">
-          快照哈希：<code>{{ item.snapshotChunkHash.slice(0, 16) }}...</code>
+          发布时冻结的原文指纹：<code>{{ item.snapshotChunkHash.slice(0, 16) }}...</code>
         </div>
       </div>
     </div>

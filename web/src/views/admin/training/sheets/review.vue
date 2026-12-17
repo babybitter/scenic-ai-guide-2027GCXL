@@ -1,5 +1,11 @@
 <template>
   <div v-loading="loading" class="training-review-page">
+    <ElAlert
+      type="info"
+      :closable="false"
+      class="mb-2"
+      title="左侧查看学员操作时间线，中栏核对对话原话、录音与参考资料依据，右侧完成双人独立评分并由教员签发最终成绩。"
+    />
     <div class="review-topbar">
       <div class="flex flex-wrap items-center gap-2">
         <ElButton size="small" plain @click="router.back()">← 返回</ElButton>
@@ -8,10 +14,10 @@
         </h1>
         <SheetStateBadge v-if="pack?.sheet?.state" :state="String(pack.sheet.state)" />
         <ElTag v-if="isFinalized" type="success" effect="dark" size="small">
-          已签发只读（{{ pack?.final?.signedBy || '-' }}）
+          教员已确认签发（只读）（{{ pack?.final?.signedBy || '-' }}）
         </ElTag>
-        <ElTag v-else-if="pack?.doubleBlindReleased" type="warning" size="small">双盲已解除</ElTag>
-        <ElTag v-else type="info" size="small">双盲独立复核中</ElTag>
+        <ElTag v-else-if="pack?.doubleBlindReleased" type="warning" size="small">两位评分人均已提交，可查看对照</ElTag>
+        <ElTag v-else type="info" size="small">两位评分人独立复核中（提交前互不可见）</ElTag>
       </div>
       <div class="flex items-center gap-2">
         <ElButton size="small" plain @click="loadPack">刷新</ElButton>
@@ -31,7 +37,7 @@
         title="评分总分"
         :count="displayTotal"
         :decimals="1"
-        :description="isFinalized ? '终评已签发成绩' : '当前机器建议总分'"
+        :description="isFinalized ? '教员已确认的最终成绩' : '当前系统自动评分建议'"
         icon="ri:medal-line"
         icon-style="bg-blue-500"
       />

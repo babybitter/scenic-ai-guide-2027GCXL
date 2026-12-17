@@ -1,7 +1,7 @@
 <template>
   <div class="timeline-player">
     <div class="bookmarks-row">
-      <span class="bookmarks-label">关键帧书签：</span>
+      <span class="bookmarks-label">关键步骤跳转：</span>
       <div class="flex flex-wrap gap-2">
         <ElButton
           v-for="bm in bookmarks"
@@ -13,7 +13,7 @@
         >
           {{ bm.label }} ({{ formatSec(bm.realMs) }})
         </ElButton>
-        <span v-if="bookmarks.length === 0" class="text-xs text-gray-400">无关键节点书签</span>
+        <span v-if="bookmarks.length === 0" class="text-xs text-gray-400">本场暂无可跳转的关键步骤</span>
       </div>
     </div>
 
@@ -35,7 +35,7 @@
         <ElButton type="primary" @click="togglePlay">
           {{ state.playing ? '暂停' : state.finished ? '重新播放' : '播放' }}
         </ElButton>
-        <ElButton @click="resetToStart">归零</ElButton>
+        <ElButton @click="resetToStart">回到开头</ElButton>
       </ElButtonGroup>
 
       <ElRadioGroup :model-value="state.rate" size="small" @update:model-value="onRateChange">
@@ -49,8 +49,7 @@
         {{ gapNotice }}
       </ElTag>
       <span v-else class="text-xs text-gray-500">
-        已展示 {{ state.visibleCount }} / {{ state.totalEvents }} 条事件（&gt;5 秒空档自动 1
-        秒快进）
+        已展示 {{ state.visibleCount }} / {{ state.totalEvents }} 条操作记录（超过 5 秒的空档会自动快进）
       </span>
     </div>
   </div>
@@ -100,7 +99,7 @@
     clock = createPlaybackClock({
       events: props.events,
       onGapCompressed: ({ skippedMs }) => {
-        gapNotice.value = `已压缩空档：快进跳过 ${(skippedMs / 1000).toFixed(1)} 秒`
+        gapNotice.value = `无操作间隔已自动快进 ${(skippedMs / 1000).toFixed(1)} 秒`
         if (noticeTimer) clearTimeout(noticeTimer)
         noticeTimer = setTimeout(() => {
           gapNotice.value = ''

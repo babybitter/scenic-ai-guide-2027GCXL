@@ -3,13 +3,15 @@
     <div class="lobby-header">
       <div>
         <div class="flex items-center gap-2">
-          <h1 class="text-xl font-semibold">{{ $t('app.navTrainingLobby') }}</h1>
+          <h1 class="text-xl font-semibold">
+            {{ viewHeading }}
+          </h1>
           <ElTag v-if="isDemoSession" type="warning" size="small" effect="dark">
             演示学员视图（仅当前标签页有效）
           </ElTag>
         </div>
         <p class="mt-1 text-xs text-gray-500">
-          欢迎参加景区游客咨询岗情景演练考核，所有计时与成绩均以服务端封存记录为准。
+          {{ viewSubtitle }}
         </p>
       </div>
       <div class="flex items-center gap-2">
@@ -24,46 +26,57 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-3 mb-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div v-if="activeView === 'tasks' && !loading" class="grid grid-cols-1 gap-3 mb-4 sm:grid-cols-2 lg:grid-cols-4">
       <ArtStatsCard
-        title="待完成答卷"
+        title="待完成实训"
         :count="pendingSheets.length"
-        description="待开始或演练中"
+        description="待开始或接待进行中"
         icon="ri:edit-box-line"
         icon-style="bg-blue-500"
       />
       <ArtStatsCard
-        title="已交卷答卷"
+        title="已交卷记录"
         :count="submittedSheets.length"
-        description="已封存待查分/已出分"
+        description="已封存等待确认或已签发"
         icon="ri:checkbox-circle-line"
         icon-style="bg-emerald-500"
       />
       <ArtStatsCard
-        title="待启动复训"
+        title="待完成复训"
         :count="pendingRetrains.length"
-        description="教员定向指派"
+        description="针对薄弱环节再次练习"
         icon="ri:restart-line"
         icon-style="bg-amber-500"
       />
       <ArtStatsCard
-        title="我的实训场次"
+        title="参与场次"
         :count="sessions.length"
-        description="含练习、结业与复训"
+        description="含自主练习、结业考核与复训"
         icon="ri:calendar-check-line"
         icon-style="bg-teal-500"
       />
     </div>
 
-    <!-- 复训任务入口（有复训任务时置顶醒目展示） -->
-    <ElCard v-if="retrainTasks.length > 0" shadow="never" class="mb-4">
+    <!-- 流程指引条 -->
+    <div v-if="activeView === 'tasks'" class="lobby-flow-tip">
+      <span class="flow-badge">接待流程</span>
+      <span>进入实训</span><span>→</span><span>听取游客问题</span><span>→</span><span>首次回答</span><span>→</span><span>查阅资料与核实</span><span>→</span><span>最终答复并交卷</span><span>→</span><span>查看成绩</span>
+    </div>
+
+    <!-- 复训任务区块（在“我的实训”有复训时置顶提示，或在“我的复训任务”视图作为主内容） -->
+    <ElCard
+      v-if="(activeView === 'retrains' || retrainTasks.length > 0)"
+      shadow="never"
+      class="mb-4"
+    >
       <template #header>
         <div class="flex items-center justify-between">
           <span class="text-base font-semibold">我的复训任务</span>
-          <ElTag size="small" type="warning">针对性巩固</ElTag>
+          <ElTag size="small" type="warning">针对薄弱环节再次练习</ElTag>
         </div>
       </template>
-      <div class="flex flex-col gap-2">
+      <ElEmpty v-if="retrainTasks.length === 0" description="暂无需要完成的复训任务，继续保持良好表现" />
+      <div v-else class="flex flex-col gap-2">
         <div v-for="task in retrainTasks" :key="task.taskId" class="retrain-item">
           <div class="flex flex-col gap-1">
             <div class="flex flex-wrap items-center gap-2">
@@ -105,35 +118,61 @@
       </div>
     </ElCard>
 
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <div v-if="activeView === 'tasks'" class="grid grid-cols-1 gap-4 lg:grid-cols-12">
       <div class="lg:col-span-8">
-        <MySheetList title="待测与进行中答卷" :sessions="sessions" :sheets="pendingSheets" />
+        <MySheetList title="待开始与进行中的实训任务" :sessions="sessions" :sheets="pendingSheets" />
       </div>
 
       <div class="lg:col-span-4">
         <ArtDataListCard
-          title="实训场次动态"
-          subtitle="最近参与的考核与演练"
+          title="最近实训场次"
+          subtitle="点击左侧任务卡片开始或继续接待"
           :list="sessionActivityList"
           :max-count="6"
         />
       </div>
     </div>
 
-    <ElCard v-if="submittedSheets.length > 0" shadow="never" class="mt-4">
+    <ElCard v-if="activeView === 'results' || (activeView === 'tasks' && submittedSheets.length > 0)" shadow="never" class="mt-4">
       <template #header>
-        <span class="text-base font-semibold">历史已交卷记录</span>
+        <div class="flex items-center justify-between">
+          <span class="text-base font-semibold">{{ activeView === 'results' ? '我的考核结果与已交卷记录' : '最近已交卷记录' }}</span>
+          <span class="text-xs text-gray-500">结业考核需等待教员复核签发后展示正式成绩</span>
+        </div>
       </template>
-      <div class="flex flex-col gap-2">
+      <ElEmpty v-if="submittedSheets.length === 0" description="暂无已交卷记录，完成任意实训任务后可在此查看成绩与回放" />
+      <div v-else class="flex flex-col gap-2">
         <div v-for="sheet in submittedSheets" :key="sheet.id" class="retrain-item">
           <div class="flex flex-col gap-1">
-            <div class="flex items-center gap-2">
-              <strong class="text-sm">{{ sheet.cardCode }}</strong>
+            <div class="flex flex-wrap items-center gap-2">
+              <strong class="text-sm">{{ sheet.cardTitle || sheet.cardCode }}</strong>
+              <span class="text-xs text-gray-400">({{ sheet.cardCode }})</span>
               <span class="text-xs text-gray-500">{{ sheet.sessionTitle }}</span>
-              <ElTag size="small" type="success">已封存</ElTag>
+              <ElTag
+                v-if="sheet.sessionMode === 'graduation' && sheet.finalTotal == null"
+                size="small"
+                type="warning"
+              >
+                等待教员确认成绩
+              </ElTag>
+              <ElTag
+                v-else-if="sheet.finalSheetPass === true"
+                size="small"
+                type="success"
+              >
+                已达标 · {{ sheet.finalTotal }} 分
+              </ElTag>
+              <ElTag
+                v-else-if="sheet.finalSheetPass === false"
+                size="small"
+                type="danger"
+              >
+                未达标 · {{ sheet.finalTotal }} 分
+              </ElTag>
+              <ElTag v-else size="small" type="success">已封存</ElTag>
             </div>
             <span class="text-xs text-gray-400">
-              交卷时刻：{{ formatTime(sheet.submittedAt) }}
+              交卷时间：{{ formatTime(sheet.submittedAt) }}
             </span>
           </div>
           <ElButton
@@ -142,7 +181,7 @@
             plain
             @click="router.push(`/training/results/${sheet.id}`)"
           >
-            查看成绩与回放
+            查看成绩与复训建议
           </ElButton>
         </div>
       </div>
@@ -178,6 +217,28 @@
   const router = useRouter()
   const loading = ref(false)
   const userStore = useUserStore()
+
+  const activeView = computed<'tasks' | 'results' | 'retrains'>(() => {
+    const tab = route.meta?.lobbyTab
+    if (tab === 'results' || tab === 'retrains') return tab
+    return 'tasks'
+  })
+
+  const viewHeading = computed(() => {
+    if (activeView.value === 'results') return '我的考核结果'
+    if (activeView.value === 'retrains') return '我的复训任务'
+    return '实训大厅 · 我的实训'
+  })
+
+  const viewSubtitle = computed(() => {
+    if (activeView.value === 'results') {
+      return '查看已提交答卷的评分结果、能力表现与改进建议；结业考核在教员确认签发后展示正式成绩。'
+    }
+    if (activeView.value === 'retrains') {
+      return '查看教员为您安排的针对性复训任务，巩固薄弱能力并对比首次与复训提升情况。'
+    }
+    return '查看老师安排的实训任务，进入模拟游客咨询场景，完成服务接待练习与考核。'
+  })
   const canManage = computed(() =>
     userStore.info?.roles?.some((role) => ['R_INSTRUCTOR', 'R_SUPER'].includes(role))
   )
@@ -319,6 +380,28 @@
     align-items: center;
     justify-content: space-between;
     margin-bottom: 16px;
+  }
+
+  .lobby-flow-tip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: var(--art-gray-700);
+    background: var(--el-color-primary-light-9);
+    border-radius: 8px;
+  }
+
+  .flow-badge {
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--el-color-primary);
+    background: #fff;
+    border-radius: 999px;
   }
 
   .retrain-item {

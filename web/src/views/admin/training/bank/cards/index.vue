@@ -1,5 +1,11 @@
 <template>
   <div class="training-cards-page">
+    <ElAlert
+      type="info"
+      :closable="false"
+      class="mb-3"
+      title="在这里维护每个模拟游客咨询情景题目（游客首问、追问条件、参考资料依据及首次回答/总时限）。已发布题库为只读保护，修改需先在「题库版本管理」克隆新版本。"
+    />
     <ArtSearchBar
       v-model="draftFilters"
       :items="searchItems"
@@ -28,7 +34,7 @@
               新增题卡
             </ElButton>
             <ElButton size="small" plain @click="importDialogVisible = true"
-              >导入题库 JSON</ElButton
+              >导入题库文件</ElButton
             >
             <ElButton
               size="small"
@@ -115,7 +121,7 @@
 
     <ElDialog
       v-model="importDialogVisible"
-      title="批量导入题库 JSON"
+      title="批量导入题库文件"
       width="560px"
       destroy-on-close
     >
@@ -125,7 +131,7 @@
           v-model="importJsonText"
           type="textarea"
           :rows="10"
-          placeholder="选择或粘贴题库 JSON 内容（bank_id / version / cards）"
+          placeholder="选择题库文件，或直接粘贴题库文件内容"
         />
       </div>
       <template #footer>
@@ -154,8 +160,8 @@
   const SCENARIO_LABEL: Record<string, string> = {
     fact_clarify: '事实口径澄清',
     source_conflict: '双来源资料冲突',
-    info_gap: '信息缺失边界',
-    route_constraint: '游线约束'
+    info_gap: '现有资料信息缺失',
+    route_constraint: '游览路线与条件约束'
   }
 
   const BANK_STATUS_LABEL: Record<string, string> = {
@@ -362,7 +368,7 @@
     try {
       parsed = JSON.parse(importJsonText.value)
     } catch {
-      ElMessage.error('JSON 格式非法，请检查后重试')
+      ElMessage.error('题库文件格式不正确，请检查后重试')
       return
     }
     importing.value = true

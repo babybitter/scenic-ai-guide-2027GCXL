@@ -5,19 +5,19 @@
         ← 返回场次列表
       </ElButton>
       <ElButton size="small" type="primary" plain @click="openDemoTicketDialog">
-        打开学员视图（一次性票据）
+        打开学员作答页面（演示用，60 秒内有效）
       </ElButton>
     </div>
 
     <SessionMonitor :session-id="sessionId" />
 
-    <ElDialog v-model="ticketDialogVisible" title="签发 60 秒一次性学员演示票据" width="460px">
+    <ElDialog v-model="ticketDialogVisible" title="打开学员作答页面（演示用）" width="460px">
       <ElAlert
         type="info"
         show-icon
         :closable="false"
         class="mb-3"
-        title="将在新标签页打开 /training/lobby?ticket=...，短期学员令牌仅写入该标签页 sessionStorage，不会覆盖教员当前登录态。"
+        title="将在新标签页以所选学员身份打开作答页面。该身份只在这个新标签页里有效（60 秒内必须打开），不会影响您当前登录的教员账号。"
       />
       <ElForm label-width="88px" size="small">
         <ElFormItem label="目标学员" required>

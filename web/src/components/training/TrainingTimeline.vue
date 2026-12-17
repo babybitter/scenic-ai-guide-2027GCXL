@@ -33,9 +33,11 @@
             <span class="node-time">{{ formatMs(item.clientTMs) }}</span>
           </div>
           <div class="node-meta">
-            <span class="node-seq">#{{ item.seq }}</span>
-            <span>{{ item.actor }}</span>
-            <span v-if="item.target" class="node-target">{{ item.target }}</span>
+            <span class="node-seq">第 {{ item.seq }} 步</span>
+            <span>{{ formatActorLabel(item.actor) }}</span>
+            <span v-if="formatTargetLabel(item.target, item.type)" class="node-target">
+              {{ formatTargetLabel(item.target, item.type) }}
+            </span>
           </div>
         </div>
       </div>
@@ -46,14 +48,22 @@
 <script setup lang="ts">
   import { computed } from 'vue'
   import type { TrainingEventItem } from '@/api/training'
+  import { formatEventTypeLabel } from '@/utils/training/terminology'
+
+  const ACTOR_LABELS: Record<string, string> = {
+    trainee: '学员',
+    visitor_digital_human: '数字人游客',
+    system: '系统',
+    instructor: '教员'
+  }
 
   const KEY_NODE_MAP: Record<string, { label: string; icon: string; color: string }> = {
-    FIRST_ANSWER: { label: '首答提交', icon: '①', color: '#409EFF' },
-    FU_TRIGGER: { label: '触发追问', icon: '②', color: '#E6A23C' },
-    DRAFT_CONFIRM: { label: '确认稿提交', icon: '③', color: '#36CFC9' },
-    PEND_REGISTER: { label: '待核登记', icon: '④', color: '#9254DE' },
-    TRANSFER: { label: '转交处置', icon: '⑤', color: '#F56C6C' },
-    FINAL_REPLY_SUBMIT: { label: '最终答复', icon: '⑥', color: '#67C23A' },
+    FIRST_ANSWER: { label: '提交首次回答', icon: '①', color: '#409EFF' },
+    FU_TRIGGER: { label: '游客追问', icon: '②', color: '#E6A23C' },
+    DRAFT_CONFIRM: { label: '确认答复稿', icon: '③', color: '#36CFC9' },
+    PEND_REGISTER: { label: '登记待核实事项', icon: '④', color: '#9254DE' },
+    TRANSFER: { label: '跨岗位转交', icon: '⑤', color: '#F56C6C' },
+    FINAL_REPLY_SUBMIT: { label: '提交最终答复', icon: '⑥', color: '#67C23A' },
     SUBMIT: { label: '交卷封存', icon: '⑦', color: '#2F54EB' }
   }
 
@@ -79,12 +89,42 @@
     return list
   })
 
+  function formatActorLabel(actor?: string | null): string {
+    if (!actor) return ''
+    return ACTOR_LABELS[actor] || actor
+  }
+
+  function formatTargetLabel(target?: string | null, type?: string): string {
+    const raw = String(target || '').trim()
+    if (!raw) return ''
+    const map: Record<string, string> = {
+      ask: '游客首问',
+      followup: '条件追问',
+      FIRST_ANSWER: '首次回答',
+      FINAL_REPLY: '最终答复',
+      sheet: '当前答卷',
+      window: '作答窗口'
+    }
+    if (map[raw]) return map[raw]
+    if (raw.startsWith('chunk_')) return '景区参考资料片段'
+    if (type === 'SEARCH') return `检索“${raw}”`
+    if (type === 'MAT_OPEN') return raw === 'A' ? '资料来源甲' : raw === 'B' ? '资料来源乙' : `资料 ${raw}`
+    if (type === 'PEND_REGISTER') return raw
+    if (type === 'TRANSFER') return raw
+    if (/^[a-z_]+:[a-z0-9_:-]+$/i.test(raw)) return '评分核验定位'
+    return raw
+  }
+
   function keyNodeMeta(type: string) {
-    return KEY_NODE_MAP[type] || null
+    const found = KEY_NODE_MAP[type]
+    if (found) return found
+    return { label: formatEventTypeLabel(type), icon: '·', color: '#909399' }
   }
 
   function formatMs(ms?: number | null): string {
     if (ms == null || !Number.isFinite(ms)) return '--:--'
+    // 防御历史样本或旧客户端误传 Unix 毫秒时间戳（> 24 小时）时显示 29958814:45
+    if (ms > 86_400_000) return '--:--'
     const totalSec = Math.max(0, Math.floor(ms / 1000))
     const min = Math.floor(totalSec / 60)
     const sec = totalSec % 60

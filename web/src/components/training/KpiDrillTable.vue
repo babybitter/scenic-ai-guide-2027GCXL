@@ -2,12 +2,12 @@
   <ElCard shadow="never" class="kpi-drill-card">
     <div class="drill-header">
       <div class="flex items-center gap-2">
-        <h3 class="text-base font-semibold">答卷明细下钻</h3>
+        <h3 class="text-base font-semibold">查看相关答卷明细</h3>
         <ElTag v-if="activeKpiLabel" size="small" type="primary" effect="light">
-          当前下钻维度：{{ activeKpiLabel }}
+          当前筛选指标：{{ activeKpiLabel }}
         </ElTag>
         <ElTag v-if="passedFilter !== ''" size="small" type="info" closable @close="clearPassed">
-          {{ passedFilter === 'true' ? '仅达标答卷' : '仅未达标答卷' }}
+          {{ passedFilter === 'true' ? '已达标 / 达成侧' : '未达标 / 待改进侧' }}
         </ElTag>
       </div>
 
@@ -15,8 +15,8 @@
         <ElButton size="small" plain @click="refreshData">刷新明细</ElButton>
         <ArtExcelExport
           :data="exportRows"
-          filename="实训KPI答卷下钻明细"
-          sheet-name="答卷明细"
+          filename="实训成绩分析相关答卷明细"
+          sheet-name="相关答卷明细"
           :columns="exportColumns"
           button-text="导出 Excel"
           type="primary"
@@ -76,6 +76,11 @@
   import { useTable } from '@/hooks/core/useTable'
   import { fetchTrainingKpiDrill, type TrainingKpiDrillRow } from '@/api/training'
   import SheetStateBadge from '@/components/training/SheetStateBadge.vue'
+  import {
+    formatGroupLabel,
+    formatPurposeLabel,
+    formatSheetStateLabel
+  } from '@/utils/training/terminology'
 
   const props = defineProps<{
     filters: {
@@ -124,16 +129,14 @@
         passed: props.filters.passed
       },
       columnsFactory: () => [
-        { prop: 'id', label: '答卷 ID', width: 84 },
-        { prop: 'sheetCode', label: '答卷编码', width: 130 },
-        { prop: 'sessionId', label: '场次', width: 76 },
-        { prop: 'cardCode', label: '题卡', width: 96 },
-        { prop: 'purpose', label: '阶段', width: 84 },
-        { prop: 'groupLabel', label: '分组', width: 96 },
-        { prop: 'state', label: '答卷状态', width: 120, useSlot: true },
-        { prop: 'over_time', label: '限时状态', width: 88, useSlot: true },
-        { prop: 'finalTotal', label: '终评分', width: 80, useSlot: true },
-        { prop: 'passFlag', label: '达标结论', width: 92, useSlot: true },
+        { prop: 'sheetCode', label: '答卷编号', width: 128 },
+        { prop: 'cardCode', label: '情景题目', width: 104 },
+        { prop: 'purpose', label: '测试阶段', width: 92, formatter: (row: TrainingKpiDrillRow) => formatPurposeLabel(row.purpose) },
+        { prop: 'groupLabel', label: '实训分组', width: 132, formatter: (row: TrainingKpiDrillRow) => formatGroupLabel(row.groupLabel) },
+        { prop: 'state', label: '当前状态', width: 120, useSlot: true },
+        { prop: 'over_time', label: '作答时限', width: 88, useSlot: true },
+        { prop: 'finalTotal', label: '最终成绩', width: 84, useSlot: true },
+        { prop: 'passFlag', label: '是否达标', width: 92, useSlot: true },
         { prop: 'operation', label: '操作', width: 96, fixed: 'right', useSlot: true }
       ]
     }
@@ -154,16 +157,14 @@
 
   const exportRows = computed(() =>
     (data.value as TrainingKpiDrillRow[]).map((row) => ({
-      id: row.id,
       sheetCode: row.sheetCode,
-      sessionId: row.sessionId,
       cardCode: row.cardCode,
-      purpose: row.purpose,
-      groupLabel: row.groupLabel,
-      state: row.state,
+      purpose: formatPurposeLabel(row.purpose),
+      groupLabel: formatGroupLabel(row.groupLabel),
+      state: formatSheetStateLabel(row.state),
       overTimeText: Number(row.over_time) === 1 ? '超时' : '正常',
       finalTotalText: row.finalTotal != null ? String(row.finalTotal) : '-',
-      passText: row.passFlag === 1 ? '达标' : row.passFlag === 0 ? '未达标' : '未签发'
+      passText: row.passFlag === 1 ? '已达标' : row.passFlag === 0 ? '未达标' : '待签发'
     }))
   )
 

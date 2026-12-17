@@ -1,5 +1,11 @@
 <template>
   <div class="training-sessions-page">
+    <ElAlert
+      type="info"
+      :closable="false"
+      class="mb-3"
+      title="教员操作流程：准备情景题目 → 发布题库版本 → 创建实训场次并安排学员 → 进入实时监控跟踪进度 → 答卷复核签发成绩 → 查看成绩分析并安排复训。"
+    />
     <ArtSearchBar
       v-model="draftFilters"
       :items="searchItems"
@@ -113,16 +119,16 @@
           </ElFormItem>
           <ElFormItem label="模式" required>
             <ElSelect v-model="createForm.mode" style="width: 100%">
-              <ElOption label="练习模式 (practice)" value="practice" />
-              <ElOption label="结业考核 (graduation)" value="graduation" />
-              <ElOption label="复训任务 (retrain)" value="retrain" />
+              <ElOption label="自主练习（交卷后立即查看参考评分）" value="practice" />
+              <ElOption label="结业考核（教员双评签发后公布正式成绩）" value="graduation" />
+              <ElOption label="针对性复训（巩固薄弱能力）" value="retrain" />
             </ElSelect>
           </ElFormItem>
           <ElFormItem label="阶段目的">
             <ElSelect v-model="createForm.purpose" style="width: 100%">
-              <ElOption label="前测 (pre)" value="pre" />
-              <ElOption label="结业 (post)" value="post" />
-              <ElOption label="复训 (retest)" value="retest" />
+              <ElOption label="基线测（训练前）" value="pre" />
+              <ElOption label="结业测（培训后）" value="post" />
+              <ElOption label="复训测（针对性复练）" value="retest" />
             </ElSelect>
           </ElFormItem>
           <ElFormItem label="实验分组">
@@ -132,8 +138,8 @@
               placeholder="可选"
               style="width: 100%"
             >
-              <ElOption label="系统组 (treatment)" value="treatment" />
-              <ElOption label="对照组 (control)" value="control" />
+              <ElOption label="数字人实训系统组" value="treatment" />
+              <ElOption label="传统带教对照组" value="control" />
             </ElSelect>
           </ElFormItem>
         </div>

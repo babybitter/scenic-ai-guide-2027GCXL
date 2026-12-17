@@ -12,13 +12,13 @@
     TrainingSheetState,
     { label: string; type: 'info' | 'warning' | 'primary' | 'success' | 'danger' }
   > = {
-    INIT: { label: '未开始', type: 'info' },
-    QUESTION: { label: '听题中', type: 'primary' },
-    AWAIT_FIRST_ANSWER: { label: '待首答', type: 'warning' },
-    FOLLOWUP: { label: '追问/澄清', type: 'warning' },
-    VERIFY: { label: '资料查证', type: 'primary' },
-    DRAFT_CONFIRMED: { label: '已确认稿', type: 'primary' },
-    FINAL_REPLIED: { label: '已最终答复', type: 'success' },
+    INIT: { label: '待开始', type: 'info' },
+    QUESTION: { label: '游客提问中', type: 'primary' },
+    AWAIT_FIRST_ANSWER: { label: '等待首次回答', type: 'warning' },
+    FOLLOWUP: { label: '游客追问中', type: 'warning' },
+    VERIFY: { label: '资料核验与处置', type: 'primary' },
+    DRAFT_CONFIRMED: { label: '已确认答复稿', type: 'primary' },
+    FINAL_REPLIED: { label: '已提交最终答复', type: 'success' },
     SUBMITTED: { label: '已交卷封存', type: 'success' },
     ABORTED: { label: '已中止', type: 'danger' }
   }
@@ -38,7 +38,7 @@
   const meta = computed(
     () =>
       STATE_META[props.state as TrainingSheetState] || {
-        label: String(props.state || '未知'),
+        label: String(props.state || '未知状态'),
         type: 'info' as const
       }
   )

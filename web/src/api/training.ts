@@ -101,6 +101,7 @@ export interface TrainingCardTimeLimits {
   total_s?: number
   firstAnswerMs?: number
   totalMs?: number
+  time_limit_reason?: string
 }
 
 export interface TrainingBankRow {
@@ -299,11 +300,17 @@ export interface TrainingTraineeSheetRow {
   sessionId: number
   slot: number
   cardCode: string
+  cardTitle?: string | null
+  scenarioCode?: string | null
+  timeLimitReason?: string | null
   state: TrainingSheetState
   bankVersion: string
   firstAnswerLimitMs: number
   totalLimitMs: number
   submittedAt: number | null
+  overTime?: boolean
+  finalTotal?: number | null
+  finalSheetPass?: boolean | null
   sessionTitle: string
   sessionMode: TrainingSessionMode
   sessionPurpose: TrainingSessionPurpose
@@ -414,6 +421,9 @@ export interface TrainingSheetView {
   sessionId: number
   slot: number
   cardCode: string
+  cardTitle?: string
+  scenarioCode?: string
+  timeLimitReason?: string | null
   bankVersion: string
   indexVersion: string
   state: TrainingSheetState
@@ -1532,8 +1542,8 @@ export function uploadTrainingAudio(sheetId: number, formData: FormData) {
     mimeType: string
     byteSize: number
     durationMs: number | null
-    turnId: number | null
-    transcription: { text: string; confidence: number } | null
+    turnId: string | null
+    transcription: { text: string; confidence: number; provider?: string } | null
   }>({
     url: `/api/training/sheets/${sheetId}/audio`,
     data: formData,

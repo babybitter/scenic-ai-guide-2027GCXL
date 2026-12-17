@@ -2,9 +2,9 @@
   <div class="profile-impact-preview">
     <div class="preview-head">
       <div>
-        <h3 class="preview-title">评分方案变更影响试算（纯内存不落库）</h3>
+        <h3 class="preview-title">评分方案调整影响预演（只在内存中试算，不会保存）</h3>
         <p class="preview-sub"
-          >对比当前已发布方案与草稿方案在最近答卷上的总分偏移（正值=提分，负值=降分）。</p
+          >用最近已交卷的答卷，比较“当前已发布方案”和“正在编辑的草稿方案”各能得多少分。正数表示新方案会提分，负值表示会降分。</p
         >
       </div>
       <ElButton type="primary" size="small" :loading="running" @click="runPreview">
@@ -14,19 +14,19 @@
 
     <div v-if="rows.length > 0" class="preview-metrics">
       <div class="metric-pill">
-        <span>试算样本数</span>
+        <span>参与试算的答卷</span>
         <strong>{{ rows.length }}</strong>
       </div>
       <div class="metric-pill">
-        <span>旧方案达标数</span>
+        <span>现方案达标</span>
         <strong>{{ oldPassCount }} / {{ rows.length }}</strong>
       </div>
       <div class="metric-pill">
-        <span>新方案达标数</span>
+        <span>新方案达标</span>
         <strong>{{ newPassCount }} / {{ rows.length }}</strong>
       </div>
       <div class="metric-pill">
-        <span>达标翻转答卷</span>
+        <span>达标结果改变</span>
         <strong :class="{ 'text-amber-600': flippedCount > 0 }">{{ flippedCount }}</strong>
       </div>
     </div>
@@ -37,8 +37,8 @@
       :x-axis-data="chartLabels"
       :positive-data="positiveDeltas"
       :negative-data="negativeDeltas"
-      positive-name="草稿方案提分"
-      negative-name="草稿方案降分"
+      positive-name="新方案提分"
+      negative-name="新方案降分"
       :y-axis-min="-10"
       :y-axis-max="10"
       show-legend
@@ -49,9 +49,9 @@
       <div v-for="row in rows" :key="row.sheetId" class="preview-row">
         <span class="font-mono text-xs">#{{ row.sheetId }} {{ row.label }}</span>
         <div class="flex items-center gap-3 text-xs">
-          <span>旧：{{ row.oldScore.toFixed(1) }} 分（{{ row.oldPass ? '达标' : '未达标' }}）</span>
+          <span>现方案：{{ row.oldScore.toFixed(1) }} 分（{{ row.oldPass ? '达标' : '未达标' }}）</span>
           <span>→</span>
-          <span>新：{{ row.newScore.toFixed(1) }} 分（{{ row.newPass ? '达标' : '未达标' }}）</span>
+          <span>新方案：{{ row.newScore.toFixed(1) }} 分（{{ row.newPass ? '达标' : '未达标' }}）</span>
           <ElTag size="small" :type="row.delta > 0 ? 'success' : row.delta < 0 ? 'danger' : 'info'">
             {{ row.delta > 0 ? `+${row.delta.toFixed(1)}` : row.delta.toFixed(1) }}
           </ElTag>
@@ -60,7 +60,7 @@
     </div>
 
     <div v-else class="preview-empty">
-      点击右上角「试算最近 20 份答卷」即可实时预览权重与规则调整对总分及达标率的影响。
+      点击右上角「试算最近 20 份答卷」，即可预览调整权重或规则后，最近答卷的总分和达标率会怎样变化。
     </div>
   </div>
 </template>
@@ -121,7 +121,7 @@
       })
       if (preview.status === 'no_samples') {
         rows.value = []
-        ElMessage.warning(preview.note || '没有已交卷答卷可试算')
+        ElMessage.warning(preview.note || '还没有已交卷的答卷可以试算')
         return
       }
       const baselineRows = new Map<number, { total: number; pass: boolean }>()
@@ -160,16 +160,16 @@
       rows.value = nextRows
       const failedCount = preview.summary?.failed ?? 0
       if (preview.status === 'all_failed') {
-        ElMessage.warning('试算完成：' + nextRows.length + ' 份样本全部未达标（请检查方案草稿）')
+        ElMessage.warning('试算完成：' + nextRows.length + ' 份答卷按新方案全部未达标，请检查草稿方案是否过严')
       } else if (failedCount > 0) {
         ElMessage.success(
-          '试算完成（' + nextRows.length + ' 份样本，' + failedCount + ' 份未达标）'
+          '试算完成（' + nextRows.length + ' 份答卷，其中 ' + failedCount + ' 份按新方案未达标）'
         )
       } else {
-        ElMessage.success('试算完成（共 ' + nextRows.length + ' 份样本）')
+        ElMessage.success('试算完成（共 ' + nextRows.length + ' 份答卷，全部达标）')
       }
     } catch (error: any) {
-      ElMessage.error(error?.message || '试算失败')
+      ElMessage.error(error?.message || '试算失败，请稍后重试')
     } finally {
       running.value = false
     }

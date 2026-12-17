@@ -88,21 +88,28 @@
                   <ElOption label="愉快 (happy)" value="happy" />
                 </ElSelect>
               </ElFormItem>
-              <ElFormItem label="时限设置（秒）">
-                <div class="limits-row">
-                  <ElInputNumber
-                    v-model="form.firstAnswerSeconds"
-                    :min="5"
-                    :max="60"
-                    controls-position="right"
-                  />
-                  <span class="limits-sep">/</span>
-                  <ElInputNumber
-                    v-model="form.totalSeconds"
-                    :min="60"
-                    :max="600"
-                    controls-position="right"
-                  />
+              <ElFormItem label="第一次回答时限（秒）" required>
+                <ElInputNumber
+                  v-model="form.firstAnswerSeconds"
+                  :min="5"
+                  :max="3600"
+                  :step="10"
+                  controls-position="right"
+                />
+                <div class="field-hint">
+                  默认 120 秒（2 分钟），须不大于本题总时限；特殊题可设 10 秒或 30 秒。
+                </div>
+              </ElFormItem>
+              <ElFormItem label="本题总时限（含首次回答，秒）" required>
+                <ElInputNumber
+                  v-model="form.totalSeconds"
+                  :min="30"
+                  :max="7200"
+                  :step="30"
+                  controls-position="right"
+                />
+                <div class="field-hint">
+                  默认 240 秒（4 分钟），紧急题可设为 90 秒。
                 </div>
               </ElFormItem>
             </div>
@@ -329,6 +336,12 @@
     type EditableEvidenceItem
   } from './EvidencePicker.vue'
   import FactComparePanel from './FactComparePanel.vue'
+  import {
+    DEFAULT_FIRST_ANSWER_SECONDS,
+    DEFAULT_TOTAL_SECONDS,
+    SPECIAL_TIME_LIMIT_REASONS,
+    validateCardTimeLimits
+  } from '@/utils/training/timeLimits'
 
   const TRIGGER_OPTIONS = [
     { value: 'first_answer_lacks_scope', label: '首答缺少口径说明' },
@@ -403,8 +416,8 @@
     transferTarget: '',
     transferCritical: false,
     criticalErrorCodes: [] as string[],
-    firstAnswerSeconds: 15,
-    totalSeconds: 240,
+    firstAnswerSeconds: DEFAULT_FIRST_ANSWER_SECONDS,
+    totalSeconds: DEFAULT_TOTAL_SECONDS,
     instructorNote: '',
     evidence: [] as EditableEvidenceItem[]
   })
@@ -437,8 +450,8 @@
     form.transferTarget = ''
     form.transferCritical = false
     form.criticalErrorCodes = []
-    form.firstAnswerSeconds = 15
-    form.totalSeconds = 240
+    form.firstAnswerSeconds = DEFAULT_FIRST_ANSWER_SECONDS
+    form.totalSeconds = DEFAULT_TOTAL_SECONDS
     form.instructorNote = ''
     form.evidence = []
   }
@@ -495,10 +508,11 @@
     form.criticalErrorCodes = [...(detail.criticalErrorCodes || [])]
     const rawLimits = detail.timeLimits || {}
     form.firstAnswerSeconds = Number(
-      rawLimits.first_answer_s ?? (rawLimits.firstAnswerMs ? rawLimits.firstAnswerMs / 1000 : 15)
+      rawLimits.first_answer_s ??
+        (rawLimits.firstAnswerMs ? rawLimits.firstAnswerMs / 1000 : DEFAULT_FIRST_ANSWER_SECONDS)
     )
     form.totalSeconds = Number(
-      rawLimits.total_s ?? (rawLimits.totalMs ? rawLimits.totalMs / 1000 : 240)
+      rawLimits.total_s ?? (rawLimits.totalMs ? rawLimits.totalMs / 1000 : DEFAULT_TOTAL_SECONDS)
     )
     form.instructorNote = detail.instructorNote || ''
     form.evidence = mapTrainingEvidenceToEditable(detail.evidence || [])
@@ -550,9 +564,24 @@
     })
   }
 
+  const specialLimitHint = computed(() => {
+    const special = SPECIAL_TIME_LIMIT_REASONS[form.cardCode.trim().toUpperCase()]
+    if (special && form.firstAnswerSeconds === special.firstAnswerS) return special.reason
+    if (form.isSafety && form.firstAnswerSeconds <= 30) {
+      return '安全/医疗紧急题通常设置较短的首次回答时限（如 10 秒）以检验应急响应。'
+    }
+    return ''
+  })
+
   async function handleSave() {
     if (!props.bankRowId) {
       ElMessage.warning('请先选择目标题库版本')
+      return
+    }
+    const limitErr = validateCardTimeLimits(form.firstAnswerSeconds, form.totalSeconds)
+    if (limitErr) {
+      validationErrors.value = [limitErr]
+      activeTab.value = 'basic'
       return
     }
     saving.value = true
@@ -700,6 +729,13 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+
+  .field-hint {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--art-gray-500);
   }
 
   .drawer-footer {

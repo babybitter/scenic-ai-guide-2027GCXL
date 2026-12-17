@@ -1,25 +1,25 @@
 <template>
   <div class="bank-diff">
     <div class="diff-toolbar">
-      <ElSelect v-model="fromId" placeholder="基线版本" size="small" style="width: 240px">
+      <ElSelect v-model="fromId" placeholder="旧版本" size="small" style="width: 240px">
         <ElOption
           v-for="b in banks"
           :key="b.rowId"
-          :label="`${b.bankId} v${b.version} (${b.status})`"
+          :label="`v${b.version}（${BANK_STATUS_LABELS[b.status] || b.status}）`"
           :value="b.rowId"
         />
       </ElSelect>
       <span class="diff-arrow">→</span>
-      <ElSelect v-model="toId" placeholder="目标版本" size="small" style="width: 240px">
+      <ElSelect v-model="toId" placeholder="新版本" size="small" style="width: 240px">
         <ElOption
           v-for="b in banks"
           :key="b.rowId"
-          :label="`${b.bankId} v${b.version} (${b.status})`"
+          :label="`v${b.version}（${BANK_STATUS_LABELS[b.status] || b.status}）`"
           :value="b.rowId"
         />
       </ElSelect>
       <ElButton type="primary" size="small" :loading="loading" @click="runDiff">
-        执行逐卡对比
+        对比两个版本
       </ElButton>
     </div>
 
@@ -37,7 +37,7 @@
       </div>
 
       <div v-if="totalDiffCount === 0" class="diff-empty">
-        所选两个版本的题卡内容完全一致（零差异）。
+        两个版本的题目内容完全一致，没有任何差异。
       </div>
 
       <div v-else class="diff-columns">
@@ -80,6 +80,7 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue'
   import { ElMessage } from 'element-plus'
+  import { BANK_STATUS_LABELS } from '@/utils/training/terminology'
   import {
     fetchTrainingBankDiff,
     type TrainingBankDiffResult,
@@ -120,7 +121,7 @@
 
   async function runDiff() {
     if (!fromId.value || !toId.value) {
-      ElMessage.warning('请选择两个题库版本')
+      ElMessage.warning('请先选择要对比的新旧两个题库版本')
       return
     }
     loading.value = true

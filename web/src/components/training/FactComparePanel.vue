@@ -3,17 +3,17 @@
     <div class="compare-toolbar">
       <ElInput
         v-model="targetObject"
-        placeholder="输入比较对象，如：灵山大佛、九龙灌浴、梵宫圣坛"
+        placeholder="输入要比较的景点或事项，如：灵山大佛、九龙灌浴、梵宫"
         size="small"
         clearable
         style="width: 260px"
         @keyup.enter="runCompare"
       />
       <ElSelect v-model="materialPair" size="small" style="width: 170px">
-        <ElOption label="来源甲 vs 来源乙 (A,B)" value="A,B" />
+        <ElOption label="资料来源甲 与 资料来源乙" value="A,B" />
       </ElSelect>
       <ElButton type="primary" size="small" :loading="loading" @click="runCompare">
-        双资料并排比较
+        并排比较两份资料
       </ElButton>
     </div>
 
@@ -22,7 +22,7 @@
     <div v-if="result" class="compare-body">
       <div v-if="result.conflicts.length > 0" class="conflict-box">
         <div class="section-head">
-          <span class="section-title">自动检出疑似冲突（{{ result.conflicts.length }} 项）</span>
+          <span class="section-title">发现 {{ result.conflicts.length }} 处说法不一致</span>
           <ElTag type="danger" size="small" effect="light">可一键登记为题卡冲突项</ElTag>
         </div>
         <div class="conflict-list">
@@ -36,12 +36,12 @@
                 size="small"
                 @click="registerConflict(conflict)"
               >
-                一键登记为冲突项
+                一键登记为题卡冲突项
               </ElButton>
             </div>
             <div class="conflict-sides">
-              <span>甲：{{ conflict.left.join(' / ') || '无' }}</span>
-              <span>乙：{{ conflict.right.join(' / ') || '无' }}</span>
+              <span>资料甲：{{ conflict.left.join(' / ') || '未提及' }}</span>
+              <span>资料乙：{{ conflict.right.join(' / ') || '未提及' }}</span>
             </div>
           </div>
         </div>
@@ -50,13 +50,11 @@
       <div class="materials-grid">
         <div v-for="code in materialCodes" :key="code" class="material-col">
           <div class="col-head">
-            <span>来源{{ code === 'A' ? '甲' : '乙' }}（{{ code }}）</span>
-            <ElTag size="small" type="info"
-              >{{ result.materials[code]?.chunkCount || 0 }} 条切片</ElTag
-            >
+            <span>资料来源{{ code === 'A' ? '甲' : '乙' }}</span>
+            <ElTag size="small" type="info">{{ result.materials[code]?.chunkCount || 0 }} 段原文</ElTag>
           </div>
           <div v-if="!result.materials[code]?.factSentences?.length" class="col-empty">
-            当前资料未检索到含数值/规则的事实句。
+            这份资料里没有检索到包含具体数值或规则的原文语句。
           </div>
           <ul v-else class="sentence-list">
             <li
@@ -72,7 +70,7 @@
                 size="small"
                 @click="copySentence(item.text, code)"
               >
-                填入
+                填入题目
               </ElButton>
             </li>
           </ul>
@@ -141,7 +139,7 @@
         limit: 8
       })
     } catch (error: any) {
-      errorMessage.value = error?.message || '双资料事实比较失败，请先确认已登记资料来源甲/乙。'
+      errorMessage.value = error?.message || '两份资料并排比较失败，请先确认已登记资料来源甲和资料来源乙。'
     } finally {
       loading.value = false
     }
@@ -157,14 +155,14 @@
       field: conflict.label || conflict.attribute,
       value_A: conflict.left.join('；'),
       value_B: conflict.right.join('；'),
-      note: '由双资料事实并排比较自动检出'
+      note: '由“两份资料并排比较”自动发现'
     })
     ElMessage.success('已填入题卡冲突项')
   }
 
   function copySentence(text: string, material: string) {
     emit('pick-fact', { material, text })
-    ElMessage.success(`已填入期望事实（来源${material === 'A' ? '甲' : '乙'}）`)
+    ElMessage.success(`已填入参考事实（资料来源${material === 'A' ? '甲' : '乙'}）`)
   }
 </script>
 

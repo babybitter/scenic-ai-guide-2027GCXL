@@ -9,12 +9,13 @@
         <div v-for="rule in group.rules" :key="rule.id" class="rule-row">
           <div class="rule-info">
             <div class="flex flex-wrap items-center gap-2">
-              <code class="rule-id">{{ rule.id }}</code>
+              <strong class="text-xs font-semibold">{{ formatRuleLabel(rule.id) }}</strong>
+              <code class="rule-id" :title="rule.id">({{ rule.id }})</code>
               <ElTag v-for="item in rule.items" :key="item" size="small" effect="plain">
-                {{ item }}
+                {{ SCORE_ITEM_LABELS[item]?.name || item }}
               </ElTag>
               <ElTag v-if="rule.errorOnFail" size="small" type="danger" effect="light">
-                {{ rule.errorOnFail }}
+                {{ formatErrorCodeLabel(rule.errorOnFail) }}
               </ElTag>
             </div>
             <p class="rule-desc">{{ rule.description }}</p>
@@ -35,6 +36,7 @@
 <script setup lang="ts">
   import { computed } from 'vue'
   import type { TrainingScoringRuleMeta } from '@/api/training'
+  import { formatErrorCodeLabel, formatRuleLabel, SCORE_ITEM_LABELS } from '@/utils/training/terminology'
 
   const props = defineProps<{
     rules: TrainingScoringRuleMeta[]
@@ -65,7 +67,7 @@
         'R14.trace-complete'
       ].includes(rule.id)
     ) {
-      return { key: 'event', label: '事件轨迹与处置核验规则' }
+      return { key: 'event', label: '操作过程与处置核验规则' }
     }
     return { key: 'comm', label: '对象一致、澄清与收束规则' }
   }

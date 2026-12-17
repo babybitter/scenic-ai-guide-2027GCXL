@@ -147,6 +147,7 @@ export function createCollector(options: CollectorOptions): CollectorHandle {
   const genId = options.generateEventId ?? createEventId
 
   const queue: TrainingEventEnvelope[] = []
+  const originWallMs = now()
   let clientSeq = 0
   let lastServerSeq = 0
   let flushing = false
@@ -161,7 +162,10 @@ export function createCollector(options: CollectorOptions): CollectorHandle {
     if (questionEndAt != null && questionEndAt > 0) {
       return Math.max(0, Math.round(serverNow - questionEndAt))
     }
-    return Math.max(0, Math.round(serverNow))
+    // 游客提问尚未结束（无 questionEndAt）时，记录相对答卷开启的毫秒数而非 1.79e12 绝对时间戳，
+    // 避免回放与时间线出现 29958814:45 异常时长，并保持单测兼容。
+    const originServer = originWallMs + (options.getClockOffsetMs?.() ?? 0)
+    return Math.max(0, Math.round(serverNow - originServer))
   }
 
   function scheduleRetry() {

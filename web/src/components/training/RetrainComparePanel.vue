@@ -1,6 +1,6 @@
 <template>
   <div v-loading="loading" class="retrain-compare-panel">
-    <ElEmpty v-if="!compare" description="暂无对比数据" />
+    <ElEmpty v-if="!compare" description="暂无复训前后对比数据" />
 
     <template v-else>
       <ElAlert
@@ -8,23 +8,23 @@
         type="info"
         show-icon
         :closable="false"
-        title="待复训完成：该复训任务尚未有已签发的复训答卷，完成签发后将自动生成首测与复训对比图表。"
+        title="学员尚未完成复训考核：等复训答卷由教员签发成绩后，这里会自动生成复训前后的成绩对比图。"
       />
 
       <div class="grid grid-cols-1 gap-3 mb-3 md:grid-cols-3">
         <ArtStatsCard
-          title="首测均分"
+          title="复训前平均分"
           :count="compare.pre.avgScore"
           :decimals="1"
-          :description="`来源已签答卷 ${compare.pre.sheets} 份 · 关键错误 ${compare.pre.criticalCount} 次`"
+          :description="`共 ${compare.pre.sheets} 份答卷 · 累计 ${compare.pre.criticalCount} 次关键错误`"
           icon="ri:history-line"
           icon-style="bg-slate-500"
         />
         <ArtStatsCard
-          title="复训均分"
+          title="复训后平均分"
           :count="compare.retest.avgScore"
           :decimals="1"
-          :description="`已签复训答卷 ${compare.retest.sheets} 份 · 关键错误 ${compare.retest.criticalCount} 次`"
+          :description="`共 ${compare.retest.sheets} 份答卷 · 累计 ${compare.retest.criticalCount} 次关键错误`"
           icon="ri:award-line"
           icon-style="bg-emerald-500"
         />
@@ -32,7 +32,7 @@
           title="总分净提升"
           :count="avgScoreDelta"
           :decimals="1"
-          :description="compare.retest.sheets > 0 ? '复训均分 − 首测均分' : '待复训签发后统计'"
+          :description="compare.retest.sheets > 0 ? '复训后平均分 − 复训前平均分' : '等复训成绩签发后统计'"
           icon="ri:rise-line"
           icon-style="bg-blue-500"
         />
@@ -40,14 +40,14 @@
 
       <template v-if="compare.retest.sheets > 0">
         <div class="mb-3">
-          <h4 class="section-title">十项子项提升量（复训通过率 − 首测通过率，正负发散图）</h4>
+          <h4 class="section-title">十项考核点变化（复训后达标率 − 复训前达标率；向上为提升，向下为回落）</h4>
           <ArtDualBarCompareChart
             height="240px"
             :x-axis-data="scoreAxisLabels"
             :positive-data="positiveGains"
             :negative-data="negativeGains"
-            positive-name="通过率提升 (%)"
-            negative-name="通过率回落 (%)"
+            positive-name="达标率提升（百分点）"
+            negative-name="达标率回落（百分点）"
             :y-axis-min="-100"
             :y-axis-max="100"
             show-legend
@@ -57,16 +57,17 @@
 
         <div class="grid grid-cols-1 gap-4 md:grid-cols-12">
           <div class="md:col-span-5">
-            <ArtRingChart height="230px" title="复训平均通过率" :data="ringData" show-percentage />
+            <ArtRingChart height="230px" title="复训后十项平均达标率" :data="ringData" show-percentage />
           </div>
           <div class="md:col-span-7">
-            <h4 class="section-title">首测 vs 复训 逐项通过率对照（双正向并列）</h4>
+            <h4 class="section-title">十项考核点：复训前 / 复训后达标率对照</h4>
             <div class="bar-list">
               <div v-for="key in TRAINING_SCORE_ITEM_KEYS" :key="key" class="bar-row">
-                <span class="bar-key">{{ key }}</span>
+                <span class="bar-key" :title="SCORE_ITEM_LABELS[key]?.name">{{ key }}</span>
+                <span class="bar-name">{{ SCORE_ITEM_LABELS[key]?.name || key }}</span>
                 <div class="bar-tracks">
                   <div class="bar-line">
-                    <span class="bar-tag">首测</span>
+                    <span class="bar-tag">复训前</span>
                     <ElProgress
                       :percentage="toPct(compare.pre.items[key]?.rate)"
                       :stroke-width="8"
@@ -74,7 +75,7 @@
                     />
                   </div>
                   <div class="bar-line">
-                    <span class="bar-tag">复训</span>
+                    <span class="bar-tag">复训后</span>
                     <ElProgress
                       :percentage="toPct(compare.retest.items[key]?.rate)"
                       :stroke-width="8"
@@ -98,6 +99,7 @@
     TRAINING_SCORE_ITEM_KEYS,
     type TrainingRetrainCompare
   } from '@/api/training'
+  import { SCORE_ITEM_LABELS } from '@/utils/training/terminology'
 
   const props = defineProps<{
     taskId: number | null
@@ -201,10 +203,19 @@
   }
 
   .bar-key {
-    width: 28px;
+    width: 26px;
     font-family: monospace;
     font-size: 12px;
     font-weight: 600;
+  }
+
+  .bar-name {
+    width: 104px;
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--art-gray-700);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .bar-tracks {

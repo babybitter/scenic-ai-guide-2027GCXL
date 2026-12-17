@@ -1,5 +1,11 @@
 <template>
   <div class="training-retrain-page">
+    <ElAlert
+      type="info"
+      :closable="false"
+      class="mb-3"
+      title="针对考核中暴露的薄弱环节（如资料冲突单边定论、漏登记、漏转交），为学员指派同类情景题目再次练习，并对比首次与复训成绩变化。"
+    />
     <ArtSearchBar
       v-model="draftFilters"
       :items="searchItems"
@@ -20,7 +26,7 @@
           <div class="flex items-center gap-2">
             <h1 class="text-lg font-semibold">{{ $t('app.navTrainingRetrain') }}</h1>
             <ElButton type="primary" size="small" @click="drawerVisible = true">
-              指派复训任务
+              安排针对性复训
             </ElButton>
           </div>
         </template>
@@ -38,7 +44,7 @@
         <template #errorCodes="{ row }">
           <div class="flex flex-wrap gap-1">
             <ElTag v-for="code in row.errorCodes" :key="code" size="small" type="danger">
-              {{ code }}
+              {{ formatErrorCodeLabel(code) }}
             </ElTag>
             <span v-if="!row.errorCodes?.length" class="text-xs text-gray-400">-</span>
           </div>
@@ -66,7 +72,7 @@
         </template>
 
         <template #operation="{ row }">
-          <ElButton type="primary" link size="small" @click="openCompare(row)"> 首复对比 </ElButton>
+          <ElButton type="primary" link size="small" @click="openCompare(row)"> 首次与复训对比 </ElButton>
         </template>
       </ArtTable>
     </ElCard>
@@ -90,6 +96,7 @@
   import { fetchTrainingRetrainTasks, type TrainingRetrainTaskRow } from '@/api/training'
   import RetrainTaskDrawer from '@/components/training/RetrainTaskDrawer.vue'
   import RetrainComparePanel from '@/components/training/RetrainComparePanel.vue'
+  import { formatErrorCodeLabel } from '@/utils/training/terminology'
 
   const STATUS_LABEL: Record<string, string> = {
     pending: '待启动',
@@ -148,7 +155,7 @@
       columnsFactory: () => [
         { prop: 'taskId', label: '任务 ID', width: 84 },
         { prop: 'traineeId', label: '学员 ID', width: 100 },
-        { prop: 'errorCodes', label: '错误代码', minWidth: 150, useSlot: true },
+        { prop: 'errorCodes', label: '针对薄弱问题', minWidth: 150, useSlot: true },
         { prop: 'focus', label: '复训要点', minWidth: 180 },
         { prop: 'status', label: '状态', width: 92, useSlot: true },
         { prop: 'progress', label: '完成进度', width: 145, useSlot: true },

@@ -8,7 +8,7 @@
         >
         <SheetStateBadge v-if="timeline?.sheet?.state" :state="timeline.sheet.state" />
         <ElTag v-if="timeline?.sealValid === true" type="success" size="small"
-          >封存哈希校验通过</ElTag
+          >答卷记录完整性校验通过</ElTag
         >
       </div>
       <ElButton
@@ -17,14 +17,14 @@
         plain
         @click="router.push(`/admin/training/sheets/${sheetId}/review`)"
       >
-        前往三栏复核
+        前往答卷复核
       </ElButton>
     </div>
 
     <div v-if="sealBlocked" class="mt-6">
       <ArtResultPage
         type="fail"
-        title="封存哈希校验未通过，已阻断回放"
+        title="答卷记录完整性校验未通过，暂无法回放"
         message="检测到本答卷事件链封存哈希与服务端记录不一致（或答卷尚未交卷封存），为保证审计真实性禁止播放过程回放。"
         icon-code="ri:shield-cross-line"
       >

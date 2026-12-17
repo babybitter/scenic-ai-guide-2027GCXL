@@ -115,13 +115,12 @@ export function createPlaybackClock<T extends PlaybackEventLike = PlaybackEventL
   const sortedEvents: Array<Omit<T, 'clientTMs'> & { clientTMs: number }> = [
     ...(options.events || [])
   ]
-    .map((ev) => ({
-      ...ev,
-      clientTMs:
-        ev.clientTMs != null && Number.isFinite(ev.clientTMs)
-          ? Math.max(0, Number(ev.clientTMs))
-          : 0
-    }))
+    .map((ev) => {
+      const raw = ev.clientTMs != null && Number.isFinite(ev.clientTMs) ? Number(ev.clientTMs) : null
+      // 若某条早期事件混入了 Unix 绝对时间戳（> 24 小时），视为相对起点 0，避免总时长炸成千万分钟
+      const safeMs = raw != null && raw >= 0 && raw <= 86_400_000 ? raw : 0
+      return { ...ev, clientTMs: safeMs }
+    })
     .sort((a, b) => a.clientTMs - b.clientTMs || a.seq - b.seq)
 
   // 构建压缩段表：每个段对应相邻两事件的真实区间与虚拟区间。

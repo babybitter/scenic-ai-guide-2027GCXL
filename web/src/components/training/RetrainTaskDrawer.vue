@@ -11,49 +11,49 @@
         type="info"
         show-icon
         :closable="false"
-        title="选择同一学员的已签发来源答卷后，服务端会自动推导错误代码并推荐同类场景题卡；教员可按需微调题卡、聚焦说明与截止时间。"
+        title="先选择同一位学员已签发成绩的答卷，系统会自动总结他/她主要失分在哪里，并推荐同类情景的练习题；您也可以按需调整练习题、训练重点和截止时间。"
       />
 
       <ElForm label-width="96px" size="small">
-        <ElFormItem label="候选范围">
+        <ElFormItem label="答卷范围">
           <ElRadioGroup v-model="onlyFailed" @change="loadCandidateSheets">
             <ElRadioButton :value="true">仅未达标答卷</ElRadioButton>
-            <ElRadioButton :value="false">全部已签发答卷</ElRadioButton>
+            <ElRadioButton :value="false">全部已出成绩答卷</ElRadioButton>
           </ElRadioGroup>
         </ElFormItem>
 
-        <ElFormItem label="来源答卷" required>
+        <ElFormItem label="依据答卷" required>
           <ElSelect
             v-model="form.sourceSheetIds"
             multiple
             filterable
-            placeholder="选择同一学员的 1 份或多份已签发答卷"
+            placeholder="选择同一位学员的 1 份或多份已出成绩的答卷"
             style="width: 100%"
             @change="onSelectionChange"
           >
             <ElOption
               v-for="row in candidateSheets"
               :key="row.sheetId"
-              :label="`#${row.sheetId} · 学员 ${row.traineeId} · ${row.cardCode}（终评 ${row.finalTotal ?? '-'} 分${row.sheetPass === false ? ' · 未达标' : ''}）`"
+              :label="`答卷 #${row.sheetId} · 学员 ${row.traineeId} · ${row.sessionTitle ? `${row.sessionTitle} · ` : ''}${row.cardCode}（得分 ${row.finalTotal ?? '-'}${row.sheetPass === false ? ' · 未达标' : ' · 已达标'}）`"
               :value="row.sheetId"
             />
           </ElSelect>
         </ElFormItem>
 
-        <ElFormItem label="微调题卡">
+        <ElFormItem label="练习题">
           <ElSelect
             v-model="form.assignedCardIds"
             multiple
             filterable
             clearable
             :loading="loadingCards"
-            placeholder="留空则采用服务端自动推荐的同类场景题卡"
+            placeholder="不选则使用系统自动推荐的同类情景练习题"
             style="width: 100%"
           >
             <ElOption
               v-for="card in bankCards"
               :key="card.id"
-              :label="`${card.cardCode} · ${card.title}（${card.paper} 卷）`"
+              :label="`${card.title}（${card.cardCode}）`"
               :value="card.id"
             />
           </ElSelect>
@@ -69,12 +69,12 @@
           />
         </ElFormItem>
 
-        <ElFormItem label="复训聚焦说明">
+        <ElFormItem label="训练重点">
           <ElInput
             v-model="form.focus"
             type="textarea"
             :rows="2"
-            placeholder="留空则由服务端根据错误代码自动生成聚焦说明"
+            placeholder="不填则由系统根据失分原因自动生成训练重点"
           />
         </ElFormItem>
       </ElForm>
@@ -82,7 +82,7 @@
 
     <template #footer>
       <ElButton @click="emit('update:visible', false)">取消</ElButton>
-      <ElButton type="primary" :loading="submitting" @click="submit">创建复训任务</ElButton>
+      <ElButton type="primary" :loading="submitting" @click="submit">布置复训任务</ElButton>
     </template>
   </ElDrawer>
 </template>
@@ -203,14 +203,14 @@
     })
     if (sameTrainee.length !== ids.length) {
       form.sourceSheetIds = sameTrainee
-      ElMessage.info('已自动过滤非同一学员或不同场次的答卷')
+      ElMessage.info('只能选择同一位学员在同一场次中的答卷，其他选项已自动移除')
     }
     void loadBankCardsForSession(first.sessionId)
   }
 
   async function submit() {
     if (form.sourceSheetIds.length === 0) {
-      ElMessage.warning('请至少选择 1 份来源答卷')
+      ElMessage.warning('请先选择至少 1 份答卷作为复训依据')
       return
     }
     const first = candidateSheets.value.find((r) => r.sheetId === form.sourceSheetIds[0])
@@ -227,7 +227,7 @@
         dueAt: dueAtNum
       })
       ElMessage.success(
-        `复训任务 #${created.taskId} 已指派（推荐 ${created.recommendedCardIds.length} 张题卡）`
+        `复训任务已布置给学员（共 ${created.recommendedCardIds.length} 道练习题），学员可在自己的「复训任务」中查看`
       )
       emit('created')
       emit('update:visible', false)

@@ -1,9 +1,9 @@
 <template>
   <div class="evidence-pane">
     <div class="pane-head">
-      <span class="pane-title">转写与证据核验</span>
+      <span class="pane-title">对话原文与评分依据</span>
       <ElTag v-if="activeSpan" size="small" type="warning">
-        精准定位：{{ activeSpan.ref }} [{{ activeSpan.start }}, {{ activeSpan.end }}]
+        已定位到“{{ turnKindLabel(activeSpan.ref) }}”中的依据片段
       </ElTag>
     </div>
 
@@ -16,7 +16,7 @@
       >
         <div class="turn-head">
           <ElTag size="small" :type="turn.role === 'trainee' ? 'primary' : 'info'">
-            {{ TURN_KIND_LABEL[turn.kind] || turn.kind }}
+            {{ turnKindLabel(turn.kind) }}
           </ElTag>
           <span class="turn-time">{{ formatMs(turn.tMs) }}</span>
         </div>
@@ -30,31 +30,33 @@
           </template>
         </p>
       </div>
-      <div v-if="keyTurns.length === 0" class="empty-tip">暂无对话转写记录。</div>
+      <div v-if="keyTurns.length === 0" class="empty-tip">本场暂无对话记录。</div>
     </div>
 
-    <ElDivider content-position="left">命中证据摘录</ElDivider>
-    <div v-if="evidenceQuotes.length === 0" class="empty-tip">暂无规则定位的证据摘录。</div>
+    <ElDivider content-position="left">系统定位到的评分依据</ElDivider>
+    <div v-if="evidenceQuotes.length === 0" class="empty-tip">
+      暂无系统定位到的评分依据，说明本场没有可引用的对话原文片段。
+    </div>
     <div v-else class="quote-list">
       <div v-for="(ev, idx) in evidenceQuotes" :key="idx" class="quote-item">
         <div class="flex items-center justify-between text-xs">
           <ElTag size="small" effect="plain">{{ ev.ref }}</ElTag>
-          <span class="text-gray-400">{{ ev.ruleId }}</span>
+          <span class="text-gray-400">{{ formatRuleLabel(ev.ruleId) }}</span>
         </div>
         <p v-if="ev.quote" class="quote-text">{{ ev.quote }}</p>
-        <p v-if="ev.span" class="quote-span"> span: [{{ ev.span.start }}, {{ ev.span.end }}] </p>
+        <p v-if="ev.span" class="quote-span">
+          出自“{{ turnKindLabel(ev.ref) }}”原文（第 {{ ev.span.start + 1 }}～{{ ev.span.end }} 字）
+        </p>
       </div>
     </div>
 
     <ElDivider content-position="left">作答录音回听</ElDivider>
-    <div v-if="recordings.length === 0" class="empty-tip">本答卷无上传录音。</div>
+    <div v-if="recordings.length === 0" class="empty-tip">本场答卷没有语音录音。</div>
     <div v-else class="recording-list">
       <div v-for="rec in recordings" :key="rec.id" class="recording-row">
         <div class="flex items-center justify-between text-xs mb-1">
-          <span>录音 #{{ rec.id }}（{{ rec.kind }}）</span>
-          <span class="text-gray-400"
-            >{{ rec.mimeType }} · {{ Math.round(rec.byteSize / 1024) }} KB</span
-          >
+          <span>{{ recordingLabel(rec.kind) }}</span>
+          <span class="text-gray-400">大小 {{ Math.round(rec.byteSize / 1024) }} KB</span>
         </div>
         <audio
           v-if="audioBlobUrls[rec.id]"
@@ -70,7 +72,7 @@
           :loading="loadingAudioId === rec.id"
           @click="loadAudio(rec)"
         >
-          加载受控录音
+          点击回听录音
         </ElButton>
       </div>
     </div>
@@ -89,6 +91,7 @@
   } from '@/api/training'
   import { useUserStore } from '@/store/modules/user'
   import { getTrainingBearerToken } from '@/utils/training/sseClient'
+  import { formatRuleLabel } from '@/utils/training/terminology'
 
   const TURN_KIND_LABEL: Record<string, string> = {
     question: '游客提问',
@@ -97,7 +100,25 @@
     clarify_ask: '澄清提问',
     clarify_reply: '游客澄清回复',
     draft_confirm: '确认稿',
-    final_reply: '最终答复'
+    final_reply: '最终答复',
+    persona_answer: '游客回答'
+  }
+
+  const RECORDING_KIND_LABEL: Record<string, string> = {
+    FIRST_ANSWER: '首次回答录音',
+    FINAL_REPLY: '最终答复录音',
+    first_answer: '首次回答录音',
+    final_reply: '最终答复录音'
+  }
+
+  function turnKindLabel(kind?: string | null): string {
+    if (!kind) return '对话'
+    return TURN_KIND_LABEL[kind] || kind
+  }
+
+  function recordingLabel(kind?: string | null): string {
+    if (!kind) return '作答录音'
+    return RECORDING_KIND_LABEL[kind] || `作答录音（${kind}）`
   }
 
   interface SpanRef {

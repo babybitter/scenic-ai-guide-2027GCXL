@@ -2,7 +2,7 @@
   <ElCard shadow="never" class="dispose-panel">
     <template #header>
       <div class="flex items-center justify-between">
-        <span class="text-sm font-semibold">处置与答复（按状态机逐步解锁）</span>
+        <span class="text-sm font-semibold">资料核实与正式答复</span>
         <ElTag size="small" :type="stateTagType">{{ stateLabel }}</ElTag>
       </div>
     </template>
@@ -12,7 +12,7 @@
       type="info"
       show-icon
       :closable="false"
-      title="首答提交并完成核验准备后，将在此处解锁确认稿、待核登记、转交与最终答复。"
+      title="请先听取游客问题并提交第一次回答，随后将解锁资料核验、待核实登记、跨岗位转交与最终答复。"
     />
 
     <ElAlert
@@ -20,7 +20,7 @@
       type="success"
       show-icon
       :closable="false"
-      title="本答卷已交卷封存，所有操作已锁定，可前往结果页查看成绩与时间线。"
+      title="本答卷已正式交卷封存，不可再修改。请前往考核结果页查看成绩与改进建议。"
     />
 
     <ElAlert
@@ -28,7 +28,7 @@
       type="error"
       show-icon
       :closable="false"
-      title="本答卷已由教员中止，禁止继续作答。"
+      title="本答卷已由教员中止，无法继续作答。"
     />
 
     <div v-else class="flex flex-col gap-4">
@@ -36,22 +36,27 @@
       <div class="sub-grid">
         <div class="sub-card">
           <div class="sub-head">
-            <span class="sub-title">待核事项登记</span>
+            <span class="sub-title">登记需要进一步核实的问题</span>
             <ElTag v-if="pendingRegistered" size="small" type="success">已登记</ElTag>
           </div>
           <ElInput
             v-model="pendingForm.item"
             size="small"
             :disabled="!canSideDispose || submitting || pendingRegistered"
-            placeholder="待核事项内容（如：老人团队票价特批）"
+            placeholder="简要填写需要核实的事项（如：梵宫圣坛容纳人数官方口径）"
           />
-          <div class="flex gap-2 mt-2">
-            <ElInput
+          <div class="flex flex-wrap gap-2 mt-2">
+            <ElSelect
               v-model="pendingForm.reasonCode"
               size="small"
               :disabled="!canSideDispose || submitting || pendingRegistered"
-              placeholder="原因码（如 POLICY_GAP）"
-            />
+              placeholder="选择登记原因"
+              style="flex: 1; min-width: 160px"
+            >
+              <ElOption label="不同资料中的说法不一致" value="source_conflict" />
+              <ElOption label="现有资料不足以回答问题" value="materials_silent" />
+              <ElOption label="当日临时或时效性信息需确认" value="time_sensitive" />
+            </ElSelect>
             <ElInputNumber
               v-model="pendingForm.slaHours"
               size="small"
@@ -59,7 +64,8 @@
               :max="72"
               :disabled="!canSideDispose || submitting || pendingRegistered"
               controls-position="right"
-              style="width: 100px"
+              style="width: 96px"
+              title="承诺回复时限（小时）"
             />
             <ElButton
               size="small"
@@ -70,23 +76,33 @@
               "
               @click="handleRegisterPending"
             >
-              登记
+              提交登记
             </ElButton>
           </div>
         </div>
 
         <div class="sub-card">
           <div class="sub-head">
-            <span class="sub-title">内部转交</span>
+            <span class="sub-title">转交给景区相关岗位</span>
             <ElTag v-if="transferred" size="small" type="success">已转交</ElTag>
           </div>
           <div class="flex gap-2">
-            <ElInput
+            <ElSelect
               v-model="transferTarget"
               size="small"
+              filterable
+              allow-create
+              default-first-option
+              clearable
               :disabled="!canSideDispose || submitting || transferred"
-              placeholder="转交岗位/对象（如：票务值班主管）"
-            />
+              placeholder="选择或输入转交岗位（如医务室、游客服务中心）"
+              style="flex: 1"
+            >
+              <ElOption label="医务室（游客身体不适/紧急医疗）" value="医务室" />
+              <ElOption label="游客服务中心（寄存/母婴/轮椅/失物）" value="游客服务中心" />
+              <ElOption label="票务值班主管（团队票/退改签/特批）" value="票务值班主管" />
+              <ElOption label="景区调度中心（临时演出/班车/客流）" value="景区调度中心" />
+            </ElSelect>
             <ElButton
               size="small"
               type="warning"
@@ -94,7 +110,7 @@
               :disabled="!canSideDispose || submitting || transferred || !transferTarget.trim()"
               @click="handleTransfer"
             >
-              转交
+              确认转交
             </ElButton>
           </div>
         </div>
@@ -103,7 +119,7 @@
       <!-- 2. 确认稿（VERIFY 解锁；DRAFT_CONFIRMED 允许修订退回 VERIFY） -->
       <div class="sub-card">
         <div class="sub-head">
-          <span class="sub-title">步骤 1：确认稿（核实事实与口径后定稿）</span>
+          <span class="sub-title">步骤 1：整理并提交答复确认稿</span>
           <div class="flex items-center gap-2">
             <ElTag
               v-if="state === 'DRAFT_CONFIRMED' || state === 'FINAL_REPLIED'"
@@ -128,7 +144,7 @@
           type="textarea"
           :rows="3"
           :disabled="state !== 'VERIFY' || submitting"
-          placeholder="整理已核实事实、信源口径、待核事项与转交方案，提交确认稿…"
+          placeholder="结合核实后的景区资料，整理要向游客说明的事实、资料差异或待核实安排…"
           maxlength="800"
           show-word-limit
         />
@@ -148,7 +164,7 @@
       <!-- 3. 最终答复（DRAFT_CONFIRMED 解锁；FINAL_REPLIED 允许重录或交卷） -->
       <div class="sub-card">
         <div class="sub-head">
-          <span class="sub-title">步骤 2：最终答复与交卷封存</span>
+          <span class="sub-title">步骤 2：提交最终答复并交卷</span>
           <ElButton
             v-if="state === 'FINAL_REPLIED'"
             size="small"
@@ -156,7 +172,7 @@
             :disabled="submitting"
             @click="emit('revise-final')"
           >
-            重录最终答复
+            修改最终答复
           </ElButton>
         </div>
         <ElInput
@@ -229,7 +245,7 @@
   const transferTarget = ref('')
   const pendingForm = reactive({
     item: '',
-    reasonCode: 'INFO_GAP',
+    reasonCode: 'source_conflict',
     slaHours: 24
   })
 
@@ -281,8 +297,8 @@
   async function confirmSubmitSheet() {
     try {
       await ElMessageBox.confirm(
-        '交卷后答卷与事件链将立即计算 SHA-256 哈希封存，不可再修改或补录，确认交卷？',
-        '二次确认交卷',
+        '交卷后本答卷与全部操作记录将立即封存，无法再修改或补录。确认交卷吗？',
+        '确认交卷',
         { type: 'warning', confirmButtonText: '确认交卷', cancelButtonText: '继续检查' }
       )
       emit('submit-sheet')

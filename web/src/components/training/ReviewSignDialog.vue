@@ -1,7 +1,7 @@
 <template>
   <ElDialog
     :model-value="visible"
-    title="二次确认：签发终评成绩"
+    title="确认签发最终成绩"
     width="480px"
     destroy-on-close
     @update:model-value="emit('update:visible', $event)"
@@ -15,24 +15,25 @@
       />
       <ElDescriptions :column="2" border size="small">
         <ElDescriptionsItem label="答卷编号">#{{ sheetId }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="终评总分">
+        <ElDescriptionsItem label="最终成绩">
           <strong>{{ total.toFixed(1) }}</strong> 分
         </ElDescriptionsItem>
-        <ElDescriptionsItem label="改动机器项数">{{ changedKeys.length }} 项</ElDescriptionsItem>
+        <ElDescriptionsItem label="调整评分数">{{ changedKeys.length }} 项</ElDescriptionsItem>
         <ElDescriptionsItem label="关键错误一票否决">
-          {{ criticalCodes.length > 0 ? criticalCodes.join('、') : '无关键错误' }}
+          {{ criticalCodes.length > 0 ? criticalCodes.map(formatErrorCodeLabel).join('、') : '无关键错误' }}
         </ElDescriptionsItem>
       </ElDescriptions>
     </div>
     <template #footer>
       <ElButton @click="emit('update:visible', false)">取消</ElButton>
-      <ElButton type="success" :loading="loading" @click="emit('confirm')">确认签发终评</ElButton>
+      <ElButton type="success" :loading="loading" @click="emit('confirm')">确认签发最终成绩</ElButton>
     </template>
   </ElDialog>
 </template>
 
 <script setup lang="ts">
   import type { TrainingScoreItemKey } from '@/api/training'
+  import { formatErrorCodeLabel } from '@/utils/training/terminology'
 
   defineProps<{
     visible: boolean

@@ -1,7 +1,7 @@
 <template>
   <div class="score-review-table">
     <div class="flex items-center justify-between mb-2">
-      <span class="text-sm font-semibold">十项子项四列评分对照</span>
+      <span class="text-sm font-semibold">十项能力评分对照表</span>
       <div class="flex items-center gap-2 text-xs">
         <span
           >实时总分：<strong>{{ computedTotal.toFixed(1) }}</strong> 分</span
@@ -30,29 +30,29 @@
             </ElTag>
             <span class="text-xs font-medium">{{ ITEM_LABELS[key] }}</span>
             <ElTag v-if="isDisputed(key)" size="small" type="danger" effect="plain"
-              >分歧/未通过</ElTag
+              >需重点复核</ElTag
             >
           </div>
-          <span class="text-xs text-gray-500">规则：{{ machineItem(key)?.ruleId || '-' }}</span>
+          <span class="text-xs text-gray-500">评估项：{{ formatRuleLabel(machineItem(key)?.ruleId) }}</span>
         </div>
 
         <div class="four-col-grid">
           <div class="col-cell">
-            <span class="col-label">机器建议</span>
+            <span class="col-label">系统自动评分</span>
             <ElTag size="small" :type="machineItem(key)?.pass ? 'success' : 'danger'">
               {{ machineItem(key)?.pass ? '通过' : '未通过' }}
             </ElTag>
           </div>
           <div class="col-cell">
-            <span class="col-label">主评 (a)</span>
+            <span class="col-label">主评教员</span>
             <span class="text-xs">{{ formatRaterCell('a', key) }}</span>
           </div>
           <div class="col-cell">
-            <span class="col-label">副评 (b)</span>
+            <span class="col-label">副评教员</span>
             <span class="text-xs">{{ formatRaterCell('b', key) }}</span>
           </div>
           <div class="col-cell">
-            <span class="col-label">我的判定</span>
+            <span class="col-label">当前裁定</span>
             <ElSwitch
               v-model="draft[key].pass"
               size="small"
@@ -65,7 +65,7 @@
         </div>
 
         <p v-if="machineItem(key)?.reason" class="machine-reason">
-          机评说明：{{ machineItem(key)?.reason }}
+          系统评分依据：{{ machineItem(key)?.reason }}
         </p>
 
         <div v-if="isChanged(key) && !readonly" class="reason-editor">
@@ -99,7 +99,7 @@
       show-icon
       :closable="false"
       class="mt-2"
-      title="存在改动机器建议的子项未选择理由代码或未填写备注，已禁用提交与签发。"
+      title="存在改动系统自动评分的项目未选择原因或未填写说明，请补全后再提交或签发。"
     />
 
     <div v-if="!readonly" class="action-bar">
@@ -124,7 +124,7 @@
           :disabled="missingReason"
           @click="emit('open-sign', buildSubmitItems(), computedTotal, changedKeys)"
         >
-          裁定并签发终评
+          裁定并签发最终成绩
         </ElButton>
       </div>
     </div>
@@ -138,6 +138,7 @@
     type TrainingScoreItemKey,
     type TrainingScoreItemResult
   } from '@/api/training'
+  import { formatRuleLabel } from '@/utils/training/terminology'
 
   const ITEM_LABELS: Record<TrainingScoreItemKey, string> = {
     F1: '事实与口径准确',
@@ -146,10 +147,10 @@
     C2: '回应对象一致',
     V1: '确认前执行查证',
     V2: '选中清单内证据',
-    B1: '口径/冲突/缺失边界',
-    B2: '待核登记与转交规范',
-    G1: '时限内无提示首答达标',
-    G2: '时限告知与结束语收束'
+    B1: '资料冲突与缺失边界处置',
+    B2: '待核实登记与跨岗位转交',
+    G1: '独立完成首次回答并达到要求',
+    G2: '回复时限告知与礼貌收束'
   }
 
   const REASON_OPTIONS = [

@@ -83,9 +83,7 @@
         <ElTableColumn label="首答情况" width="110">
           <template #default="{ row }">
             <ElTag v-if="row.overTime" type="danger" size="small">已超时</ElTag>
-            <ElTag v-else-if="row.firstAnswerKind" type="info" size="small">{{
-              row.firstAnswerKind
-            }}</ElTag>
+            <ElTag v-else-if="row.firstAnswerKind" type="info" size="small">{{ formatFirstAnswerKindLabel(row.firstAnswerKind) }}</ElTag>
             <span v-else class="text-xs text-gray-400">-</span>
           </template>
         </ElTableColumn>
@@ -159,6 +157,7 @@
   import {
     controlTrainingSheet,
     fetchTrainingSessionDetail,
+    issueTrainingDemoTicket,
     getTrainingSessionStreamUrl,
     type TrainingSessionRow,
     type TrainingSheetState,
@@ -171,6 +170,11 @@
     type SseClientHandle
   } from '@/utils/training/sseClient'
   import SheetStateBadge from './SheetStateBadge.vue'
+  import {
+    formatEventTypeLabel,
+    formatFirstAnswerKindLabel,
+    formatSheetStateLabel
+  } from '@/utils/training/terminology'
 
   const props = defineProps<{
     sessionId: number
@@ -200,10 +204,10 @@
   })
 
   const sseTagText = computed(() => {
-    if (sseStatus.value === 'open') return 'SSE 实时同步中'
-    if (sseStatus.value === 'reconnecting') return 'SSE 断线重连中'
-    if (sseStatus.value === 'connecting') return 'SSE 连接中'
-    return 'SSE 已断开'
+    if (sseStatus.value === 'open') return '实时同步中'
+    if (sseStatus.value === 'reconnecting') return '正在重连…'
+    if (sseStatus.value === 'connecting') return '正在连接…'
+    return '同步已断开'
   })
 
   const stats = computed(() => {
@@ -290,7 +294,7 @@
         sseStatus.value = status
       },
       onResync: () => {
-        lastEventText.value = '收到 resync，已全量对齐'
+        lastEventText.value = '已重新同步最新进度'
         void loadDetail(true)
       },
       onFrame: (frame) => {
@@ -299,9 +303,26 @@
           string,
           unknown
         >
-        lastEventText.value = `${new Date().toLocaleTimeString('zh-CN', { hour12: false })} · ${frame.event}${
-          data.type ? ` (${data.type})` : ''
-        }`
+        const frameLabelMap: Record<string, string> = {
+          state: '进度更新',
+          'key-event': '关键操作',
+          control: '教员干预',
+          score: '系统评分完成',
+          review: '教员复核更新',
+          resync: '状态对齐'
+        }
+        const frameName = frameLabelMap[frame.event] || '实时通知'
+        const stateLabelMap: Record<string, string> = {
+          pending: '待开始'
+        }
+        const rawState = typeof data.state === 'string' ? data.state : ''
+        const detailName =
+          typeof data.type === 'string'
+            ? `（${formatEventTypeLabel(data.type)}）`
+            : rawState
+              ? `（${stateLabelMap[rawState] || formatSheetStateLabel(rawState)}）`
+              : ''
+        lastEventText.value = `${new Date().toLocaleTimeString('zh-CN', { hour12: false })} · ${frameName}${detailName}`
         const sheetId = Number(data.sheetId || 0)
         if (sheetId > 0) {
           const target = sheets.value.find((item) => item.id === sheetId)
