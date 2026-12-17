@@ -12,6 +12,23 @@ import request from '@/utils/http'
  * @property {string} [sectionTitle] 章节标题。
  * @property {string} [scenicSpotName] 景点名称。
  */
+export interface GuideAsrResult {
+  text: string
+  provider: string
+  confidence: number
+  latencyMs?: number
+}
+
+/**
+ * @description 将 16 kHz 单声道 WAV 音频发送至服务端 /api/voice/asr 进行转写（支持讯飞流式听写与离线模拟）。
+ */
+export function transcribeGuideVoice(audioBase64: string, mimeType = 'audio/wav') {
+  return request.post<GuideAsrResult>({
+    url: '/api/voice/asr',
+    data: { audioBase64, mimeType }
+  })
+}
+
 export interface ChatSource {
   citationId?: string
   documentName?: string
@@ -82,6 +99,15 @@ export interface ChatAnswer {
   sources?: ChatSource[]
   digitalHuman?: DigitalHumanHint
   cached?: boolean
+  provider?: string
+  model?: string
+  serviceSource?: {
+    llmProvider: string
+    llmModel: string
+    llmDisplayName: string
+    fallbackUsed: boolean
+    fallbackReason?: string | null
+  }
   latency?: ChatLatency
   experiment?: {
     id: string

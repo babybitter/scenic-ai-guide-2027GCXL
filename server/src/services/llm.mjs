@@ -345,20 +345,61 @@ let cachedKey = "";
  * const provider = getLlmProvider();
  */
 export function getLlmProvider() {
-  const key = `${config.llm.provider}:${config.llm.model}:${config.llm.baseUrl}`;
+  const key = `${config.llm.provider}:${config.llm.model}:${config.llm.baseUrl}:${config.demoMode}`;
   if (cachedProvider && cachedKey === key) {
     return cachedProvider;
   }
 
-  const useMockFallback = config.demoMode && (!config.llm.apiKey || config.llm.provider === "mock");
-  const provider = config.llm.provider === "openai" && !useMockFallback
-    ? new OpenAiCompatibleProvider(config.llm)
-    : new MockProvider();
+  if (config.llm.provider === "openai") {
+    if (!config.llm.apiKey) {
+      if (config.demoMode) {
+        const fallback = new MockProvider();
+        logInfo("llm provider ready (demo fallback)", { provider: fallback.name, model: fallback.model });
+        cachedProvider = fallback;
+        cachedKey = key;
+        return fallback;
+      }
+      throw new LlmError(
+        "LLM_API_KEY is missing. Set LLM_PROVIDER=mock for offline demo, or provide LLM_API_KEY.",
+        { statusCode: 503, code: "LLM_API_KEY_MISSING" }
+      );
+    }
+    const provider = new OpenAiCompatibleProvider(config.llm);
+    logInfo("llm provider ready", { provider: provider.name, model: provider.model });
+    cachedProvider = provider;
+    cachedKey = key;
+    return provider;
+  }
 
+  const provider = new MockProvider();
   logInfo("llm provider ready", { provider: provider.name, model: provider.model });
   cachedProvider = provider;
   cachedKey = key;
   return provider;
+}
+
+/**
+ * @description 返回脱敏后的当前 LLM 供应商状态摘要（绝不包含 API Key）。
+ * @returns {{configuredProvider: string, activeProvider: string, model: string, isRealCloud: boolean, demoMode: boolean}} 状态摘要。
+ */
+export function describeLlmProvider() {
+  let activeProvider = "mock";
+  let model = "lingshan-mock-1";
+  try {
+    const p = getLlmProvider();
+    activeProvider = p.name;
+    model = p.model;
+  } catch {
+    activeProvider = config.llm.provider;
+    model = config.llm.model;
+  }
+  return {
+    configuredProvider: config.llm.provider,
+    activeProvider,
+    model,
+    isRealCloud: activeProvider === "openai",
+    demoMode: config.demoMode
+  };
 }
 
 /**

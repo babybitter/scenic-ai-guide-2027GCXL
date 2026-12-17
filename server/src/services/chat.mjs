@@ -64,7 +64,8 @@
 import { hybridSearch, hybridSearchAsync } from "./retrieval.mjs";
 import { getActiveKnowledgeVersion } from "./knowledgeBuild.mjs";
 import { loadKnowledgeFromSqlite } from "./knowledgeRepository.mjs";
-import { llmComplete, llmStream } from "./llm.mjs";
+import { llmComplete, llmStream, LlmError } from "./llm.mjs";
+import { config } from "../config.mjs";
 import { buildMessages } from "./prompts.mjs";
 import {
   detectSensitive,
@@ -615,6 +616,13 @@ export async function answerQuestion({
       }
       return {
         ...normalizedCached,
+        serviceSource: {
+          llmProvider: normalizedCached.provider || "mock",
+          llmModel: normalizedCached.model || "lingshan-mock-1",
+          llmDisplayName: "已保存的景区问答缓存",
+          fallbackUsed: false,
+          fallbackReason: null
+        },
         messageId: assistantMessage?.id || null,
         experiment: publicExperiment(experiment),
         cached: true,
@@ -711,28 +719,51 @@ export async function answerQuestion({
   const requireRouteStructure = mode === "route" && scenario === "grounded";
 
   const llmStart = nowMs();
-  let completion = await llmComplete({
-    messages,
-    meta,
-    maxTokens: maxTokensForMode(mode),
-    signal,
-  });
-  let answerText = normalizeAssistantText(completion.text);
-  if (!isUsableAnswer(answerText, requireRouteStructure)) {
+  let completion;
+  let answerText = "";
+  let llmFallbackUsed = false;
+  let llmFallbackReason = null;
+  try {
     completion = await llmComplete({
-      messages: [
-        ...messages,
-        {
-          role: "user",
-          content:
-            "请重新完整回答。只输出纯文本，不要使用 Markdown，不要省略路线节点。",
-        },
-      ],
+      messages,
       meta,
       maxTokens: maxTokensForMode(mode),
       signal,
     });
     answerText = normalizeAssistantText(completion.text);
+    if (!isUsableAnswer(answerText, requireRouteStructure)) {
+      completion = await llmComplete({
+        messages: [
+          ...messages,
+          {
+            role: "user",
+            content:
+              "请重新完整回答。只输出纯文本，不要使用 Markdown，不要省略路线节点。",
+          },
+        ],
+        meta,
+        maxTokens: maxTokensForMode(mode),
+        signal,
+      });
+      answerText = normalizeAssistantText(completion.text);
+    }
+  } catch (error) {
+    // 严格模式（DEMO_MODE=false）直接抛出上游异常；演示/容灾模式自动降级到景区资料本地兜底并明确标注来源。
+    if (!config.demoMode || (error instanceof LlmError && error.code === "LLM_API_KEY_MISSING")) {
+      throw error;
+    }
+    llmFallbackUsed = true;
+    llmFallbackReason = error?.code || "LLM_UPSTREAM_ERROR";
+    const fallbackRaw = scenario === "grounded"
+      ? (composeMockAnswer(meta) || fallbackAssistantText({ mode, results, locale: responseLocale }))
+      : composeMockAnswer(meta);
+    completion = {
+      text: fallbackRaw,
+      model: "lingshan-fallback-local",
+      provider: "mock",
+      usage: null
+    };
+    answerText = normalizeAssistantText(fallbackRaw);
   }
   const llmMs = nowMs() - llmStart;
   if (!isUsableAnswer(answerText, requireRouteStructure)) {
@@ -742,7 +773,25 @@ export async function answerQuestion({
     answerText = isUsableAnswer(groundedRouteFallback, requireRouteStructure)
       ? groundedRouteFallback
       : fallbackAssistantText({ mode, results, locale: responseLocale });
+    llmFallbackUsed = true;
+    llmFallbackReason = llmFallbackReason || "EMPTY_COMPLETION_FALLBACK";
   }
+  const isDeepSeek =
+    completion.provider === "openai"
+    && (/deepseek/i.test(String(config.llm.baseUrl || "")) || /^deepseek/i.test(String(completion.model || "")));
+  const serviceSource = {
+    llmProvider: isDeepSeek ? "deepseek" : completion.provider,
+    llmModel: completion.model,
+    llmDisplayName: isDeepSeek
+      ? `DeepSeek 实时生成（${completion.model}）`
+      : completion.provider === "openai"
+        ? `云端大模型实时生成（${completion.model}）`
+        : llmFallbackUsed
+          ? "本地景区资料兜底回答（云端大模型暂不可用）"
+          : "本地景区资料生成（离线模拟模式）",
+    fallbackUsed: llmFallbackUsed,
+    fallbackReason: llmFallbackReason
+  };
 
   const label = qualityLabel({ scenario, mode, emotion });
   const emotionLabel = emotionTag({ scenario, label, emotion });
@@ -790,6 +839,7 @@ export async function answerQuestion({
     citationValidation,
     provider: completion.provider,
     model: completion.model,
+    serviceSource,
     digitalHuman: mapAnswerToDigitalHumanState({
       label,
       emotion: emotionLabel,
