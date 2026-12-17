@@ -686,10 +686,13 @@ function metricDrillClause(metric, passedtrue) {
         ? " AND (f.critical_codes IS NULL OR f.critical_codes = '')"
         : " AND f.critical_codes IS NOT NULL AND f.critical_codes != ''";
     case "correctTransfer":
-      // 卡片语义：应转答卷中的正确转交；达成侧 = 正确转交，未达成侧 = 应转但未正确转交（含漏转/错转）。
+      // T-504 修复：卡片语义为全部应转答卷中的正确转交率；
+      // 达成侧 = 应转且正确转交（tf.required = 1 AND tf.correct = 1）；
+      // 未达成侧 = 应转（含存在 required=1 记录的答卷 + 冻结题卡要求转交但无转交记录的普通/紧急漏转答卷）
+      //           且未正确转交，与 computeTransferStats 分母口径 100% 一致且与达成侧互斥。
       return target === 1
         ? " AND EXISTS (SELECT 1 FROM training_transfers tf WHERE tf.sheet_id = s.id AND tf.required = 1 AND tf.correct = 1)"
-        : ` AND EXISTS (SELECT 1 FROM training_transfers tf0 WHERE tf0.sheet_id = s.id AND tf0.required = 1)
+        : ` AND (EXISTS (SELECT 1 FROM training_transfers tf0 WHERE tf0.sheet_id = s.id AND tf0.required = 1) OR ${SNAPSHOT_REQUIRES_TRANSFER})
             AND NOT EXISTS (SELECT 1 FROM training_transfers tf WHERE tf.sheet_id = s.id AND tf.required = 1 AND tf.correct = 1)`;
     case "pendingClosure":
       return target === 1
