@@ -187,7 +187,15 @@ function updateSheet(db, sheetId, fields) {
  * @returns {void}
  */
 function publishState(sheet, state) {
-  const data = { sheetId: sheet.id, cardCode: sheet.card_code, sessionId: sheet.session_id, state };
+  const data = {
+    sheetId: sheet.id,
+    cardCode: sheet.card_code,
+    sessionId: sheet.session_id,
+    state,
+    firstAnswerLimitMs: sheet.first_answer_limit_ms,
+    totalLimitMs: sheet.total_limit_ms,
+    questionEndAt: sheet.question_end_at ?? null
+  };
   publish(`sheet:${sheet.id}`, { id: null, event: "state", data });
   publish(`session:${sheet.session_id}`, { id: null, event: "state", data });
 }
@@ -796,23 +804,34 @@ export function controlSheet(sheetId, payload, body = {}) {
     if (!next) throwInvalidTransition(sheet.state, "abort");
     state = next;
   }
-  const extendMs = Number(body?.extendMs);
-  if (action === "extend" && (!Number.isInteger(extendMs) || extendMs <= 0)) {
-    const error = new Error("extend 动作必须携带正整数 extendMs。");
-    error.statusCode = 400;
-    error.code = "CONTROL_ACTION_INVALID";
-    throw error;
+  const hasExtendMs = body?.extendMs !== undefined && body?.extendMs !== null;
+  const hasExtendFirstMs = body?.extendFirstMs !== undefined && body?.extendFirstMs !== null;
+  const extendMs = hasExtendMs ? Number(body.extendMs) : 0;
+  const extendFirstMs = hasExtendFirstMs ? Number(body.extendFirstMs) : 0;
+  if (action === "extend") {
+    if ((!hasExtendMs && !hasExtendFirstMs) || (hasExtendMs && (!Number.isInteger(extendMs) || extendMs <= 0)) || (hasExtendFirstMs && (!Number.isInteger(extendFirstMs) || extendFirstMs <= 0))) {
+      const error = new Error("extend 动作必须携带正整数 extendMs 或 extendFirstMs。");
+      error.statusCode = 400;
+      error.code = "CONTROL_ACTION_INVALID";
+      throw error;
+    }
   }
-  const extendFirstMs = Number(body?.extendFirstMs);
   const firstAnswerExtendable = PRE_FIRST_ANSWER_STATES.includes(sheet.state)
     && Number.isInteger(extendFirstMs) && extendFirstMs > 0;
+  const nextTotalLimitMs = action === "extend"
+    ? Math.max(sheet.total_limit_ms + (extendMs > 0 ? extendMs : 0), firstAnswerExtendable ? sheet.first_answer_limit_ms + extendFirstMs : 0)
+    : sheet.total_limit_ms;
+  const nextFirstLimitMs = firstAnswerExtendable
+    ? sheet.first_answer_limit_ms + extendFirstMs
+    : sheet.first_answer_limit_ms;
   const frames = [];
   const apply = db.transaction(() => {
     if (action === "abort") updateSheet(db, sheet.id, { state });
     if (action === "extend") {
-      const fields = { total_limit_ms: sheet.total_limit_ms + extendMs };
-      if (firstAnswerExtendable) fields.first_answer_limit_ms = sheet.first_answer_limit_ms + extendFirstMs;
-      updateSheet(db, sheet.id, fields);
+      updateSheet(db, sheet.id, {
+        total_limit_ms: nextTotalLimitMs,
+        ...(firstAnswerExtendable ? { first_answer_limit_ms: nextFirstLimitMs } : {})
+      });
     }
     // T-315 B（P0-3）：监考控制（暂停/继续/延时/中止）不再写入 HINT_SHOW 行为事件——
     // 控制动作不是答题提示，不得让 G1"无提示首答"失败。审计保留在管理审计日志
@@ -820,8 +839,24 @@ export function controlSheet(sheetId, payload, body = {}) {
   });
   apply();
   publishFrames(frames);
-  publish(`sheet:${sheet.id}`, { id: null, event: "control", data: { sheetId: sheet.id, control: action } });
-  publish(`session:${sheet.session_id}`, { id: null, event: "control", data: { sheetId: sheet.id, control: action } });
+  publish(`sheet:${sheet.id}`, {
+    id: null,
+    event: "control",
+    data: {
+      sheetId: sheet.id,
+      control: action,
+      ...(action === "extend" ? { totalLimitMs: nextTotalLimitMs, firstAnswerLimitMs: nextFirstLimitMs } : {})
+    }
+  });
+  publish(`session:${sheet.session_id}`, {
+    id: null,
+    event: "control",
+    data: {
+      sheetId: sheet.id,
+      control: action,
+      ...(action === "extend" ? { totalLimitMs: nextTotalLimitMs, firstAnswerLimitMs: nextFirstLimitMs } : {})
+    }
+  });
   if (action === "abort") publishState(sheet, state);
   recordAdminAudit({
     actorId: payload?.uid ? String(payload.uid) : "",
@@ -830,12 +865,16 @@ export function controlSheet(sheetId, payload, body = {}) {
     targetType: "training_sheet",
     targetId: String(sheet.id),
     status: "success",
-    details: { extendMs: action === "extend" ? extendMs : null, reason: body?.reason || "" }
+    details: {
+      extendMs: action === "extend" ? extendMs : null,
+      extendFirstMs: action === "extend" && firstAnswerExtendable ? extendFirstMs : null,
+      reason: body?.reason || ""
+    }
   });
   const result = { sheetId: sheet.id, state, action };
   if (action === "extend") {
-    result.totalLimitMs = sheet.total_limit_ms + extendMs;
-    if (firstAnswerExtendable) result.firstAnswerLimitMs = sheet.first_answer_limit_ms + extendFirstMs;
+    result.totalLimitMs = nextTotalLimitMs;
+    result.firstAnswerLimitMs = nextFirstLimitMs;
   }
   return result;
 }
@@ -865,6 +904,9 @@ export async function getSheetView(sheetId, payload) {
     // T-315 I：服务端时刻随视图下发，学员端每次刷新做时钟漂移检查（>2s 重同步）。
     serverNowMs: Date.now(),
     cardCode: sheet.card_code,
+    cardTitle: snapshot.title || "",
+    scenarioCode: snapshot.scenarioCode || "",
+    timeLimitReason: snapshot.timeLimits?.time_limit_reason || null,
     bankVersion: sheet.bank_version,
     indexVersion: sheet.index_version,
     state: sheet.state,

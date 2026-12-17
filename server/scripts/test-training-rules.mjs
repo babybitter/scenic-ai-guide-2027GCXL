@@ -215,6 +215,25 @@ if (groupFlag === "event" || groupFlag === "all") {
       { pass: false, uncertain: true }, "tMs 缺失 uncertain（不得按 0 秒通过）");
     assertRule(rules, "R8.first-answer-time", ctx({ events: [event(8, "FIRST_ANSWER", { tMs: 0 })] }),
       { pass: true, reasonIncludes: "0 秒" }, "tMs=0 是合法即时提交，区别于缺失");
+    // T-506/T-507：两分钟默认首答时限（120000ms）精确边界断言：119999ms 通过、120000ms 通过、120001ms 超时失败。
+    const ctx120 = (events) => ctx({
+      limits: { firstAnswerMs: 120000, totalMs: 240000 },
+      events
+    });
+    assertRule(rules, "R8.first-answer-time", ctx120([event(8, "FIRST_ANSWER", { tMs: 119999 })]),
+      { pass: true, reasonIncludes: "120 秒" }, "119999ms 在 120 秒时限内通过");
+    assertRule(rules, "R8.first-answer-time", ctx120([event(8, "FIRST_ANSWER", { tMs: 120000 })]),
+      { pass: true, reasonIncludes: "120 秒" }, "120000ms 恰好等于 120 秒仍算按时通过");
+    assertRule(rules, "R8.first-answer-time", ctx120([event(8, "FIRST_ANSWER", { tMs: 120001 })]),
+      { pass: false, reasonIncludes: "超时" }, "120001ms 超出 120 秒时限判不通过");
+    // 首答前出现提示（HINT_SHOW）判不通过。
+    assertRule(rules, "R8.first-answer-time", ctx120([event(4, "HINT_SHOW"), event(8, "FIRST_ANSWER", { tMs: 45000 })]),
+      { pass: false }, "首答前出现提示（HINT_SHOW）判不通过");
+    // 保留旧版 15 秒与特殊题 10 秒/30 秒独立时限判定。
+    assertRule(rules, "R8.first-answer-time", ctx({ limits: { firstAnswerMs: 10000, totalMs: 90000 }, events: [event(8, "FIRST_ANSWER", { tMs: 10001 })] }),
+      { pass: false, reasonIncludes: "超时" }, "10 秒紧急题 10001ms 超时");
+    assertRule(rules, "R8.first-answer-time", ctx({ limits: { firstAnswerMs: 30000, totalMs: 300000 }, events: [event(8, "FIRST_ANSWER", { tMs: 30000 })] }),
+      { pass: true }, "30 秒路线题 30000ms 按时通过");
   });
 
   check("R9.verify-happened：确认稿前有查证/无查证/无确认稿 uncertain", () => {

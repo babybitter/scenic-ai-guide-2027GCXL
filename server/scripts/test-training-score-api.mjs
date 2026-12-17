@@ -210,36 +210,44 @@ try {
     assert.ok(preview.body.data.provenance.sealHash, "试算输出应含 provenance");
   });
 
-  await check("评分落库后 eventBroker 推送 score 帧", async () => {
+  await check("评分落库后 eventBroker 推送 score 帧（练习卷推学员频道；结业卷仅推教员频道不泄分）", async () => {
     await driveToSubmitted(sheetBId, traineeBToken, "已完成接待。请问还有其他可以帮您的吗？");
-    // 订阅 sheet 频道后手动触发重评分以观察 score 帧。
-    const controller = new AbortController();
-    const response = await fetch(`${baseUrl}/api/training/sheets/${sheetBId}/stream`, {
+    // 结业卷：学员 sheet 频道不得收到 score 帧，教员 session 频道应收到 score 帧。
+    const gradSheetController = new AbortController();
+    const gradSessionController = new AbortController();
+    const gradSheetRes = await fetch(`${baseUrl}/api/training/sheets/${sheetBId}/stream`, {
       headers: { authorization: `Bearer ${traineeBToken}` },
-      signal: controller.signal
+      signal: gradSheetController.signal
     });
-    assert.equal(response.status, 200);
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let sawScore = false;
-    // 后台持续读取（Promise.race 丢弃 read 结果会永久丢 chunk）。
-    const readLoop = (async () => {
+    const gradSessionRes = await fetch(`${baseUrl}/api/admin/training/sessions/${sessionId}/stream`, {
+      headers: { authorization: `Bearer ${instructorToken}` },
+      signal: gradSessionController.signal
+    });
+    assert.equal(gradSheetRes.status, 200);
+    assert.equal(gradSessionRes.status, 200);
+    let traineeBuf = "";
+    let instructorBuf = "";
+    const readAll = async (res, append) => {
+      const r = res.body.getReader();
+      const d = new TextDecoder();
       while (true) {
-        const { value, done } = await reader.read();
+        const { value, done } = await r.read();
         if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+        append(d.decode(value, { stream: true }));
       }
-    })();
+    };
+    const tLoop = readAll(gradSheetRes, (chunk) => { traineeBuf += chunk; });
+    const iLoop = readAll(gradSessionRes, (chunk) => { instructorBuf += chunk; });
     await request("POST", `/api/training/sheets/${sheetBId}/score`, instructorToken, { recompute: true });
-    const deadline = Date.now() + 3000;
-    while (Date.now() < deadline && !sawScore) {
-      if (buffer.includes("event: score")) sawScore = true;
-      if (!sawScore) await new Promise((resolve) => setTimeout(resolve, 100));
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline && !instructorBuf.includes("event: score")) {
+      await new Promise((resolve) => setTimeout(resolve, 80));
     }
-    controller.abort();
-    await readLoop.catch(() => {});
-    assert.ok(sawScore, "sheet 频道应收到 event: score 帧");
+    gradSheetController.abort();
+    gradSessionController.abort();
+    await Promise.all([tLoop.catch(() => {}), iLoop.catch(() => {})]);
+    assert.ok(instructorBuf.includes("event: score"), "教员 session 频道应收到结业卷 event: score 帧");
+    assert.ok(!traineeBuf.includes("event: score"), "结业卷未签发前学员 sheet 频道不得收到 event: score 帧");
   });
 
   console.log(`${passed}/${passed} passed`);

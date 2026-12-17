@@ -545,6 +545,8 @@ export async function handleTrainingRoute(req, res, url, ctx = {}) {
           "content-type": audio.mimeType,
           "content-length": String(audio.body.length),
           "x-tts-hash": audio.hash,
+          "x-audio-source": audio.provider || "mock",
+          "x-audio-is-speech": audio.isRealSpeech ? "true" : "false",
           "cache-control": "private, max-age=86400"
         });
         res.end(audio.body);
