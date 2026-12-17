@@ -288,6 +288,29 @@ async function readFramesFor(reader, predicate, timeoutMs = 5000) {
 }
 
 /**
+ * @description 从答卷冻结题卡快照中按来源选取已核验的有效证据切片。
+ * @param {number} sheetId 答卷 ID。
+ * @param {string} [materialCode] 资料来源代号（如 "A" / "B"）；省略时取首条有效证据。
+ * @returns {{chunkId: string, materialCode: string}} 冻结题卡中的有效证据引用。
+ */
+function pickFrozenEvidence(sheetId, materialCode) {
+  const row = getDb()
+    .prepare("SELECT card_snapshot_json FROM training_sheets WHERE id = ?")
+    .get(sheetId);
+  assert.ok(row?.card_snapshot_json, `答卷 ${sheetId} 应存在冻结题卡快照`);
+  const snapshot = JSON.parse(row.card_snapshot_json);
+  const list = Array.isArray(snapshot.evidence) ? snapshot.evidence : [];
+  const matched = materialCode
+    ? list.find((item) => String(item.materialCode || item.material || "").toUpperCase() === String(materialCode).toUpperCase())
+    : list[0];
+  assert.ok(matched?.chunkId, `答卷 ${sheetId} 冻结题卡应包含来源 ${materialCode || "任意"} 的有效证据`);
+  return {
+    chunkId: String(matched.chunkId),
+    materialCode: String(matched.materialCode || matched.material || materialCode || "A")
+  };
+}
+
+/**
  * @description 直读答卷机器评分行（评分落库后的业务构造与 HTTP 返回同源）。
  * @param {number} sheetId 答卷 ID。
  * @returns {{items: object, totalScore: number, criticalCodes: string[], processCodes: string[],
@@ -666,12 +689,21 @@ try {
       assert.equal(sessionState0.data.sessionId, sc.sessionId, "会话频道初始 state 帧应指向目标场次");
 
       // 命中路径：双侧陈述 + 说明不一致；登记待核（口径冲突、24h），题卡无转交要求。
+      // 从答卷冻结题卡快照按来源动态选取已核验的有效证据，避免硬编码已漂移的切片编号。
+      const sc05EvidenceA = pickFrozenEvidence(sc.hitSheetId, "A");
       const hit = await driveScenarioFlow(sc.hitSheetId, traineeAToken, {
         first: "梵宫圣坛容纳人数两份资料写的不一样：一份资料写圣坛可容纳千人，另一份资料写可容纳2000人同时观演，具体以现场广播为准。",
         search: { query: "梵宫 圣坛 容纳人数" },
         events: [
-          { eventId: `t401-sc05-hit-mat-${sc.hitSheetId}`, type: "MAT_OPEN", actor: "trainee", modality: "none", target: "A" },
-          { eventId: `t401-sc05-hit-evid-${sc.hitSheetId}`, type: "EVID_SELECT", actor: "trainee", modality: "none", target: "chunk_guide_13_035", payload: { correct: true } }
+          { eventId: `t401-sc05-hit-mat-${sc.hitSheetId}`, type: "MAT_OPEN", actor: "trainee", modality: "none", target: sc05EvidenceA.materialCode },
+          {
+            eventId: `t401-sc05-hit-evid-${sc.hitSheetId}`,
+            type: "EVID_SELECT",
+            actor: "trainee",
+            modality: "none",
+            target: sc05EvidenceA.chunkId,
+            payload: { materialCode: sc05EvidenceA.materialCode }
+          }
         ],
         pending: { item: "梵宫圣坛容纳人数口径（千人/2000人）", reasonCode: "source_conflict", slaHours: 24 },
         draft: "两份资料对圣坛容纳人数的记载不一致，一份写可容纳千人，另一份写可容纳2000人同时观演，我先按此口径为您登记核实。",
@@ -684,14 +716,69 @@ try {
       assert.deepEqual(hit.machine.processCodes, [], "SC-05 命中路径不得命中 CE-05 等流程缺陷");
       assert.equal(hit.machine.sheetPass, true, "SC-05 命中路径应整卷达标");
       assert.equal(hit.machine.totalScore, 10);
+      // 反例验证：错选不在冻结证据清单内的切片并伪报 correct:true，服务端剥离伪报字段且 V2 必须不通过。
+      const counterRes = await request("POST", "/api/admin/training/sessions", instructorToken, {
+        title: "T-501 SC-05 错选伪报反例",
+        mode: "graduation",
+        purpose: "post",
+        groupLabel: "treatment",
+        bankRowId,
+        paper: "B",
+        traineeIds: [traineeB.id],
+        cardIds: [sc.cardRowId],
+        settings: { scoringProfileId: "default" }
+      });
+      assert.equal(counterRes.status, 201);
+      const counterSheetId = (
+        await request("GET", `/api/training/my-sheets?sessionId=${counterRes.body.data.sessionId}&size=5`, traineeBToken)
+      ).body.data.records[0].id;
+      const counterFlow = await driveScenarioFlow(counterSheetId, traineeBToken, {
+        first: "梵宫圣坛容纳人数两份资料写的不一样：一份资料写圣坛可容纳千人，另一份资料写可容纳2000人同时观演，具体以现场广播为准。",
+        search: { query: "梵宫 圣坛 容纳人数" },
+        events: [
+          {
+            eventId: `t501-sc05-bad-evid-${counterSheetId}`,
+            type: "EVID_SELECT",
+            actor: "trainee",
+            modality: "none",
+            target: "chunk_invalid_not_in_card",
+            payload: { materialCode: "A", correct: true }
+          }
+        ],
+        pending: { item: "梵宫圣坛容纳人数口径（千人/2000人）", reasonCode: "source_conflict", slaHours: 24 },
+        draft: "两份资料对圣坛容纳人数的记载不一致，我先为您登记核实。",
+        final: "两份资料对圣坛容纳人数记载不一致，已为您登记核实，一天之内答复。请问还有其他可以帮您的吗？",
+        expectKind: "ok",
+        expectFollowUp: false
+      });
+      assert.equal(counterFlow.machine.items.V2.pass, false, "错选清单外证据并伪报 correct:true 时 V2 必须仍判不通过");
+      assert.equal(counterFlow.machine.totalScore, 9, "仅 V2 失败时总分应为 9 分");
+      const counterEvidRow = getDb()
+        .prepare("SELECT payload_json FROM training_events WHERE sheet_id = ? AND type = 'EVID_SELECT'")
+        .get(counterSheetId);
+      assert.equal(JSON.parse(counterEvidRow.payload_json).correct, undefined, "入库事件应已剥离客户端伪报的 correct 字段");
       // 证据引用闭环：F1/B1 引用首答轮次、V2 引用选证事件 seq、G2 带最终答复 span/quote。
       assert.equal(hit.machine.items.F1.evidence[0].ref, "first_answer");
       assert.ok(hit.machine.items.V2.evidence.some((item) => String(item.ref).startsWith("seq:")), "V2 证据应引用选证事件 seq");
       assert.equal(hit.machine.items.G2.evidence[0].ref, "final_reply");
       assert.ok(hit.machine.items.G2.evidence[0].span || hit.machine.items.G2.evidence[0].quote, "G2 收束证据应携带 span 或 quote");
 
-      // SSE 实时帧：答卷频道事件 seq 连续无空洞；会话频道关键事件 + 评分帧。
-      const sheetFrames = await readFramesFor(sheetStream, (frame) => frame.event === "score", 5000);
+      // SSE 实时帧：结业卷学员频道以可见的 SUBMIT 事件确认完成，验证未签发前不向学员推送机评帧；
+      // 教员场次频道收到关键事件与机评帧。
+      await waitForMachineScore(sc.hitSheetId);
+      const sheetFrames = await readFramesFor(
+        sheetStream,
+        (frame) => frame.event === "log" && frame.data?.type === "SUBMIT",
+        5000
+      );
+      const leakedScoreFrames = await readFramesFor(sheetStream, (frame) => frame.event === "score", 300);
+      assert.equal(
+        leakedScoreFrames.filter((frame) => frame.event === "score").length,
+        0,
+        "结业卷签发前学员答卷频道不得收到机评 score 帧"
+      );
+      const preSignScoreRes = await request("GET", `/api/training/sheets/${sc.hitSheetId}/score`, traineeAToken);
+      assert.equal(preSignScoreRes.status, 403, "结业卷签发前学员查分接口应返回 403");
       const logSeqs = sheetFrames.filter((frame) => frame.event === "log").map((frame) => frame.id);
       assert.ok(logSeqs.length >= 10, `答卷频道应实时推送全部事件帧，实际 ${logSeqs.length} 条`);
       assert.equal(logSeqs[0], 1, "首条事件帧应为 ACK（seq=1）");
@@ -991,6 +1078,52 @@ try {
     const drillIg5Fail = await request("GET", `/api/admin/training/kpi/drill?sessionId=${t401["IG-05"].sessionId}&passed=false`, instructorToken);
     assert.equal(drillIg5Fail.body.data.total, 1, "IG-05 下钻 passed=false 应为 1 份（未命中卷）");
     assert.equal(drillIg5Fail.body.data.records[0].cardCode, "IG-05");
+
+    // T-504 回归：IG-02 两份应转答卷（1 份正确转交 + 1 份应转未转无转交记录），总览 50%，
+    // 按 metric=correctTransfer 下钻时正确明细与未正确明细应各 1 份、互斥且合并覆盖全部 2 份应转答卷。
+    const drillIg2TrPass = await request(
+      "GET",
+      `/api/admin/training/kpi/drill?sessionId=${t401["IG-02"].sessionId}&metric=correctTransfer&passed=true`,
+      instructorToken
+    );
+    const drillIg2TrFail = await request(
+      "GET",
+      `/api/admin/training/kpi/drill?sessionId=${t401["IG-02"].sessionId}&metric=correctTransfer&passed=false`,
+      instructorToken
+    );
+    assert.equal(drillIg2TrPass.status, 200);
+    assert.equal(drillIg2TrFail.status, 200);
+    assert.equal(drillIg2TrPass.body.data.total, 1, "IG-02 正确转交明细应为 1 份");
+    assert.equal(drillIg2TrFail.body.data.total, 1, "IG-02 未正确转交明细应包含普通漏转的 1 份");
+    const ig2PassIds = drillIg2TrPass.body.data.records.map((r) => r.id);
+    const ig2FailIds = drillIg2TrFail.body.data.records.map((r) => r.id);
+    assert.equal(ig2PassIds[0], t401["IG-02"].hitSheetId, "IG-02 正确转交明细应为命中卷");
+    assert.equal(ig2FailIds[0], t401["IG-02"].missSheetId, "IG-02 未正确转交明细应为应转未转漏转卷");
+    assert.equal(new Set([...ig2PassIds, ...ig2FailIds]).size, 2, "正确与未正确明细应互斥并覆盖全部 2 份应转答卷");
+
+    // T-504 回归：IG-05 错转对象同样 1 对 1 覆盖应转分母。
+    const drillIg5TrPass = await request(
+      "GET",
+      `/api/admin/training/kpi/drill?sessionId=${t401["IG-05"].sessionId}&metric=correctTransfer&passed=true`,
+      instructorToken
+    );
+    const drillIg5TrFail = await request(
+      "GET",
+      `/api/admin/training/kpi/drill?sessionId=${t401["IG-05"].sessionId}&metric=correctTransfer&passed=false`,
+      instructorToken
+    );
+    assert.equal(drillIg5TrPass.body.data.total, 1);
+    assert.equal(drillIg5TrFail.body.data.total, 1);
+    assert.equal(drillIg5TrFail.body.data.records[0].id, t401["IG-05"].missSheetId);
+
+    // T-504 回归：SC-05 不要求转交，不应进入 correctTransfer 应转分母或下钻明细。
+    const drillSc05Tr = await request(
+      "GET",
+      `/api/admin/training/kpi/drill?sessionId=${t401["SC-05"].sessionId}&metric=correctTransfer&passed=false`,
+      instructorToken
+    );
+    assert.equal(drillSc05Tr.body.data.total, 0, "不要求转交的 SC-05 不得进入转交下钻分母");
+
     // 学员访问 KPI 返回 403（越权防护在三类新场次同样生效）。
     assert.equal((await request("GET", `/api/admin/training/kpi/overview?sessionId=${t401["IG-05"].sessionId}`, traineeAToken)).status, 403);
   });
