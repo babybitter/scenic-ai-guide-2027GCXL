@@ -90,7 +90,9 @@ declare namespace Api {
     interface LoginParams {
       userName: string
       password: string
-      role: 'admin' | 'operator' | 'visitor' | 'instructor' | 'trainee'
+      role: string
+      remember?: boolean
+      credential?: string
     }
 
     /**
@@ -98,6 +100,7 @@ declare namespace Api {
      */
     interface LoginResponse {
       token: string
+      credential?: string
       refreshToken: string
     }
 

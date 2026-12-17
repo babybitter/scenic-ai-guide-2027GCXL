@@ -61,9 +61,12 @@
         >
         <ElTableColumn :label="t('app.actions')" width="250" fixed="right"
           ><template #default="{ row }"
-            ><ElButton link type="primary" @click="openPermission(row)">{{
-              t('app.rolePermissions')
-            }}</ElButton
+            ><ElButton
+              link
+              type="primary"
+              :disabled="row.roleCode === 'admin'"
+              @click="openPermission(row)"
+              >{{ t('app.rolePermissions') }}</ElButton
             ><ElButton link type="primary" @click="openEdit(row)">{{ t('app.edit') }}</ElButton
             ><ElButton link type="danger" :disabled="isBuiltIn(row)" @click="remove(row)">{{
               t('app.usersDelete')
@@ -117,6 +120,7 @@
       <p class="permission-hint">{{ t('app.rolePermissionHint') }}</p>
       <ElTree
         ref="treeRef"
+        :key="permissionRoleId"
         :data="permissionOptions"
         node-key="id"
         show-checkbox
@@ -134,7 +138,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref } from 'vue'
+  import { computed, onActivated, onMounted, reactive, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import {
@@ -177,6 +181,16 @@
         { id: '/guide/map', label: t('app.navGuideMap') }
       ]
     },
+    {
+      id: '/admin/training',
+      label: t('app.navTraining'),
+      disabled: roles.value.some(
+        (role) => role.roleId === permissionRoleId.value && role.roleCode === 'trainee'
+      )
+    },
+    { id: '/training', label: t('app.navTrainingLobby') },
+    { id: '/admin/digital-human', label: t('app.navDigitalHuman') },
+    { id: '/admin/analytics', label: t('app.navAnalytics') },
     { id: '/admin/knowledge', label: t('app.navKnowledge') },
     { id: '/admin/operation', label: t('app.navOperation') },
     { id: '/system/user', label: t('menus.system.user') },
@@ -228,7 +242,7 @@
     dialogVisible.value = true
   }
   function isBuiltIn(row: AdminRole) {
-    return ['admin', 'operator', 'visitor'].includes(row.roleCode)
+    return ['admin', 'operator', 'visitor', 'instructor', 'trainee'].includes(row.roleCode)
   }
   async function save() {
     if (!form.roleName.trim() || !form.roleCode.trim()) {
@@ -250,14 +264,22 @@
   }
   function openPermission(row: AdminRole) {
     permissionRoleId.value = row.roleId
-    selectedPermissions.value = row.permissions || []
+    selectedPermissions.value = [...row.permissions]
     permissionVisible.value = true
+    nextTick(() => treeRef.value?.setCheckedKeys(selectedPermissions.value))
   }
   async function savePermissions() {
     permissionSaving.value = true
     try {
       const keys = (treeRef.value?.getCheckedKeys?.() || []) as string[]
-      await updateAdminRolePermissions(permissionRoleId.value, keys)
+      const visible = new Set(
+        permissionOptions.value.flatMap((item) => [
+          item.id,
+          ...(item.children || []).map((child) => child.id)
+        ])
+      )
+      const other = selectedPermissions.value.filter((key) => !visible.has(key))
+      await updateAdminRolePermissions(permissionRoleId.value, [...keys, ...other])
       permissionVisible.value = false
       ElMessage.success(t('app.rolePermissionsSaved'))
       await load()
@@ -277,11 +299,20 @@
       await deleteAdminRole(row.roleId)
       ElMessage.success(t('app.usersDeleted'))
       await load()
-    } catch {
-      /* cancelled */
+    } catch (error) {
+      if (error !== 'cancel' && error !== 'close') ElMessage.error(t('app.roleSaveFailed'))
     }
   }
-  onMounted(load)
+  let mounted = false
+  onMounted(() => {
+    void load()
+    nextTick(() => {
+      mounted = true
+    })
+  })
+  onActivated(() => {
+    if (mounted) void load()
+  })
 </script>
 
 <style scoped lang="scss">

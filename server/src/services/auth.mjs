@@ -10,7 +10,7 @@
  * @description 通过签名、有效期和账号状态验证的身份载荷。
  * @property {string} sub Token 主体名称。
  * @property {string} uid 用户 ID。
- * @property {"admin"|"operator"|"visitor"} role 用户角色。
+ * @property {string} role 用户角色。
  * @property {number} exp 过期 Unix 秒时间戳。
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -39,12 +39,6 @@ const REGISTER_PASSWORD_MIN_LENGTH = 6;
  * @type {number} 注册密码最长字符数。
  */
 const REGISTER_PASSWORD_MAX_LENGTH = 128;
-/**
- * @description 定义登录页面允许提交的角色代码集合。
- * @type {Set<string>} 登录页面允许提交的角色代码。
- */
-const LOGIN_ROLES = new Set(["admin", "operator", "visitor", "instructor", "trainee"]);
-
 /**
  * @description 注册一个游客角色账号，并限制头像为内置安全资源。
  * @param {object} [input={}] 注册输入。
@@ -96,7 +90,8 @@ export function register(input = {}) {
  * @description 校验账号密码、用户选择角色及角色启用状态，并签发 8 小时 Token。
  * @param {string} username 登录名。
  * @param {string} password 明文密码。
- * @param {"admin"|"operator"|"visitor"} expectedRole 登录页选择的角色。
+ * @param {string} expectedRole 登录页选择的角色。
+ * @param {{remember?: boolean, credential?: string}} [options] 按角色保留登录凭据。
  * @returns {{token: string, user: {id: string, username: string, displayName: string, role: string, avatar: string}}|null} 登录结果；账号或密码错误时返回 `null`。
  * @throws {Error & {statusCode: number, code: string}} 角色无效、不匹配或已禁用时分别抛出
  * `LOGIN_ROLE_INVALID`、`LOGIN_ROLE_MISMATCH` 或 `LOGIN_ROLE_DISABLED`。
@@ -104,20 +99,22 @@ export function register(input = {}) {
  * const result = login("admin", "admin123", "admin");
  * if (!result) throw new Error("invalid credentials");
  */
-export function login(username, password, expectedRole) {
+export function login(username, password, expectedRole, { remember, credential } = {}) {
   const role = String(expectedRole || "").trim();
-  if (!LOGIN_ROLES.has(role)) {
+  const db = getDb();
+  if (!role || !db.prepare("SELECT 1 FROM system_roles WHERE role_code = ?").get(role)) {
     const error = new Error("A valid login role is required.");
     error.statusCode = 400;
     error.code = "LOGIN_ROLE_INVALID";
     throw error;
   }
 
-  const db = getDb();
   const user = db
     .prepare("SELECT * FROM admin_users WHERE username = ? AND status = 'active'")
     .get(String(username || ""));
-  if (!user || !verifyPassword(String(password || ""), user.password_hash)) {
+  if (!user || !(credential
+    ? validRememberedCredential(user, credential)
+    : verifyPassword(String(password || ""), user.password_hash))) {
     return null;
   }
   if (user.role !== role) {
@@ -145,6 +142,7 @@ export function login(username, password, expectedRole) {
 
   return {
     token,
+    ...(remember === true ? { credential: rememberCredential(user) } : {}),
     user: {
       id: user.id,
       username: user.username,
@@ -153,6 +151,19 @@ export function login(username, password, expectedRole) {
       avatar: user.avatar || ""
     }
   };
+}
+
+// 与普通访问令牌分域。记住登录只保存凭据，修改密码、账号或角色后原凭据失效。
+function rememberCredential(user, expires = Date.now() + 30 * 86400000) {
+  const proof = sign(JSON.stringify(["remember-v1", user.id, user.username, user.role, user.password_hash, expires]));
+  return String(expires) + "." + proof;
+}
+
+function validRememberedCredential(user, credential) {
+  if (typeof credential !== "string" || credential.length > 100) return false;
+  const expires = Number(credential.split(".")[0]);
+  return Number.isSafeInteger(expires) && expires > Date.now() &&
+    safeEqual(credential, rememberCredential(user, expires));
 }
 
 /**

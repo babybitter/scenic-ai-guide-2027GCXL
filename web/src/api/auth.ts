@@ -4,6 +4,15 @@
  */
 import request from '@/utils/http'
 
+export interface LoginRole {
+  roleCode: string
+  roleName: string
+}
+
+export function fetchLoginRoles() {
+  return request.get<LoginRole[]>({ url: '/api/auth/roles', showErrorMessage: false })
+}
+
 /**
  * @description 使用账号、密码和角色登录。
  * @param {Api.Auth.LoginParams} params 登录参数。
@@ -17,7 +26,9 @@ export function fetchLogin(params: Api.Auth.LoginParams) {
     data: {
       username: params.userName,
       password: params.password,
-      role: params.role
+      role: params.role,
+      remember: params.remember,
+      credential: params.credential
     }
   })
 }

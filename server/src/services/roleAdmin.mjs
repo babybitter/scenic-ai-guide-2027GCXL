@@ -199,6 +199,9 @@ export function updateRole(id, input = {}) {
   const db = getDb();
   const roleName = input.roleName !== undefined ? String(input.roleName).trim() : row.role_name;
   const roleCode = input.roleCode !== undefined ? String(input.roleCode).trim() : row.role_code;
+  if (!roleName || roleCode !== row.role_code) {
+    throw Object.assign(new Error("角色名称不能为空，角色代码不能修改。"), { statusCode: 400, code: "ROLE_INVALID" });
+  }
   const description = input.description !== undefined ? String(input.description).trim() : row.description;
   const enabled = input.enabled === undefined ? row.enabled : input.enabled ? 1 : 0;
   db.prepare(
@@ -241,6 +244,9 @@ export function deleteRole(id) {
     error.statusCode = 400;
     error.code = "ROLE_PROTECTED";
     throw error;
+  }
+  if (getDb().prepare("SELECT 1 FROM admin_users WHERE role = ? LIMIT 1").get(row.role_code)) {
+    throw Object.assign(new Error("请先为使用该角色的用户分配其他角色。"), { statusCode: 409, code: "ROLE_IN_USE" });
   }
   getDb().prepare("DELETE FROM system_roles WHERE id = ?").run(id);
   return { roleId: Number(id) };

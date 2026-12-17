@@ -10,20 +10,6 @@
         <div class="form">
           <h2 class="title">{{ $t('login.title') }}</h2>
           <p class="sub-title">{{ $t('login.subTitle') }}</p>
-          <section v-if="demoAccounts.length" class="demo-accounts" aria-label="本机演示账号">
-            <div class="demo-caption">演示账号 · 点击填入账号和密码</div>
-            <button
-              v-for="item in demoAccounts"
-              :key="item.key"
-              type="button"
-              :aria-pressed="formData.account === item.key"
-              @click="setupAccount(item.key)"
-            >
-              <strong>{{ item.label }}</strong>
-              <code>{{ item.userName }}</code>
-              <code>{{ item.password }}</code>
-            </button>
-          </section>
           <ElForm
             ref="formRef"
             :model="formData"
@@ -36,6 +22,7 @@
               <ElSelect
                 v-model="formData.account"
                 :aria-label="$t('app.roleSelectPlaceholder')"
+                :disabled="loading"
                 @change="setupAccount"
               >
                 <ElOption
@@ -54,6 +41,7 @@
                 :placeholder="$t('login.placeholder.username')"
                 :aria-label="$t('login.placeholder.username')"
                 v-model.trim="formData.username"
+                @input="clearSavedPassword"
               />
             </ElFormItem>
             <ElFormItem prop="password">
@@ -61,10 +49,12 @@
                 class="custom-height"
                 :placeholder="$t('login.placeholder.password')"
                 :aria-label="$t('login.placeholder.password')"
-                v-model.trim="formData.password"
+                v-model="formData.password"
+                @focus="selectSavedPassword"
+                @input="savedCredential = ''"
                 type="password"
                 autocomplete="off"
-                show-password
+                :show-password="!savedCredential"
               />
             </ElFormItem>
 
@@ -94,9 +84,12 @@
             </div>
 
             <div class="flex-cb mt-2 text-sm">
-              <ElCheckbox v-model="formData.rememberPassword">{{
-                $t('login.rememberPwd')
-              }}</ElCheckbox>
+              <ElCheckbox
+                v-model="formData.rememberPassword"
+                :disabled="loading"
+                @change="onRememberChange"
+                >{{ $t('login.rememberPwd') }}</ElCheckbox
+              >
               <RouterLink class="text-theme" :to="{ name: 'ForgetPassword' }">{{
                 $t('login.forgetPwd')
               }}</RouterLink>
@@ -132,7 +125,7 @@
   import { useUserStore } from '@/store/modules/user'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
-  import { fetchLogin } from '@/api/auth'
+  import { fetchLogin, fetchLoginRoles, type LoginRole } from '@/api/auth'
   import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
   import { useSettingStore } from '@/store/modules/setting'
 
@@ -148,65 +141,46 @@
     formKey.value++
   })
 
-  type AccountKey = Api.Auth.LoginParams['role']
-
-  export interface Account {
-    key: AccountKey
-    label: string
-    userName: string
-    password: string
-    roles: string[]
-  }
-
-  const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
-  const demoPassword = (role: 'instructor' | 'trainee') =>
-    isLocal
-      ? (role === 'instructor'
-          ? import.meta.env.VITE_DEMO_INSTRUCTOR_PASSWORD
-          : import.meta.env.VITE_DEMO_TRAINEE_PASSWORD) || ''
-      : ''
-
-  const accounts = computed<Account[]>(() => [
-    {
-      key: 'admin',
-      label: t('login.roles.super'),
-      userName: 'admin',
-      password: 'admin123',
-      roles: ['R_SUPER']
-    },
-    {
-      key: 'operator',
-      label: t('login.roles.operator'),
-      userName: '',
-      password: '',
-      roles: ['R_OPERATOR']
-    },
-    {
-      key: 'visitor',
-      label: t('login.roles.visitor'),
-      userName: '',
-      password: '',
-      roles: ['R_USER']
-    },
-    {
-      key: 'instructor',
-      label: t('login.roles.instructor'),
-      userName: demoPassword('instructor') ? 'demo-ins' : '',
-      password: demoPassword('instructor'),
-      roles: ['R_INSTRUCTOR']
-    },
-    {
-      key: 'trainee',
-      label: t('login.roles.trainee'),
-      userName: demoPassword('trainee') ? 'demo-trainee' : '',
-      password: demoPassword('trainee'),
-      roles: ['R_TRAINEE']
-    }
-  ])
-
-  const demoAccounts = computed(() =>
-    accounts.value.filter((item) => ['instructor', 'trainee'].includes(item.key) && item.password)
+  const builtins = [
+    ['admin', 'super', '管理员'],
+    ['operator', 'operator', '运营人员'],
+    ['visitor', 'visitor', '游客'],
+    ['instructor', 'instructor', '教员'],
+    ['trainee', 'trainee', '学员']
+  ]
+  const loginRoles = ref<LoginRole[]>(
+    builtins.map(([roleCode, , roleName]) => ({ roleCode, roleName }))
   )
+  const accounts = computed(() =>
+    loginRoles.value.map(({ roleCode, roleName }) => {
+      const builtin = builtins.find(([code]) => code === roleCode)
+      return {
+        key: roleCode,
+        label: builtin && builtin[2] === roleName ? t('login.roles.' + builtin[1]) : roleName
+      }
+    })
+  )
+
+  // 预填仅限本机演示构建。正式构建没有演示密码，用户成功登录后保存按角色隔离的可撤销凭据。
+  const presets = new Map<string, [string, string]>()
+  if (
+    import.meta.env.MODE === 'development' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  ) {
+    presets.set('admin', ['admin', 'admin123'])
+    presets.set('operator', ['demo-operator', 'Demo@Ops2026'])
+    presets.set('visitor', ['demo-visitor', 'Demo@Visit2026'])
+    presets.set('instructor', [
+      'demo-ins',
+      import.meta.env.VITE_DEMO_INSTRUCTOR_PASSWORD || 'Demo@Teach2026'
+    ])
+    presets.set('trainee', [
+      'demo-trainee',
+      import.meta.env.VITE_DEMO_TRAINEE_PASSWORD || 'Demo@Learn2026'
+    ])
+  }
+  const savedCredential = ref('')
+  const storageKey = (role: string) => 'scenic.login.v1.' + encodeURIComponent(role)
 
   const dragVerify = ref()
 
@@ -233,21 +207,65 @@
 
   const loading = ref(false)
 
-  onMounted(() => {
-    setupAccount(demoAccounts.value[0]?.key ?? 'admin')
-  })
+  async function refreshRoles() {
+    try {
+      loginRoles.value = await fetchLoginRoles()
+      if (!loginRoles.value.some(({ roleCode }) => roleCode === formData.account)) {
+        setupAccount(loginRoles.value[0]?.roleCode || '')
+      }
+    } catch {
+      // 旧版服务不提供目录时，仍可使用内置身份登录。
+    }
+  }
 
-  // 设置账号
-  const setupAccount = (key: AccountKey) => {
-    const selectedAccount = accounts.value.find((account: Account) => account.key === key)
+  onMounted(() => {
+    setupAccount('admin')
+    void refreshRoles()
+    window.addEventListener('focus', refreshRoles)
+  })
+  onBeforeUnmount(() => window.removeEventListener('focus', refreshRoles))
+
+  function selectSavedPassword(event: FocusEvent) {
+    if (savedCredential.value && event.target instanceof HTMLInputElement) event.target.select()
+  }
+
+  function clearSavedPassword() {
+    if (savedCredential.value || formData.password === presets.get(formData.account)?.[1])
+      formData.password = ''
+    savedCredential.value = ''
+  }
+
+  function setupAccount(key: string) {
     formData.account = key
-    formData.username = selectedAccount?.userName ?? ''
-    formData.password = selectedAccount?.password ?? ''
+    savedCredential.value = ''
+    const [username, password] = presets.get(key) || ['', '']
+    Object.assign(formData, { username, password, rememberPassword: true })
+    try {
+      const data = JSON.parse(localStorage.getItem(storageKey(key)) || 'null')
+      if (data?.remember === false) {
+        Object.assign(formData, { username: '', password: '', rememberPassword: false })
+      } else if (data?.username && Number(data.credential?.split('.')[0]) > Date.now()) {
+        savedCredential.value = data.credential
+        Object.assign(formData, { username: data.username, password: '••••••••' })
+      }
+    } catch {
+      /* 存储不可用时仍允许手动登录 */
+    }
+    formRef.value?.clearValidate()
+  }
+
+  function onRememberChange() {
+    if (formData.rememberPassword) return
+    try {
+      localStorage.setItem(storageKey(formData.account), JSON.stringify({ remember: false }))
+    } catch {
+      /* 隐私模式 */
+    }
   }
 
   // 登录
   const handleSubmit = async () => {
-    if (!formRef.value) return
+    if (!formRef.value || loading.value || !formData.account) return
 
     try {
       // 表单验证
@@ -263,12 +281,14 @@
       loading.value = true
 
       // 登录请求
-      const { username, password } = formData
+      const { username, password, account, rememberPassword } = formData
 
-      const { token, refreshToken } = await fetchLogin({
+      const { token, refreshToken, credential } = await fetchLogin({
         userName: username,
-        password,
-        role: formData.account as AccountKey
+        password: savedCredential.value ? '' : password,
+        credential: savedCredential.value || undefined,
+        remember: rememberPassword,
+        role: account
       })
 
       // 验证token
@@ -276,6 +296,13 @@
         throw new Error('Login failed - no token received')
       }
 
+      if (rememberPassword && credential) {
+        try {
+          localStorage.setItem(storageKey(account), JSON.stringify({ username, credential }))
+        } catch {
+          /* 本次登录仍有效 */
+        }
+      }
       // 存储 token 和登录状态
       userStore.setToken(token, refreshToken)
       userStore.setLoginStatus(true)
@@ -284,19 +311,22 @@
       showLoginSuccessNotice()
 
       // 获取 redirect 参数，如果存在则跳转到指定页面，否则跳转到首页
-      const redirect = route.query.redirect as string
-      // 管理员与教员默认落到实训场次与监控；学员落到实训大厅；游客落到 AI 导览；运营落到知识库。
-      const target =
-        redirect === '/training/lobby' && ['instructor', 'admin'].includes(formData.account)
-          ? '/admin/training/sessions'
-          : redirect && redirect !== '/'
-            ? redirect
-            : '/'
-      router.push(target)
+      const redirect = route.query.redirect
+      const internal =
+        typeof redirect === 'string' && /^\/(?![/\\])/.test(redirect) && redirect !== '/'
+      const home = ['instructor', 'admin'].includes(account) ? '/admin/training/sessions' : '/'
+      router.push(internal ? redirect : home)
     } catch (error) {
       // 处理 HttpError
       if (error instanceof HttpError) {
-        // console.log(error.code)
+        if (savedCredential.value && error.code === 401) {
+          clearSavedPassword()
+          try {
+            localStorage.removeItem(storageKey(formData.account))
+          } catch {
+            /* 隐私模式 */
+          }
+        }
       } else {
         // 处理非 HttpError
         // ElMessage.error('登录失败，请稍后重试')
@@ -332,46 +362,6 @@
 </style>
 
 <style lang="scss" scoped>
-  .demo-accounts {
-    margin-top: 16px;
-    font-size: 13px;
-
-    .demo-caption {
-      margin-bottom: 6px;
-      color: var(--el-text-color-secondary);
-    }
-
-    button {
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      gap: 8px;
-      align-items: center;
-      width: 100%;
-      padding: 8px 10px;
-      margin-top: 5px;
-      color: var(--el-text-color-primary);
-      text-align: left;
-      cursor: pointer;
-      background: var(--el-fill-color-light);
-      border: 1px solid var(--el-border-color-lighter);
-      border-radius: 8px;
-
-      &:hover,
-      &[aria-pressed='true'] {
-        background: var(--el-color-primary-light-9);
-        border-color: var(--el-color-primary-light-5);
-      }
-
-      strong {
-        color: var(--el-color-primary);
-      }
-      code {
-        font-size: clamp(11px, 3vw, 13px);
-        overflow-wrap: anywhere;
-      }
-    }
-  }
-
   :deep(.el-select__wrapper) {
     height: 40px !important;
   }

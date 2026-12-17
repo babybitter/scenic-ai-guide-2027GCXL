@@ -177,6 +177,8 @@ if (published.status !== "published") {
 // ---- ③ 幂等确保演示账号（用户名唯一键，存在即沿用并刷新口令/角色） ----
 const { hashPassword } = await import("../src/db/password.mjs");
 const demoAccounts = [
+  { id: "demo-operator", username: "demo-operator", displayName: "演示运营", role: "operator", password: "Demo@Ops2026" },
+  { id: "demo-visitor", username: "demo-visitor", displayName: "演示游客", role: "visitor", password: "Demo@Visit2026" },
   { id: "demo-ins", username: "demo-ins", displayName: "演示教员", role: "instructor", password: "Demo@Teach2026" },
   { id: "demo-rater-a", username: "demo-rater-a", displayName: "演示主评", role: "instructor", password: "Demo@Rate2026" },
   { id: "demo-rater-b", username: "demo-rater-b", displayName: "演示副评", role: "instructor", password: "Demo@Rate2026" },

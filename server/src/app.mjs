@@ -962,9 +962,15 @@ async function route(req, res, url) {
     return;
   }
 
+  // 登录页和用户编辑器共用角色目录，不公开权限、描述或账号信息。
+  if (url.pathname === "/api/auth/roles" && req.method === "GET") {
+    ok(res, listRoles({ enabled: true }).map(({ roleCode, roleName }) => ({ roleCode, roleName })));
+    return;
+  }
+
   if (url.pathname === "/api/auth/login" && req.method === "POST") {
     const body = await readJson(req);
-    const result = login(body.username, body.password, body.role);
+    const result = login(body.username, body.password, body.role, body);
     if (!result) {
       fail(res, 401, "INVALID_CREDENTIALS", "Invalid username or password.");
       return;
@@ -1318,7 +1324,7 @@ function toAuthUser(user, fallback = {}) {
         ? ["R_INSTRUCTOR", "instructor"]
         : role === "trainee"
           ? ["R_TRAINEE", "trainee"]
-          : ["R_USER", role];
+          : role === "visitor" ? ["R_USER", role] : [role];
   return {
     userId: user?.id || fallback.uid || fallback.sub,
     userName: user?.username || fallback.sub || "",

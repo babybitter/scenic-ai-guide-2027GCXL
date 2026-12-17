@@ -35,9 +35,14 @@
         "summary": "Exchange a short-lived Web digital-human session token (via Bearer header or session query) for a signed WebSocket URL and public parameters without exposing long-term API secrets (T-508)"
       }
     },
+    "/api/auth/roles": {
+      "get": {
+        "summary": "List enabled login roles by code and display name only"
+      }
+    },
     "/api/auth/login": {
       "post": {
-        "summary": "Login for an administrator, operator or registered visitor",
+        "summary": "Login with an enabled role and a password or a remembered credential",
         "requestBody": {
           "required": true,
           "content": {
@@ -46,8 +51,11 @@
                 "type": "object",
                 "required": [
                   "username",
-                  "password",
                   "role"
+                ],
+                "anyOf": [
+                  { "required": ["password"] },
+                  { "required": ["credential"] }
                 ],
                 "properties": {
                   "username": {
@@ -57,12 +65,14 @@
                     "type": "string"
                   },
                   "role": {
+                    "type": "string"
+                  },
+                  "remember": {
+                    "type": "boolean"
+                  },
+                  "credential": {
                     "type": "string",
-                    "enum": [
-                      "admin",
-                      "operator",
-                      "visitor"
-                    ]
+                    "writeOnly": true
                   }
                 }
               }

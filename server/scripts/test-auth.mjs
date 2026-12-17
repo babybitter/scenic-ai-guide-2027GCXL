@@ -117,6 +117,38 @@ try {
     assert.equal(visitorKnowledge.response.status, 403);
   });
 
+  const manage = (path, data, method = "POST") => jsonRequest(origin, path, {
+    method, headers: { ...adminAuth, "content-type": "application/json" }, body: JSON.stringify(data)
+  });
+  const role = (await manage("/api/admin/roles", {
+    roleCode: "judge", roleName: "测评员", permissions: ["/training"]
+  })).body.data;
+  const directory = (await jsonRequest(origin, "/api/auth/roles")).body.data;
+  assert.deepEqual(directory.find((entry) => entry.roleCode === "judge"), { roleCode: "judge", roleName: "测评员" });
+  const account = { username: "new-judge", password: " pass with spaces ", role: "judge" };
+  const created = await manage("/api/admin/users", account);
+  assert.equal(created.response.status, 201);
+  const saved = (await manage("/api/auth/login", { ...account, remember: true })).body.data;
+  const remembered = { username: account.username, role: "judge", credential: saved.credential };
+  const retry = await manage("/api/auth/login", remembered);
+  const restricted = await jsonRequest(origin, "/api/admin/training/materials", {
+    headers: { authorization: "Bearer " + retry.body.data.token }
+  });
+  check("new custom role can log in without acquiring management access", () => {
+    assert.equal(retry.response.status, 200);
+    assert.equal(restricted.response.status, 403);
+    assert.ok(saved.credential && !saved.credential.includes(account.password));
+  });
+  const rolePath = "/api/admin/roles/" + role.roleId;
+  assert.equal((await manage(rolePath, {}, "DELETE")).response.status, 409);
+  await manage(rolePath, { enabled: false }, "PUT");
+  assert.equal((await manage("/api/auth/login", remembered)).response.status, 403);
+  assert.ok(!(await jsonRequest(origin, "/api/auth/roles")).body.data.some((entry) => entry.roleCode === "judge"));
+  await manage(rolePath, { enabled: true }, "PUT");
+  await manage("/api/admin/users/" + created.body.data.id, { password: "replaced" }, "PUT");
+  const stale = await manage("/api/auth/login", remembered);
+  check("password resets revoke saved credentials", () => assert.equal(stale.response.status, 401));
+
   const operatorRoleId = getDb()
     .prepare("SELECT id FROM system_roles WHERE role_code = 'operator'")
     .get().id;

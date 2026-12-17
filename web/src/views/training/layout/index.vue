@@ -56,7 +56,12 @@
           <ElButton v-if="canManage" size="small" type="primary" plain @click="returnToManagement">
             返回实训管理
           </ElButton>
-          <ElButton v-if="canVisitGuide" size="small" plain @click="router.push('/guide/experience')">
+          <ElButton
+            v-if="canVisitGuide"
+            size="small"
+            plain
+            @click="router.push('/guide/experience')"
+          >
             AI 导览
           </ElButton>
           <ElButton size="small" text @click="userStore.logOut()">退出登录</ElButton>
@@ -103,7 +108,7 @@
   const canManage = computed(
     () =>
       !isDemoSession.value &&
-      userStore.info?.roles?.some((role) => ['R_INSTRUCTOR', 'R_SUPER'].includes(role))
+      userStore.info?.permissions?.some((path) => path === '*' || path === '/admin/training')
   )
 
   const canVisitGuide = computed(

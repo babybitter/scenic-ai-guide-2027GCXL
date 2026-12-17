@@ -270,7 +270,12 @@ async function handleDynamicRoutes(
 
     // 3. 验证菜单数据
     if (!menuProcessor.validateMenuList(menuList)) {
-      throw new Error('获取菜单列表失败，请重新登录')
+      // 已登录但尚未分配页面权限，避免把空菜单误报为服务器故障。
+      routeInitInProgress = false
+      closeLoading()
+      if (to.name === 'Exception403') next()
+      else next({ name: 'Exception403', replace: true })
+      return
     }
 
     // 4. 注册动态路由
