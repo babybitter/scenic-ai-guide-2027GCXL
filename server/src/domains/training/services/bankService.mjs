@@ -22,6 +22,7 @@ import {
   resolveEvidenceChunk,
   validateBankEvidence
 } from "./materialService.mjs";
+import { validateAndNormalizeTimeLimits } from "./timeLimits.mjs";
 
 /**
  * @description 合法的场景类型编码。
@@ -112,10 +113,12 @@ function validateBankJson(bank) {
     }
     if (!String(card?.target_object || "").trim()) errors.push(`${label}（${cardId}）缺少 target_object`);
     if (!card?.expected || typeof card.expected !== "object") errors.push(`${label}（${cardId}）缺少 expected`);
-    if (!card?.time_limits
-      || !Number.isFinite(Number(card.time_limits.first_answer_s))
-      || !Number.isFinite(Number(card.time_limits.total_s))) {
-      errors.push(`${label}（${cardId}）time_limits 需含 first_answer_s 与 total_s`);
+    const limitCheck = validateAndNormalizeTimeLimits(card?.time_limits, {
+      allowDefault: false,
+      prefix: `${label}（${cardId}）`
+    });
+    if (limitCheck.errors.length > 0) {
+      errors.push(...limitCheck.errors);
     }
     // 信息缺失类题卡可能合法地没有任何证据（资料确实无记载），故仅在提供证据时逐条校验。
     if (card?.evidence !== undefined && !Array.isArray(card.evidence)) {

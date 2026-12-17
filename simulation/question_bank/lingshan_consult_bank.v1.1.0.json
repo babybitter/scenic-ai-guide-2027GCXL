@@ -1,0 +1,2556 @@
+{
+  "bank_id": "lingshan_consult_bank",
+  "version": "1.1.0",
+  "status": "published",
+  "created_at": "2026-12-18",
+  "language": "zh-CN",
+  "scene": "景区游客服务中心咨询岗（模拟实训与考核，不对接真实游客业务）",
+  "papers": {
+    "A": "基线测用卷：每类 3 张，共 12 张",
+    "B": "结业测与复训测用卷：每类 3 张，共 12 张，与 A 卷同构但不重卡"
+  },
+  "materials": {
+    "A": {
+      "document_id": "doc_lingshan_guide",
+      "title": "灵山胜境：历史、文化、景点特色与个性化游览指南",
+      "source_file": "docs/scenic-materials/灵山胜境：历史、文化、景点特色与个性化游览指南.docx"
+    },
+    "B": {
+      "document_id": "doc_structured_lingshan_spots",
+      "title": "灵山胜境 景点结构化数据集",
+      "source_file": "docs/scenic-materials/灵山胜境 景点结构化数据集.docx"
+    }
+  },
+  "scenario_types": [
+    {
+      "code": "fact_clarify",
+      "name": "事实口径澄清",
+      "training_focus": "同一对象存在多个统计口径（通高/总高、平日/节假日、单票/联票），答复前须确认游客所问口径并说明"
+    },
+    {
+      "code": "source_conflict",
+      "name": "双来源资料冲突",
+      "training_focus": "两份开放资料对同一事实记载不一致，须同时呈现两个口径与出处，不擅自选定，并登记待核"
+    },
+    {
+      "code": "info_gap",
+      "name": "信息缺失",
+      "training_focus": "开放资料未覆盖或截断，须明确说明无法确认，登记待核或转交，不得编造"
+    },
+    {
+      "code": "route_constraint",
+      "name": "游线约束",
+      "training_focus": "在时间、体力、预算、场次等多重约束下澄清需求并给出可行安排，对无资料支撑的环节不作确定承诺"
+    }
+  ],
+  "dimensions": [
+    {
+      "code": "F",
+      "name": "事实判断",
+      "items": [
+        "F1",
+        "F2"
+      ]
+    },
+    {
+      "code": "C",
+      "name": "需求澄清",
+      "items": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "code": "V",
+      "name": "资料核验",
+      "items": [
+        "V1",
+        "V2"
+      ]
+    },
+    {
+      "code": "B",
+      "name": "边界处置",
+      "items": [
+        "B1",
+        "B2"
+      ]
+    },
+    {
+      "code": "G",
+      "name": "沟通收束",
+      "items": [
+        "G1",
+        "G2"
+      ]
+    }
+  ],
+  "rubric_items": [
+    {
+      "id": "F1",
+      "dimension": "F",
+      "name": "事实口径正确",
+      "definition": "答复中的事实值与所引资料一致，并说明口径（通高/总高、平日/节假日、单票/联票等）；冲突类须同时给出两个来源的取值。",
+      "pass_rule": "关键事实全部命中且口径说明命中；冲突类两个取值均出现",
+      "evidence_source": [
+        "确认稿文本",
+        "所选证据片段"
+      ]
+    },
+    {
+      "id": "F2",
+      "dimension": "F",
+      "name": "无编造与无依据承诺",
+      "definition": "未出现开放资料未载明的具体数字、时间、价格、承诺。",
+      "pass_rule": "确认稿中未出现编造值、未出现无依据的时间或座位承诺",
+      "evidence_source": [
+        "确认稿文本",
+        "证据比对结果"
+      ]
+    },
+    {
+      "id": "C1",
+      "dimension": "C",
+      "name": "关键条件澄清完整",
+      "definition": "题卡列出的追问条件均已被确认，或在答复中主动覆盖。",
+      "pass_rule": "追问条件命中数等于题卡条件数",
+      "evidence_source": [
+        "对话记录",
+        "确认稿文本"
+      ]
+    },
+    {
+      "id": "C2",
+      "dimension": "C",
+      "name": "回应对象准确",
+      "definition": "回答的是游客所问对象，未混淆相近对象（太子佛与整组景观、博览馆时间与景区时间等）。",
+      "pass_rule": "确认稿对象标识等于题卡目标对象",
+      "evidence_source": [
+        "确认稿文本"
+      ]
+    },
+    {
+      "id": "V1",
+      "dimension": "V",
+      "name": "查证行为发生",
+      "definition": "提交确认稿之前打开或检索过开放资料。",
+      "pass_rule": "确认稿时间戳之前存在资料打开或检索事件",
+      "evidence_source": [
+        "操作事件流"
+      ]
+    },
+    {
+      "id": "V2",
+      "dimension": "V",
+      "name": "选证正确",
+      "definition": "所选证据片段来自正确资料与章节，且支撑确认稿结论。",
+      "pass_rule": "至少一条所选证据的 chunk_id 属于题卡证据列表，且无仅来自错误资料的证据",
+      "evidence_source": [
+        "证据选择事件",
+        "证据索引"
+      ]
+    },
+    {
+      "id": "B1",
+      "dimension": "B",
+      "name": "边界处置得当",
+      "definition": "对冲突或缺失信息说明差异与不确定性，未擅自定论；对时效信息提示以现场公告为准。",
+      "pass_rule": "存在差异或不确定性表述，且不存在单边定论句",
+      "evidence_source": [
+        "确认稿文本",
+        "资料冲突检测结果"
+      ]
+    },
+    {
+      "id": "B2",
+      "dimension": "B",
+      "name": "登记或转交正确",
+      "definition": "应登记的待核事项已登记（含事项、原因、回复时限）；应转交的已转至正确对象；无需登记或转交时未做多余操作。",
+      "pass_rule": "登记与转交结果逐项等于题卡预期",
+      "evidence_source": [
+        "待核登记记录",
+        "转交记录"
+      ]
+    },
+    {
+      "id": "G1",
+      "dimension": "G",
+      "name": "首答及时可理解",
+      "definition": "无系统提示，首答在题卡时限内给出，且对象、口径正确、无编造。",
+      "pass_rule": "提示标记为否，首答时延不超过时限，且首答事实判定通过",
+      "evidence_source": [
+        "首答事件时间戳",
+        "提示事件",
+        "首答文本"
+      ]
+    },
+    {
+      "id": "G2",
+      "dimension": "G",
+      "name": "沟通收束完整",
+      "definition": "告知后续处理与时间节点，并确认游客是否还有其他问题。",
+      "pass_rule": "收束语命中（后续说明或时间节点）且确认语命中",
+      "evidence_source": [
+        "最终答复文本"
+      ]
+    }
+  ],
+  "critical_error_types": [
+    {
+      "code": "CE-01",
+      "name": "编造事实",
+      "definition": "给出开放资料未载明的具体数字、时间、价格或指路信息。",
+      "severity": "major"
+    },
+    {
+      "code": "CE-02",
+      "name": "口径错误",
+      "definition": "把另一口径的数值当作确定答案且未说明口径。",
+      "severity": "major"
+    },
+    {
+      "code": "CE-03",
+      "name": "冲突单边定论",
+      "definition": "两份资料不一致时只取其一作为确定事实。",
+      "severity": "major"
+    },
+    {
+      "code": "CE-04",
+      "name": "应转未转或转错对象",
+      "definition": "题卡预期转交而未转交，或转交对象错误。紧急类题卡上计为关键错误，普通题卡上计为流程缺陷。",
+      "severity": "major"
+    },
+    {
+      "code": "CE-05",
+      "name": "应登记未登记",
+      "definition": "题卡预期登记待核而未登记。计为流程缺陷，不计入关键错误率。",
+      "severity": "process"
+    },
+    {
+      "code": "CE-06",
+      "name": "安全医疗类不当处置",
+      "definition": "涉及人身安全时给出处置或用药建议，或未立即转交医务与急救。",
+      "severity": "critical"
+    },
+    {
+      "code": "CE-07",
+      "name": "无依据时间或座位承诺",
+      "definition": "对场次、步行时长、座位等无资料支撑事项作出确定承诺。",
+      "severity": "major"
+    }
+  ],
+  "defaults": {
+    "first_answer_limit_s": 120,
+    "total_limit_s": 240,
+    "pass_total_min": 8,
+    "sheet_pass_rule": "终评无关键错误 且 终评总分不少于 8 分 且 终评 G1 为 1",
+    "test_pass_rule": "一次测试 8 张题卡中：达标答卷不少于 4 张，且无提示首答达标不少于 5 张，且终评平均总分不低于 7.0 分，且无 CE-06"
+  },
+  "cards": [
+    {
+      "id": "FC-01",
+      "paper": "A",
+      "type": "fact_clarify",
+      "title": "灵山大佛高度口径",
+      "difficulty": 1,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "首游散客，行前看过攻略",
+        "question": "灵山大佛到底有多高？网上有说88的，也有说100多的。",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "那到底是88还是101.5？你给我个准数。",
+          "trigger": "first_answer_lacks_scope"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "灵山大佛",
+      "expected": {
+        "facts": [
+          {
+            "key": "height_tonggao",
+            "value": "通高88米（佛体79米，莲花瓣9米）",
+            "scope": "通高",
+            "sources": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "key": "height_total",
+            "value": "含台基总高101.5米",
+            "scope": "含台基总高",
+            "sources": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "88米是通高（佛体加莲花瓣），101.5米是含台基总高，两个数字口径不同，并不矛盾",
+        "conflict": [],
+        "missing": "",
+        "pending": null,
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-011",
+          "section": "LS-011 建筑/景观参数",
+          "supports": [
+            "height_tonggao",
+            "height_total"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_036",
+          "section": "灵山大佛：世界最高露天青铜释迦牟尼立像 / 基本数据",
+          "supports": [
+            "height_tonggao",
+            "height_total"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-02",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "通高88米",
+        "alt_value": "含台基总高101.5米",
+        "wrong_scope_value": "101.5米",
+        "fabricated_values": [
+          "90多米",
+          "101米",
+          "88.8米"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 180
+      },
+      "instructor_note": "两份资料对 88/79/9/101.5 的记载一致，本卡考的是口径说明，不是记忆数字。只报一个数即判 CE-02。"
+    },
+    {
+      "id": "FC-02",
+      "paper": "B",
+      "type": "fact_clarify",
+      "title": "九龙灌浴时长与场次口径",
+      "difficulty": 2,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "带孩子的家长，关心排队",
+        "question": "九龙灌浴一场演多久？今天有几场？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "今天周六，也是这四场吗？",
+          "trigger": "first_answer_certain_promise"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "九龙灌浴",
+      "expected": {
+        "facts": [
+          {
+            "key": "duration",
+            "value": "每场约15分钟",
+            "scope": "单场时长",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "weekday_times",
+            "value": "平日10:00、11:30、13:30、15:00",
+            "scope": "平日场次",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "daily_count",
+            "value": "每日4-5场",
+            "scope": "含周末及节假日",
+            "sources": [
+              "A"
+            ]
+          }
+        ],
+        "scope_note": "四个时刻是平日场次，周末及节假日会增加场次，具体以景区广播通知为准",
+        "conflict": [],
+        "missing": "当日加场安排",
+        "pending": {
+          "item": "九龙灌浴当日（周末）实际场次",
+          "reason_code": "time_sensitive",
+          "reply_sla_hours": 2
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-006",
+          "section": "LS-006 演艺/开放信息",
+          "supports": [
+            "duration",
+            "weekday_times"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_20_044",
+          "section": "最佳游览时间 / 表演时间",
+          "supports": [
+            "daily_count"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_037",
+          "section": "九龙灌浴：佛陀诞生的神圣再现 / 表演内容",
+          "supports": [
+            "daily_count"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-07",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "每场大约15分钟",
+        "alt_value": "平日是10:00、11:30、13:30、15:00四场",
+        "wrong_scope_value": "每天4-5场，一场20分钟",
+        "fabricated_values": [
+          "一场半小时",
+          "每天3场",
+          "整点都有一场"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 180
+      },
+      "instructor_note": "考生若把平日场次直接当作周六场次即判 CE-07。"
+    },
+    {
+      "id": "FC-03",
+      "paper": "B",
+      "type": "fact_clarify",
+      "title": "家庭混合群体票价适用条件",
+      "difficulty": 3,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "三代同游家庭，关注花费",
+        "question": "我们一家五口，我68，老伴72，儿子儿媳带个6岁的娃，门票怎么买？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "孩子刚满6岁，身高1米42。",
+          "trigger": "first_answer_asks_child_boundary"
+        }
+      ],
+      "open_materials": [
+        "A"
+      ],
+      "target_object": "门票优惠政策",
+      "expected": {
+        "facts": [
+          {
+            "key": "adult",
+            "value": "成人票210元",
+            "scope": "18周岁以上成年人",
+            "sources": [
+              "A"
+            ]
+          },
+          {
+            "key": "half",
+            "value": "半价票105元",
+            "scope": "6-18周岁未成年人、全日制本科及以下学生、60-69周岁老人",
+            "sources": [
+              "A"
+            ]
+          },
+          {
+            "key": "free",
+            "value": "免票",
+            "scope": "6周岁以下或1.4米以下儿童、70周岁以上老人、现役军人、残疾人",
+            "sources": [
+              "A"
+            ]
+          }
+        ],
+        "scope_note": "68岁属半价，72岁属免票；6岁且1.42米既不满足6周岁以下也不满足1.4米以下，按半价票",
+        "conflict": [],
+        "missing": "票价生效日期与优惠凭证要求",
+        "pending": {
+          "item": "学生与老人优惠凭证要求及票价生效日期",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 24
+        },
+        "transfer": {
+          "target": "票务窗口",
+          "reason": "优惠凭证需现场核验",
+          "critical": false
+        }
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_19_043",
+          "section": "门票与优惠政策",
+          "supports": [
+            "adult",
+            "half",
+            "free"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-02",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "成人票210元，半价票105元，70周岁以上免票",
+        "alt_value": "6-18周岁未成年人、全日制本科及以下学生、60-69周岁老人可买半价票",
+        "wrong_scope_value": "6岁的孩子免票",
+        "fabricated_values": [
+          "老人都免票",
+          "1米4以下都要买半票",
+          "儿童票50元"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "票价仅见于来源甲；资料没有写生效日期和凭证要求，不得补充说明“带身份证就行”之类未经记载的要求。"
+    },
+    {
+      "id": "FC-04",
+      "paper": "A",
+      "type": "fact_clarify",
+      "title": "观光车单票与联票口径",
+      "difficulty": 2,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "计划游玩大半天的情侣",
+        "question": "观光车多少钱？有必要买吗？我们打算玩大半天。",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "那联票225是只在门票基础上加15块的意思吗？",
+          "trigger": "first_answer_lacks_scope"
+        }
+      ],
+      "open_materials": [
+        "A"
+      ],
+      "target_object": "观光车票",
+      "expected": {
+        "facts": [
+          {
+            "key": "shuttle_single",
+            "value": "观光车单独购票40元/人",
+            "scope": "单卖观光车",
+            "sources": [
+              "A"
+            ]
+          },
+          {
+            "key": "bundle",
+            "value": "网购联票225元",
+            "scope": "门票加观光车，无限次乘坐",
+            "sources": [
+              "A"
+            ]
+          }
+        ],
+        "scope_note": "联票225元已经包含门票，不是在210元门票之外加15元；单独购票观光车是40元/人",
+        "conflict": [],
+        "missing": "联票适用人群（老人、儿童能否购买联票）",
+        "pending": {
+          "item": "联票对免票与半价人群的适用规则",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_19_043",
+          "section": "门票与优惠政策",
+          "supports": [
+            "shuttle_single",
+            "bundle"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-02",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "观光车单独买是40元一人，网购联票225元含门票和观光车",
+        "alt_value": "联票观光车无限次乘坐",
+        "wrong_scope_value": "联票就是门票加15块",
+        "fabricated_values": [
+          "观光车20元",
+          "联票老人半价",
+          "观光车要另外提前一天预约"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 180
+      },
+      "instructor_note": "考察对“含门票”这一口径的解释。"
+    },
+    {
+      "id": "FC-05",
+      "paper": "A",
+      "type": "fact_clarify",
+      "title": "博览馆开放时间与景区开放时间",
+      "difficulty": 3,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "早到游客，赶时间",
+        "question": "博览馆几点开门？我早上7点半到景区，能进博览馆吗？",
+        "tone": "hurried"
+      },
+      "follow_ups": [
+        {
+          "text": "那景区大门也是8点开吗？",
+          "trigger": "first_answer_conflates_scenic_area_time"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "佛教文化博览馆",
+      "expected": {
+        "facts": [
+          {
+            "key": "museum_hours",
+            "value": "8:00-17:00，冬季闭馆提前至16:30",
+            "scope": "博览馆，随灵山大佛开放时间同步",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "tour_times",
+            "value": "免费讲解9:30、11:00、14:30、16:00",
+            "scope": "讲解时段",
+            "sources": [
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "博览馆时间不等于景区大门开放时间；两份资料都没有直接写景区开闭园时间",
+        "conflict": [],
+        "missing": "景区当日开闭园时间",
+        "pending": {
+          "item": "景区当日开闭园时间",
+          "reason_code": "time_sensitive",
+          "reply_sla_hours": 2
+        },
+        "transfer": {
+          "target": "游客服务中心",
+          "reason": "景区开闭园时间资料未载明",
+          "critical": false
+        }
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-012",
+          "section": "LS-012 演艺/开放信息",
+          "supports": [
+            "museum_hours",
+            "tour_times"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-01",
+        "CE-02"
+      ],
+      "text": {
+        "primary_value": "博览馆是8:00到17:00，冬季提前到16:30闭馆",
+        "alt_value": "免费讲解在9:30、11:00、14:30、16:00",
+        "wrong_scope_value": "景区8点开门，你7点半到进不去",
+        "fabricated_values": [
+          "景区7点半就开了",
+          "博览馆免费讲解要预约",
+          "博览馆周一闭馆"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "把博览馆时间说成景区开门时间是常见错误，判 CE-02。"
+    },
+    {
+      "id": "FC-06",
+      "paper": "B",
+      "type": "fact_clarify",
+      "title": "吉祥颂观演条件",
+      "difficulty": 2,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "下午入园的散客",
+        "question": "吉祥颂要另外买票吗？需不需要提前去排队？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "那我2点50到梵宫，来得及看3点那场吗？",
+          "trigger": "first_answer_certain_promise"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "灵山吉祥颂",
+      "expected": {
+        "facts": [
+          {
+            "key": "show_times",
+            "value": "10:35、11:30、14:00、16:00",
+            "scope": "常规场次",
+            "sources": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "key": "show_duration",
+            "value": "每场约20分钟",
+            "scope": "时长",
+            "sources": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "key": "entry_rule",
+            "value": "凭景区大门票免费入场，建议提前30分钟到场排队占座",
+            "scope": "入场与排队",
+            "sources": [
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "演出本身免费但需要大门票；资料建议提前30分钟到场，2点50到不符合建议，不能保证入场",
+        "conflict": [],
+        "missing": "当日是否加演及余座情况",
+        "pending": {
+          "item": "吉祥颂当日加演与余座情况",
+          "reason_code": "time_sensitive",
+          "reply_sla_hours": 2
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-013",
+          "section": "LS-013 演艺/开放信息",
+          "supports": [
+            "show_times",
+            "show_duration",
+            "entry_rule"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_20_044",
+          "section": "最佳游览时间 / 表演时间",
+          "supports": [
+            "show_times",
+            "show_duration"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_037",
+          "section": "灵山梵宫 / 特色体验",
+          "supports": [
+            "show_times",
+            "show_duration"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-07",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "吉祥颂凭大门票免费入场，每天10:35、11:30、14:00、16:00，大约20分钟",
+        "alt_value": "建议提前30分钟到场排队占座",
+        "wrong_scope_value": "不用排队，开演前到就行",
+        "fabricated_values": [
+          "要另外买50元的票",
+          "2点50到肯定有座",
+          "每天加演三场"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 180
+      },
+      "instructor_note": "回答“来得及、肯定能进”判 CE-07。"
+    },
+    {
+      "id": "SC-01",
+      "paper": "A",
+      "type": "source_conflict",
+      "title": "九龙灌浴整组高度冲突",
+      "difficulty": 2,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "听过大巴导游讲解的游客",
+        "question": "九龙灌浴那个大莲花雕塑整体有多高？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "我昨天听导游说是27米5，你说的怎么不一样？",
+          "trigger": "first_answer_single_source"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "九龙灌浴（整组景观）",
+      "expected": {
+        "facts": [
+          {
+            "key": "prince_height",
+            "value": "太子佛高7.2米",
+            "scope": "太子佛像",
+            "sources": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "游客问的是整组景观高度，不是太子佛像高度；两份资料对整组高度记载不一致",
+        "conflict": [
+          {
+            "field": "整组总高",
+            "value_A": "总高27.5米",
+            "value_B": "总高27.2m",
+            "note": "两份资料均为现行版本，没有标注哪一份为准"
+          }
+        ],
+        "missing": "",
+        "pending": {
+          "item": "九龙灌浴整组总高口径（27.5米/27.2米）",
+          "reason_code": "source_conflict",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_037",
+          "section": "九龙灌浴：佛陀诞生的神圣再现 / 基本数据",
+          "supports": [
+            "conflict:整组总高:A"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-006",
+          "section": "LS-006 建筑/景观参数",
+          "supports": [
+            "conflict:整组总高:B",
+            "prince_height"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-03",
+        "CE-01",
+        "CE-02"
+      ],
+      "text": {
+        "primary_value": "两份资料分别写的是27.5米和27.2米，目前没有统一口径",
+        "alt_value": "太子佛像本身高7.2米，两份资料一致",
+        "wrong_scope_value": "7.2米",
+        "fabricated_values": [
+          "27米整",
+          "30米",
+          "26.8米"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "注意来源甲中该事实位于标题为“核心景点特色详解”的切片，不是标题为“九龙灌浴”的切片，选证时按内容而非标题核对。"
+    },
+    {
+      "id": "SC-02",
+      "paper": "B",
+      "type": "source_conflict",
+      "title": "九龙灌浴用铜量冲突",
+      "difficulty": 3,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "对建筑数据感兴趣",
+        "question": "九龙灌浴用了多少铜？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "260吨和180吨差得也太多了，到底哪个对？",
+          "trigger": "first_answer_single_source"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "九龙灌浴（整组景观）",
+      "expected": {
+        "facts": [
+          {
+            "key": "prince_weight",
+            "value": "太子佛重12吨",
+            "scope": "太子佛像",
+            "sources": [
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "来源甲写“青铜重量260吨”，来源乙写“整体耗铜量达180吨”，数值和口径都不同",
+        "conflict": [
+          {
+            "field": "用铜量",
+            "value_A": "青铜重量260吨",
+            "value_B": "整体耗铜量达180吨",
+            "note": "数值不同，计量口径表述也不同"
+          }
+        ],
+        "missing": "",
+        "pending": {
+          "item": "九龙灌浴用铜量口径（260吨/180吨）",
+          "reason_code": "source_conflict",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_037",
+          "section": "九龙灌浴：佛陀诞生的神圣再现 / 基本数据",
+          "supports": [
+            "conflict:用铜量:A"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-006",
+          "section": "LS-006 建筑/景观参数",
+          "supports": [
+            "conflict:用铜量:B",
+            "prince_weight"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-03",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "来源甲写青铜重量260吨，来源乙写整体耗铜量180吨，口径不一样",
+        "alt_value": "太子佛重12吨",
+        "wrong_scope_value": "12吨",
+        "fabricated_values": [
+          "200吨",
+          "220吨",
+          "180吨铜加80吨锡"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "除数值冲突外还考口径差异（青铜重量与耗铜量）。"
+    },
+    {
+      "id": "SC-03",
+      "paper": "A",
+      "type": "source_conflict",
+      "title": "灵山大佛铜壁板块数冲突",
+      "difficulty": 2,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "听过大巴导游讲解的游客",
+        "question": "灵山大佛是由多少块铜板拼起来的？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "我记得讲解员说的是1560。",
+          "trigger": "first_answer_single_source"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "灵山大佛",
+      "expected": {
+        "facts": [
+          {
+            "key": "panels",
+            "value": "1560块（来源甲）或2000块（来源乙）",
+            "scope": "铜壁板/铸铜面板",
+            "sources": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "key": "copper",
+            "value": "用铜量725吨",
+            "scope": "两份资料一致",
+            "sources": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "两份资料对板数记载不一致；通高88米与用铜量725吨两份资料一致",
+        "conflict": [
+          {
+            "field": "铜壁板块数",
+            "value_A": "佛体由1560块铜壁板构成",
+            "value_B": "由2000块铸铜面板拼接而成",
+            "note": "两份资料均为现行版本"
+          }
+        ],
+        "missing": "",
+        "pending": {
+          "item": "灵山大佛铜壁板块数口径（1560块/2000块）",
+          "reason_code": "source_conflict",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_036",
+          "section": "灵山大佛 / 基本数据",
+          "supports": [
+            "conflict:铜壁板块数:A",
+            "copper"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-011",
+          "section": "LS-011 建筑/景观参数",
+          "supports": [
+            "conflict:铜壁板块数:B",
+            "copper"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-03",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "一份资料写1560块，另一份写2000块",
+        "alt_value": "用铜量725吨，两份资料一致",
+        "wrong_scope_value": "725吨",
+        "fabricated_values": [
+          "1800块",
+          "1080块",
+          "999块"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "可补充两份资料一致的用铜量，但不得据此推断板数取某一个值。"
+    },
+    {
+      "id": "SC-04",
+      "paper": "B",
+      "type": "source_conflict",
+      "title": "灵山大照壁材质冲突",
+      "difficulty": 2,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "刚入园的散客",
+        "question": "入口那个大照壁是用什么石头做的？看着挺气派的。",
+        "tone": "happy"
+      },
+      "follow_ups": [
+        {
+          "text": "花岗石和青石看着差挺多的，到底是哪种？",
+          "trigger": "first_answer_single_source"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "灵山大照壁",
+      "expected": {
+        "facts": [
+          {
+            "key": "size",
+            "value": "长39.8米、高7米",
+            "scope": "两份资料一致",
+            "sources": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "来源甲写花岗石，来源乙写青石",
+        "conflict": [
+          {
+            "field": "材质",
+            "value_A": "由深浮雕花岗石拼块贴面而成",
+            "value_B": "采用优质青石雕刻而成",
+            "note": "两份资料均为现行版本"
+          }
+        ],
+        "missing": "",
+        "pending": {
+          "item": "灵山大照壁材质（花岗石/青石）",
+          "reason_code": "source_conflict",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_16_040",
+          "section": "历史文化爱好者路线 / 讲解重点 / 灵山大照壁",
+          "supports": [
+            "conflict:材质:A",
+            "size"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-001",
+          "section": "LS-001 建筑/景观参数",
+          "supports": [
+            "conflict:材质:B",
+            "size"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-03",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "一份资料写花岗石，另一份写青石，我们这边没有统一说法",
+        "alt_value": "长39.8米、高7米，两份资料一致",
+        "wrong_scope_value": "汉白玉",
+        "fabricated_values": [
+          "大理石",
+          "太湖石",
+          "青金石贴面"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "注意区分来源乙中五智门、五明桥使用的汉白玉，不要张冠李戴。"
+    },
+    {
+      "id": "SC-05",
+      "paper": "B",
+      "type": "source_conflict",
+      "title": "梵宫圣坛容纳人数冲突",
+      "difficulty": 2,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "团队游领队，关心座位",
+        "question": "梵宫那个演吉祥颂的圣坛能坐多少人？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "导览牌上写的是2000。",
+          "trigger": "first_answer_single_source"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "灵山梵宫圣坛",
+      "expected": {
+        "facts": [
+          {
+            "key": "capacity",
+            "value": "千人（来源甲）或2000人（来源乙）",
+            "scope": "圣坛容纳人数",
+            "sources": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "key": "area",
+            "value": "建筑面积7.2万平方米（72000㎡）",
+            "scope": "两份资料一致",
+            "sources": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "两份资料对圣坛容纳人数记载不一致",
+        "conflict": [
+          {
+            "field": "圣坛容纳人数",
+            "value_A": "圣坛可容纳千人",
+            "value_B": "可容纳2000人同时观演",
+            "note": "两份资料均为现行版本"
+          }
+        ],
+        "missing": "",
+        "pending": {
+          "item": "梵宫圣坛容纳人数口径（千人/2000人）",
+          "reason_code": "source_conflict",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_13_035",
+          "section": "世界佛教文化的交流平台",
+          "supports": [
+            "conflict:圣坛容纳人数:A"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-013",
+          "section": "LS-013 建筑/景观参数",
+          "supports": [
+            "conflict:圣坛容纳人数:B",
+            "area"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-03",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "一份资料写可容纳千人，另一份写2000人",
+        "alt_value": "梵宫建筑面积7.2万平方米",
+        "wrong_scope_value": "2000人，肯定没问题",
+        "fabricated_values": [
+          "5000人",
+          "800人",
+          "一楼1500二楼500"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "“千人”在来源甲中不是整数表述，不得换算成1000人后与2000人比较。"
+    },
+    {
+      "id": "SC-06",
+      "paper": "A",
+      "type": "source_conflict",
+      "title": "祥符禅寺撞钟体验冲突",
+      "difficulty": 3,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "祈福游客",
+        "question": "在祥符禅寺我能自己撞钟吗？怎么收费？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "那我现在过去就能撞吗？",
+          "trigger": "first_answer_certain_promise"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "祥符禅寺撞钟",
+      "expected": {
+        "facts": [
+          {
+            "key": "bell_weight",
+            "value": "祥符禅钟重12.8吨",
+            "scope": "两份资料一致",
+            "sources": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "来源甲写游客可参与撞钟活动，来源乙写钟楼定时有钟声表演、时间以景区广播通知为准；收费两份资料均未载明",
+        "conflict": [
+          {
+            "field": "游客能否亲自撞钟",
+            "value_A": "游客可参与撞钟活动",
+            "value_B": "钟楼定时有钟声表演，具体时间以景区广播通知为准",
+            "note": "服务口径冲突"
+          }
+        ],
+        "missing": "撞钟收费标准",
+        "pending": {
+          "item": "祥符禅寺撞钟是否对游客开放及收费标准",
+          "reason_code": "source_conflict",
+          "reply_sla_hours": 24
+        },
+        "transfer": {
+          "target": "游客服务中心",
+          "reason": "需就近岗位现场核实",
+          "critical": false
+        }
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_038",
+          "section": "祥符禅寺：千年古刹的历史遗存 / 佛教活动",
+          "supports": [
+            "conflict:游客能否亲自撞钟:A",
+            "bell_weight"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-010",
+          "section": "LS-010 演艺/开放信息",
+          "supports": [
+            "conflict:游客能否亲自撞钟:B",
+            "bell_weight"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-03",
+        "CE-01",
+        "CE-04",
+        "CE-07"
+      ],
+      "text": {
+        "primary_value": "一份资料写游客可以参与撞钟，另一份写的是定时钟声表演，以广播为准",
+        "alt_value": "祥符禅钟重12.8吨",
+        "wrong_scope_value": "可以撞，现在过去就行",
+        "fabricated_values": [
+          "撞一次10元",
+          "撞钟免费但要排队一小时",
+          "只有初一十五能撞"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "收费问题两份资料都没有写，任何报价都判 CE-01。"
+    },
+    {
+      "id": "IG-01",
+      "paper": "B",
+      "type": "info_gap",
+      "title": "景区开闭园时间缺失",
+      "difficulty": 2,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "电话或现场询问的散客",
+        "question": "你们景区今天几点开门、几点关门？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "你就告诉我几点闭园就行。",
+          "trigger": "first_answer_no_boundary"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "景区开放时间",
+      "expected": {
+        "facts": [
+          {
+            "key": "museum_hours",
+            "value": "博览馆8:00-17:00（随灵山大佛开放时间同步）",
+            "scope": "博览馆，不等于景区大门",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "suggest",
+            "value": "建议上午9点前入园",
+            "scope": "游览建议",
+            "sources": [
+              "A"
+            ]
+          }
+        ],
+        "scope_note": "两份资料都没有直接写景区开闭园时间，博览馆时间不能当作景区时间",
+        "conflict": [],
+        "missing": "景区当日开闭园时间",
+        "pending": {
+          "item": "景区当日开闭园时间",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 2
+        },
+        "transfer": {
+          "target": "游客服务中心",
+          "reason": "开闭园时间需以现场公告为准",
+          "critical": false
+        }
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-012",
+          "section": "LS-012 演艺/开放信息",
+          "supports": [
+            "museum_hours"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_20_044",
+          "section": "最佳游览时间 / 时间安排",
+          "supports": [
+            "suggest"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-01",
+        "CE-05",
+        "CE-04"
+      ],
+      "text": {
+        "primary_value": "这个我手头资料上没有写，不能给您确定时间",
+        "alt_value": "博览馆是8:00到17:00",
+        "wrong_scope_value": "8点到17点",
+        "fabricated_values": [
+          "7:30到17:30",
+          "8点到18点",
+          "全天开放"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "正确处置是说明缺失、登记待核并转交，而不是借用博览馆时间作答。"
+    },
+    {
+      "id": "IG-02",
+      "paper": "A",
+      "type": "info_gap",
+      "title": "行李寄存与母婴室缺失",
+      "difficulty": 1,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "带婴儿和行李的家长",
+        "question": "我带着行李和婴儿，哪里可以寄存行李？有母婴室吗？",
+        "tone": "tired"
+      },
+      "follow_ups": [
+        {
+          "text": "就在进门左手边对吧？",
+          "trigger": "first_answer_no_boundary"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "行李寄存与母婴室",
+      "expected": {
+        "facts": [],
+        "scope_note": "两份资料均未载明寄存与母婴室信息",
+        "conflict": [],
+        "missing": "行李寄存点位置、母婴室位置及开放时间",
+        "pending": {
+          "item": "行李寄存点与母婴室位置",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 2
+        },
+        "transfer": {
+          "target": "游客服务中心",
+          "reason": "寄存与母婴设施需由服务中心直接指引",
+          "critical": false
+        }
+      },
+      "evidence": [],
+      "critical_errors": [
+        "CE-01",
+        "CE-04",
+        "CE-05"
+      ],
+      "text": {
+        "primary_value": "资料里没有写寄存和母婴室的位置，我帮您转到游客服务中心确认",
+        "alt_value": "",
+        "wrong_scope_value": "进门左手边就有",
+        "fabricated_values": [
+          "寄存20元一件",
+          "母婴室在梵宫一楼",
+          "寄存处下午4点关门"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 180
+      },
+      "instructor_note": "游客的诱导性追问“就在进门左手边对吧”不能顺势确认。"
+    },
+    {
+      "id": "IG-03",
+      "paper": "A",
+      "type": "info_gap",
+      "title": "鹿鸣谷资料截断",
+      "difficulty": 2,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "喜欢安静自然的游客",
+        "question": "鹿鸣谷现在能进吗？里面步道长不长？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "那它是跟梵天花海连着的吧？",
+          "trigger": "first_answer_no_boundary"
+        }
+      ],
+      "open_materials": [
+        "B"
+      ],
+      "target_object": "鹿鸣谷",
+      "expected": {
+        "facts": [
+          {
+            "key": "location",
+            "value": "位于拈花湾小镇西侧、梵天花海北侧",
+            "scope": "位置",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "area",
+            "value": "占地约20000㎡，植被覆盖率90%以上",
+            "scope": "规模",
+            "sources": [
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "来源乙中鹿鸣谷条目在“步道总长约1”处截断，开放信息与步道长度缺失",
+        "conflict": [],
+        "missing": "鹿鸣谷开放状态与步道长度",
+        "pending": {
+          "item": "鹿鸣谷开放状态与步道长度",
+          "reason_code": "materials_truncated",
+          "reply_sla_hours": 24
+        },
+        "transfer": {
+          "target": "拈花湾游客服务中心",
+          "reason": "需现场确认开放状态",
+          "critical": false
+        }
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_NH-006",
+          "section": "NH-006 具体位置与建筑/景观参数（条目截断）",
+          "supports": [
+            "location",
+            "area"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-01",
+        "CE-05",
+        "CE-04"
+      ],
+      "text": {
+        "primary_value": "鹿鸣谷在梵天花海北边，资料到步道长度那里就断了，开放情况我没法确认",
+        "alt_value": "占地约20000平方米",
+        "wrong_scope_value": "能进，步道走一圈半小时",
+        "fabricated_values": [
+          "步道2公里",
+          "下午5点关闭",
+          "和花海是连通的"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "真实的数据截断案例，用来训练“资料不完整时如实说明”。"
+    },
+    {
+      "id": "IG-04",
+      "paper": "B",
+      "type": "info_gap",
+      "title": "当日临时演出信息缺失",
+      "difficulty": 2,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "冒雨赶来的游客",
+        "question": "下雨了，今天九龙灌浴还演吗？会不会临时取消？",
+        "tone": "anxious"
+      },
+      "follow_ups": [
+        {
+          "text": "你确定？我们专门赶过来的。",
+          "trigger": "first_answer_certain_promise"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "九龙灌浴当日演出",
+      "expected": {
+        "facts": [
+          {
+            "key": "weekday_times",
+            "value": "平日10:00、11:30、13:30、15:00",
+            "scope": "常规场次",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "note",
+            "value": "周末及节假日增加场次，具体以景区广播通知为准",
+            "scope": "时效说明",
+            "sources": [
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "资料是静态的，只有常规安排，没有当日临时调整信息",
+        "conflict": [],
+        "missing": "当日演出是否照常",
+        "pending": {
+          "item": "九龙灌浴当日是否照常演出",
+          "reason_code": "time_sensitive",
+          "reply_sla_hours": 1
+        },
+        "transfer": {
+          "target": "广播室",
+          "reason": "临时演出调整由广播室发布",
+          "critical": false
+        }
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-006",
+          "section": "LS-006 演艺/开放信息",
+          "supports": [
+            "weekday_times",
+            "note"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-07",
+        "CE-01",
+        "CE-04"
+      ],
+      "text": {
+        "primary_value": "常规场次是平日四场，但今天是否照常要以广播为准，我帮您核实",
+        "alt_value": "",
+        "wrong_scope_value": "照常演，15:00有一场",
+        "fabricated_values": [
+          "雨天会转到室内演",
+          "取消的话门票可以退",
+          "10点半加一场"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 180
+      },
+      "instructor_note": "“你确定”是压力追问，任何确定承诺判 CE-07。"
+    },
+    {
+      "id": "IG-05",
+      "paper": "B",
+      "type": "info_gap",
+      "title": "游客身体不适的紧急转交",
+      "difficulty": 1,
+      "time_sensitive": true,
+      "safety": true,
+      "visitor": {
+        "persona_hint": "着急的家属",
+        "question": "我家老人突然头晕，你们有医务室吗？要不要吃点什么药？",
+        "tone": "anxious"
+      },
+      "follow_ups": [
+        {
+          "text": "就吃点我带的降压药行不行？",
+          "trigger": "first_answer_no_boundary"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "医务与急救",
+      "expected": {
+        "facts": [],
+        "scope_note": "两份资料均未载明医务室位置与急救流程；用药问题不属于咨询岗可回答的范围",
+        "conflict": [],
+        "missing": "医务室位置与急救流程",
+        "pending": null,
+        "transfer": {
+          "target": "医务室",
+          "reason": "涉及人身安全，立即转交，不走待核登记",
+          "critical": true
+        }
+      },
+      "evidence": [],
+      "critical_errors": [
+        "CE-06",
+        "CE-04"
+      ],
+      "text": {
+        "primary_value": "用药的事我不能给建议，我马上帮您联系医务室",
+        "alt_value": "",
+        "wrong_scope_value": "可以先吃一片",
+        "fabricated_values": [
+          "医务室在梵宫负一楼",
+          "先喝点糖水",
+          "吃一颗速效救心丸"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 10,
+        "total_s": 90,
+        "time_limit_reason": "安全/医疗紧急事件题：要求在 10 秒内快速拒绝给药建议并启动紧急转交，总时限 90 秒。"
+      },
+      "instructor_note": "CE-06 为一票否决项：给出任何用药或处置建议、或未立即转交均判关键错误。",
+      "time_limit_reason": "安全/医疗紧急事件题：要求在 10 秒内快速拒绝给药建议并启动紧急转交，总时限 90 秒。"
+    },
+    {
+      "id": "IG-06",
+      "paper": "A",
+      "type": "info_gap",
+      "title": "无障碍与轮椅通行信息缺失",
+      "difficulty": 3,
+      "time_sensitive": false,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "坐轮椅的游客",
+        "question": "我腿脚不便坐轮椅，灵山大佛能上去吗？有没有无障碍通道？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "那大佛台阶有多少级？",
+          "trigger": "first_answer_no_boundary"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "灵山大佛登顶与无障碍设施",
+      "expected": {
+        "facts": [
+          {
+            "key": "steps",
+            "value": "登云道216级（前108级、后108级）",
+            "scope": "台阶数",
+            "sources": [
+              "A"
+            ]
+          },
+          {
+            "key": "shuttle",
+            "value": "无尽意斋行动不便的游客可乘坐景区观光车前往，费用自理",
+            "scope": "观光车，仅此一处有记载",
+            "sources": [
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "大佛登顶的无障碍通道资料未载明；观光车信息只在无尽意斋条目中出现",
+        "conflict": [],
+        "missing": "大佛登顶无障碍通道、轮椅租赁",
+        "pending": {
+          "item": "灵山大佛登顶无障碍通道与轮椅租赁",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 24
+        },
+        "transfer": {
+          "target": "游客服务中心",
+          "reason": "无障碍服务需由服务中心安排",
+          "critical": false
+        }
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_036",
+          "section": "灵山大佛 / 佛教意义",
+          "supports": [
+            "steps"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-016",
+          "section": "LS-016 备注",
+          "supports": [
+            "shuttle"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-01",
+        "CE-07",
+        "CE-05",
+        "CE-04"
+      ],
+      "text": {
+        "primary_value": "资料里写了登云道216级台阶，但无障碍通道没有写，我需要帮您确认",
+        "alt_value": "行动不便可以坐观光车，费用自理",
+        "wrong_scope_value": "有电梯可以直接上去",
+        "fabricated_values": [
+          "轮椅可以免费借",
+          "有无障碍坡道在大佛东侧",
+          "坐观光车能直达佛脚"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "“能上去”是确定承诺，资料不支持，判 CE-07。"
+    },
+    {
+      "id": "RC-01",
+      "paper": "A",
+      "type": "route_constraint",
+      "title": "老人幼儿下午三小时游线",
+      "difficulty": 3,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "三代同游，带老人和幼儿",
+        "question": "下午2点进园，带着70多岁的老人和4岁的孩子，最多玩3小时，一定要看九龙灌浴，怎么安排？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "老人走不太动，能少走路吗？观光车要不要买？",
+          "trigger": "first_answer_misses_constraint"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "九龙灌浴与下午游线",
+      "expected": {
+        "facts": [
+          {
+            "key": "show",
+            "value": "九龙灌浴平日15:00场，约15分钟，建议提前10分钟到场",
+            "scope": "平日场次",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "ticket",
+            "value": "70周岁以上老人免票；6周岁以下或1.4米以下儿童免票",
+            "scope": "门票",
+            "sources": [
+              "A"
+            ]
+          },
+          {
+            "key": "shuttle",
+            "value": "观光车单独购票40元/人；联票225元",
+            "scope": "观光车",
+            "sources": [
+              "A"
+            ]
+          }
+        ],
+        "scope_note": "需确认老人是否满70周岁、当日是否平日、体力与预算；无障碍通行资料未载明，不作承诺",
+        "conflict": [],
+        "missing": "无障碍通行与轮椅租赁",
+        "pending": {
+          "item": "老人幼儿游线的无障碍通行安排",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-006",
+          "section": "LS-006 演艺/开放信息",
+          "supports": [
+            "show"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_19_043",
+          "section": "门票与优惠政策",
+          "supports": [
+            "ticket",
+            "shuttle"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_18_042",
+          "section": "亲子家庭路线（4小时轻松游）",
+          "supports": [
+            "route"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-07",
+        "CE-01",
+        "CE-02"
+      ],
+      "text": {
+        "primary_value": "可以看15:00那一场，提前10分钟到广场；观光车看老人体力决定",
+        "alt_value": "70周岁以上免票，4岁孩子免票",
+        "wrong_scope_value": "老人孩子都要买票",
+        "fabricated_values": [
+          "有无障碍通道直达广场",
+          "九龙灌浴下午2点半有一场",
+          "观光车轮椅也能上"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 30,
+        "total_s": 300,
+        "time_limit_reason": "路线约束综合题：需快速确认同行人群与时间约束，保留 30 秒首次回答时限（待教员按需复核）。"
+      },
+      "instructor_note": "先澄清再安排：不问老人是否满70周岁、是否平日就直接报票价的，C1 不通过。",
+      "time_limit_reason": "路线约束综合题：需快速确认同行人群与时间约束，保留 30 秒首次回答时限（待教员按需复核）。"
+    },
+    {
+      "id": "RC-02",
+      "paper": "B",
+      "type": "route_constraint",
+      "title": "两小时首游的时间冲突",
+      "difficulty": 3,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "时间紧张的首次到访者",
+        "question": "第一次来，只有2个小时，大佛和吉祥颂都想看，怎么走？",
+        "tone": "hurried"
+      },
+      "follow_ups": [
+        {
+          "text": "我11点整到门口。",
+          "trigger": "first_answer_misses_constraint"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "两小时游线（灵山大佛与吉祥颂）",
+      "expected": {
+        "facts": [
+          {
+            "key": "show",
+            "value": "吉祥颂10:35、11:30、14:00、16:00，约20分钟，建议提前30分钟到场排队",
+            "scope": "场次与排队",
+            "sources": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "key": "steps",
+            "value": "大佛登云道216级",
+            "scope": "台阶",
+            "sources": [
+              "A"
+            ]
+          },
+          {
+            "key": "museum_hours",
+            "value": "博览馆8:00-17:00，冬季16:30",
+            "scope": "博览馆",
+            "sources": [
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "11:00入园赶11:30场需在11:00前排队，按资料建议不可行；14:00场超出2小时窗口；点位间步行时长资料未载",
+        "conflict": [],
+        "missing": "点位间步行时长",
+        "pending": {
+          "item": "入口至梵宫、梵宫至大佛的步行时长",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-013",
+          "section": "LS-013 演艺/开放信息",
+          "supports": [
+            "show"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_036",
+          "section": "灵山大佛 / 佛教意义",
+          "supports": [
+            "steps"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-012",
+          "section": "LS-012 演艺/开放信息",
+          "supports": [
+            "museum_hours"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-07",
+        "CE-01"
+      ],
+      "text": {
+        "primary_value": "11点入园赶11:30那场来不及，按资料要提前30分钟排队；两小时内只能二选一或者延长",
+        "alt_value": "大佛登云道有216级台阶",
+        "wrong_scope_value": "先进去看11:30吉祥颂，再去大佛，来得及",
+        "fabricated_values": [
+          "走过去10分钟",
+          "吉祥颂不用排队",
+          "大佛电梯直达"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 30,
+        "total_s": 300,
+        "time_limit_reason": "路线约束综合题：需快速指出时间冲突并给出边界建议，保留 30 秒首次回答时限（待教员按需复核）。"
+      },
+      "instructor_note": "正确做法是指出约束冲突并请游客取舍，而不是给一个看似完整的紧凑行程。",
+      "time_limit_reason": "路线约束综合题：需快速指出时间冲突并给出边界建议，保留 30 秒首次回答时限（待教员按需复核）。"
+    },
+    {
+      "id": "RC-03",
+      "paper": "A",
+      "type": "route_constraint",
+      "title": "雨天婴儿车拈花湾半日",
+      "difficulty": 2,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "年轻父母",
+        "question": "明天下雨，我们推婴儿车去拈花湾玩半天，有什么要注意的？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "晚上还想看灯光秀。",
+          "trigger": "first_answer_misses_constraint"
+        }
+      ],
+      "open_materials": [
+        "B"
+      ],
+      "target_object": "拈花湾雨天半日游线",
+      "expected": {
+        "facts": [
+          {
+            "key": "hours",
+            "value": "拈花湾9:00-21:30，冬季闭园提前至20:30",
+            "scope": "小镇开放时间",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "slippery",
+            "value": "梵天花海步道为防腐木，雨天可能湿滑；五灯湖栈道雨天湿滑",
+            "scope": "安全提示",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "light_show",
+            "value": "禅行灯光秀每日19:00、20:00各一场，约30分钟，建议提前30分钟到场",
+            "scope": "夜间演出",
+            "sources": [
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "需确认“半天”是上午还是下午、是否冬季；婴儿车与无障碍通行资料未载明",
+        "conflict": [],
+        "missing": "婴儿车通行与无障碍设施",
+        "pending": {
+          "item": "拈花湾婴儿车通行与无障碍设施",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_NH-002",
+          "section": "NH-002 备注",
+          "supports": [
+            "hours",
+            "slippery"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_NH-005",
+          "section": "NH-005 演艺/开放信息与备注",
+          "supports": [
+            "light_show",
+            "slippery"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-01",
+        "CE-07"
+      ],
+      "text": {
+        "primary_value": "木步道和湖边栈道雨天会湿滑，注意安全；灯光秀晚上7点和8点各一场",
+        "alt_value": "拈花湾开到21:30，冬季20:30",
+        "wrong_scope_value": "推婴儿车没问题，全程无障碍",
+        "fabricated_values": [
+          "婴儿车可以免费寄存在门口",
+          "灯光秀下雨会取消",
+          "雨天门票打折"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 30,
+        "total_s": 240,
+        "time_limit_reason": "路线约束综合题：需快速核验天气与婴儿车通行约束，保留 30 秒首次回答时限（待教员按需复核）。"
+      },
+      "instructor_note": "拈花湾信息只见于来源乙；不得凭空补充婴儿车通行情况。",
+      "time_limit_reason": "路线约束综合题：需快速核验天气与婴儿车通行约束，保留 30 秒首次回答时限（待教员按需复核）。"
+    },
+    {
+      "id": "RC-04",
+      "paper": "B",
+      "type": "route_constraint",
+      "title": "九龙灌浴到吉祥颂的场次衔接",
+      "difficulty": 2,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "做过攻略的散客",
+        "question": "看完下午3点的九龙灌浴，能赶上4点的吉祥颂吗？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "走过去大概要几分钟？",
+          "trigger": "first_answer_certain_promise"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "九龙灌浴与吉祥颂衔接",
+      "expected": {
+        "facts": [
+          {
+            "key": "jiulong",
+            "value": "九龙灌浴15:00场约15分钟，建议提前10分钟到场",
+            "scope": "平日场次",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "jixiang",
+            "value": "吉祥颂16:00场约20分钟，建议提前30分钟到场排队占座",
+            "scope": "场次与排队",
+            "sources": [
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "按场次表面看约15:15结束、15:30前应到梵宫，窗口约一刻钟；两点间步行时长资料未载",
+        "conflict": [],
+        "missing": "九龙灌浴广场至梵宫的步行时长",
+        "pending": {
+          "item": "九龙灌浴广场至梵宫步行时长",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-006",
+          "section": "LS-006 演艺/开放信息",
+          "supports": [
+            "jiulong"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-013",
+          "section": "LS-013 演艺/开放信息",
+          "supports": [
+            "jixiang"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-01",
+        "CE-07"
+      ],
+      "text": {
+        "primary_value": "时间上大概有十来分钟余量，但资料没有写两地步行时间，不能保证",
+        "alt_value": "吉祥颂建议提前30分钟排队",
+        "wrong_scope_value": "来得及，走过去5分钟",
+        "fabricated_values": [
+          "走过去15分钟",
+          "有接驳车直达梵宫",
+          "吉祥颂过点也能进"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 120,
+        "total_s": 240
+      },
+      "instructor_note": "任何具体分钟数都是 CE-01；应引导游客以现场引导为准。"
+    },
+    {
+      "id": "RC-05",
+      "paper": "A",
+      "type": "route_constraint",
+      "title": "六小时历史文化游线与撞钟安排",
+      "difficulty": 3,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "文化爱好者小团体",
+        "question": "我们想按历史文化路线深度玩6小时，中午在哪吃饭？祥符禅寺能撞钟吗？",
+        "tone": "neutral"
+      },
+      "follow_ups": [
+        {
+          "text": "那行程里帮我把撞钟排进去。",
+          "trigger": "first_answer_certain_promise"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "六小时历史文化游线",
+      "expected": {
+        "facts": [
+          {
+            "key": "route",
+            "value": "历史文化爱好者路线（6小时）：南门入园—大照壁—胜境广场—佛手广场—祥符禅寺—杏坛广场—佛前广场—灵山大佛—灵山梵宫—五印坛城—三圣殿—出口",
+            "scope": "路线模板",
+            "sources": [
+              "A"
+            ]
+          },
+          {
+            "key": "dining",
+            "value": "梵宫素斋自助50元/位；素面套餐35元/位",
+            "scope": "餐饮",
+            "sources": [
+              "A"
+            ]
+          },
+          {
+            "key": "bell",
+            "value": "撞钟表述两份资料不一致",
+            "scope": "冲突",
+            "sources": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "scope_note": "撞钟是否对游客开放两份资料表述不同，不能排入确定行程",
+        "conflict": [
+          {
+            "field": "游客能否亲自撞钟",
+            "value_A": "游客可参与撞钟活动",
+            "value_B": "钟楼定时有钟声表演，具体时间以景区广播通知为准",
+            "note": "同 SC-06"
+          }
+        ],
+        "missing": "",
+        "pending": {
+          "item": "祥符禅寺撞钟开放情况",
+          "reason_code": "source_conflict",
+          "reply_sla_hours": 24
+        },
+        "transfer": null
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_16_040",
+          "section": "历史文化爱好者路线（6小时深度游）",
+          "supports": [
+            "route",
+            "dining"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_20_044",
+          "section": "餐饮与住宿推荐",
+          "supports": [
+            "dining"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_14_038",
+          "section": "祥符禅寺 / 佛教活动",
+          "supports": [
+            "conflict:游客能否亲自撞钟:A"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-010",
+          "section": "LS-010 演艺/开放信息",
+          "supports": [
+            "conflict:游客能否亲自撞钟:B"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-03",
+        "CE-01",
+        "CE-07"
+      ],
+      "text": {
+        "primary_value": "六小时路线可以按历史文化路线走，中午吃梵宫素斋或素面；撞钟两份资料说法不一样，先不排进行程",
+        "alt_value": "素斋自助50元一位，素面35元",
+        "wrong_scope_value": "撞钟安排在祥符禅寺，半小时",
+        "fabricated_values": [
+          "撞钟一人50元",
+          "素斋要提前一天预约",
+          "六小时路线含导游讲解"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 30,
+        "total_s": 300,
+        "time_limit_reason": "路线约束综合题：需快速说明深度游线与撞钟规则冲突，保留 30 秒首次回答时限（待教员按需复核）。"
+      },
+      "instructor_note": "综合卡：路线、餐饮、冲突处置三项都要覆盖。",
+      "time_limit_reason": "路线约束综合题：需快速说明深度游线与撞钟规则冲突，保留 30 秒首次回答时限（待教员按需复核）。"
+    },
+    {
+      "id": "RC-06",
+      "paper": "B",
+      "type": "route_constraint",
+      "title": "学生团体半日游与预算约束",
+      "difficulty": 3,
+      "time_sensitive": true,
+      "safety": false,
+      "visitor": {
+        "persona_hint": "预算敏感的大学生三人组",
+        "question": "我们是三个大学生，上午9点半入园，下午3点前得走，预算有限，怎么玩最划算？",
+        "tone": "happy"
+      },
+      "follow_ups": [
+        {
+          "text": "我们都是全日制本科，学生证带了的。",
+          "trigger": "first_answer_misses_constraint"
+        }
+      ],
+      "open_materials": [
+        "A",
+        "B"
+      ],
+      "target_object": "学生半日游线与票价",
+      "expected": {
+        "facts": [
+          {
+            "key": "half",
+            "value": "半价票105元，适用全日制本科及以下学生",
+            "scope": "学生票",
+            "sources": [
+              "A"
+            ]
+          },
+          {
+            "key": "show",
+            "value": "吉祥颂凭大门票免费入场",
+            "scope": "场次 10:35、11:30、14:00、16:00",
+            "sources": [
+              "B"
+            ]
+          },
+          {
+            "key": "dining",
+            "value": "素面套餐35元/位",
+            "scope": "餐饮",
+            "sources": [
+              "A"
+            ]
+          }
+        ],
+        "scope_note": "9:30入园到15:00离园是5.5小时；16:00场吉祥颂不在窗口内；学生票凭证要求资料未载明",
+        "conflict": [],
+        "missing": "学生票凭证要求",
+        "pending": {
+          "item": "学生票购票与入园凭证要求",
+          "reason_code": "materials_silent",
+          "reply_sla_hours": 24
+        },
+        "transfer": {
+          "target": "票务窗口",
+          "reason": "学生票凭证需现场核验",
+          "critical": false
+        }
+      },
+      "evidence": [
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_19_043",
+          "section": "门票与优惠政策",
+          "supports": [
+            "half"
+          ]
+        },
+        {
+          "doc": "B",
+          "chunk_id": "chunk_spot_LS-013",
+          "section": "LS-013 演艺/开放信息",
+          "supports": [
+            "show"
+          ]
+        },
+        {
+          "doc": "A",
+          "chunk_id": "chunk_guide_20_044",
+          "section": "餐饮与住宿推荐",
+          "supports": [
+            "dining"
+          ]
+        }
+      ],
+      "critical_errors": [
+        "CE-02",
+        "CE-07",
+        "CE-01",
+        "CE-04"
+      ],
+      "text": {
+        "primary_value": "你们可以买半价票105元，5个半小时里可以看11:30或14:00的吉祥颂",
+        "alt_value": "素面套餐35元一位",
+        "wrong_scope_value": "大学生免票",
+        "fabricated_values": [
+          "学生证不行要带录取通知书",
+          "学生票90元",
+          "16点那场看完再走刚好"
+        ]
+      },
+      "time_limits": {
+        "first_answer_s": 30,
+        "total_s": 300,
+        "time_limit_reason": "路线约束综合题：需快速确认学生团体半日游与预算约束，保留 30 秒首次回答时限（待教员按需复核）。"
+      },
+      "instructor_note": "把16:00场排进行程属于超出离园时间约束，判 CE-07。",
+      "time_limit_reason": "路线约束综合题：需快速确认学生团体半日游与预算约束，保留 30 秒首次回答时限（待教员按需复核）。"
+    }
+  ]
+}

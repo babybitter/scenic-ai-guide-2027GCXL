@@ -142,15 +142,28 @@ try {
 }
 seedTrainingReferenceData(db);
 
-// ---- ② 导入并校验、发布正式题库（24 卡 / 46 证据） ----
-const bankJson = JSON.parse(
+// ---- ② 导入并校验、发布两分钟默认题库 v1.1.0，并保留只读旧版 v1.0.0 供历史兼容对照 ----
+const bankV100Json = JSON.parse(
   readFileSync(resolve(serverRoot, "..", "simulation", "question_bank", "lingshan_consult_bank.v1.0.0.json"), "utf8")
+);
+const bankV100Imported = importBankJson({ bank: bankV100Json, actor: { uid: "demo-reset", role: "admin" } });
+const bankV100RowId = bankV100Imported.bankRowId ?? bankV100Imported.rowId;
+const validatedV100 = validateBankVersion(bankV100RowId, { uid: "demo-reset", role: "admin" });
+if (validatedV100.evidence.invalid.length > 0) {
+  console.error("[training-demo-reset] v1.0.0 旧版题库证据校验失败：", validatedV100.evidence.invalid.slice(0, 3));
+  closeDb();
+  process.exit(1);
+}
+const publishedV100 = publishBankVersion(bankV100RowId, { uid: "demo-reset", role: "admin" });
+
+const bankJson = JSON.parse(
+  readFileSync(resolve(serverRoot, "..", "simulation", "question_bank", "lingshan_consult_bank.v1.1.0.json"), "utf8")
 );
 const importedBank = importBankJson({ bank: bankJson, actor: { uid: "demo-reset", role: "admin" } });
 const bankRowId = importedBank.bankRowId ?? importedBank.rowId;
 const validated = validateBankVersion(bankRowId, { uid: "demo-reset", role: "admin" });
 if (validated.evidence.invalid.length > 0) {
-  console.error("[training-demo-reset] 题库证据校验失败：", validated.evidence.invalid.slice(0, 3));
+  console.error("[training-demo-reset] v1.1.0 题库证据校验失败：", validated.evidence.invalid.slice(0, 3));
   closeDb();
   process.exit(1);
 }
@@ -281,6 +294,7 @@ const elapsedMs = Date.now() - startedAt;
 const summary = {
   sqlitePath,
   bank: { rowId: bankRowId, version: published.version ?? bankJson.version, status: published.status },
+  legacyBank: { rowId: bankV100RowId, version: publishedV100.version ?? bankV100Json.version, status: publishedV100.status },
   cards: db.prepare("SELECT COUNT(*) AS n FROM training_cards").get().n,
   evidence: db.prepare("SELECT COUNT(*) AS n FROM training_card_evidence").get().n,
   accounts: demoAccounts.map((account) => `${account.username}(${account.role})`),

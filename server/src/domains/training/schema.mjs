@@ -6,6 +6,11 @@
  * 由 `db/database.mjs` 的 `migrate()` 末尾执行建表、`seedReferenceData()` 末尾执行种子。
  */
 
+import {
+  DEFAULT_FIRST_ANSWER_LIMIT_MS,
+  DEFAULT_TOTAL_LIMIT_MS
+} from "./services/timeLimits.mjs";
+
 /**
  * @description 实训域 DDL 版本号（写入 `training_schema_meta`）。
  * @type {string}
@@ -168,8 +173,8 @@ CREATE TABLE IF NOT EXISTS training_sheets (
   state                 TEXT    NOT NULL DEFAULT 'INIT',
   clock_offset_ms       INTEGER,
   question_end_at       INTEGER,
-  first_answer_limit_ms INTEGER NOT NULL DEFAULT 15000,
-  total_limit_ms        INTEGER NOT NULL DEFAULT 240000,
+  first_answer_limit_ms INTEGER NOT NULL DEFAULT ${DEFAULT_FIRST_ANSWER_LIMIT_MS},
+  total_limit_ms        INTEGER NOT NULL DEFAULT ${DEFAULT_TOTAL_LIMIT_MS},
   t_first_ms            INTEGER,
   t_draft_ms            INTEGER,
   t_final_ms            INTEGER,

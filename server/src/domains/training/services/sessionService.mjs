@@ -9,6 +9,11 @@
  * 忽略前端传入的任何学员参数。
  */
 import { getDb } from "../../../db/database.mjs";
+import {
+  toMsLimits,
+  validateAndNormalizeTimeLimits,
+  SPECIAL_TIME_LIMIT_EXPLANATIONS
+} from "./timeLimits.mjs";
 
 /**
  * @description 场次模式与用途的合法取值。
@@ -41,22 +46,6 @@ function throwBankNotPublished(version) {
   error.statusCode = 409;
   error.code = "BANK_NOT_PUBLISHED";
   throw error;
-}
-
-/**
- * @description 把时限归一化为毫秒（兼容 first_answer_s / firstAnswerMs 两种冻结形态）。
- * @param {object} timeLimits 题卡时限对象。
- * @returns {{firstAnswerMs: number, totalMs: number}} 毫秒时限。
- */
-function toMsLimits(timeLimits) {
-  const firstAnswerMs = Number(
-    timeLimits?.firstAnswerMs ?? (Number(timeLimits?.first_answer_s) * 1000)
-  );
-  const totalMs = Number(timeLimits?.totalMs ?? (Number(timeLimits?.total_s) * 1000));
-  return {
-    firstAnswerMs: Number.isFinite(firstAnswerMs) ? firstAnswerMs : 15000,
-    totalMs: Number.isFinite(totalMs) ? totalMs : 240000
-  };
 }
 
 /**
@@ -211,6 +200,14 @@ export function createSession({ title, mode, purpose, groupLabel, bankRowId, pap
     scoringProfileId: profile.id,
     scoringProfileVersion: profile.version
   };
+  // 支持教员在建场时显式覆盖本首次回答时限（秒或毫秒），覆盖前严格校验不得超过各题总时限。
+  const hasFirstOverride = settings && typeof settings === "object"
+    && (settings.firstAnswerLimitOverrideS !== undefined || settings.firstAnswerLimitOverrideMs !== undefined);
+  const firstOverrideObj = hasFirstOverride
+    ? (settings.firstAnswerLimitOverrideMs !== undefined
+        ? { firstAnswerMs: settings.firstAnswerLimitOverrideMs }
+        : { first_answer_s: settings.firstAnswerLimitOverrideS })
+    : null;
   const activeIndex = db
     .prepare("SELECT index_version FROM knowledge_index_versions WHERE active = 1 LIMIT 1")
     .get();
@@ -252,6 +249,38 @@ export function createSession({ title, mode, purpose, groupLabel, bankRowId, pap
     sessionIdHolder.value = Number(sessionResult.lastInsertRowid);
     // 冻结快照在事务内逐卡构建。
     const snapshots = cards.map((card) => freezeCardSnapshot(db, card));
+    const sheetSpecs = snapshots.map((snapshot) => {
+      let effectiveTimeLimits = snapshot.timeLimits;
+      if (firstOverrideObj) {
+        const baseCheck = validateAndNormalizeTimeLimits(snapshot.timeLimits, { allowDefault: true });
+        const merged = firstOverrideObj.firstAnswerMs !== undefined
+          ? { firstAnswerMs: firstOverrideObj.firstAnswerMs, totalMs: baseCheck.totalMs }
+          : { first_answer_s: firstOverrideObj.first_answer_s, total_s: baseCheck.total_s };
+        const overrideCheck = validateAndNormalizeTimeLimits(merged, {
+          allowDefault: false,
+          prefix: `${snapshot.cardCode}: `
+        });
+        if (overrideCheck.errors.length > 0) {
+          const err = new Error(overrideCheck.errors.join("；"));
+          err.statusCode = 422;
+          err.code = "CARD_TIME_LIMITS_INVALID";
+          throw err;
+        }
+        effectiveTimeLimits = merged;
+      }
+      const limits = toMsLimits(effectiveTimeLimits);
+      if (hasFirstOverride) {
+        snapshot.timeLimits = {
+          ...(snapshot.timeLimits && typeof snapshot.timeLimits === "object" ? snapshot.timeLimits : {}),
+          firstAnswerMs: limits.firstAnswerMs,
+          totalMs: limits.totalMs
+        };
+      }
+      const special = SPECIAL_TIME_LIMIT_EXPLANATIONS[snapshot.cardCode];
+      const timeLimitReason = snapshot.timeLimits?.time_limit_reason
+        || (special && limits.firstAnswerMs === special.firstAnswerS * 1000 ? special.reason : null);
+      return { limits, timeLimitReason };
+    });
     const insertSheet = db.prepare(
       `INSERT INTO training_sheets (sheet_code, session_id, trainee_id, slot, card_id, card_code,
         bank_version, index_version, card_snapshot_json, state, first_answer_limit_ms, total_limit_ms)
@@ -263,7 +292,7 @@ export function createSession({ title, mode, purpose, groupLabel, bankRowId, pap
         // sheet_code 用下一个自增 ID 预生成（单写者 SQLite，事务内 MAX+1 安全）。
         const nextId = db.prepare("SELECT COALESCE(MAX(id), 0) + 1 AS n FROM training_sheets").get().n;
         const snapshot = snapshots[slot];
-        const limits = toMsLimits(snapshot.timeLimits);
+        const { limits, timeLimitReason } = sheetSpecs[slot];
         insertSheet.run({
           sheetCode: `S${String(nextId).padStart(9, "0")}`,
           sessionId: sessionIdHolder.value,
@@ -277,6 +306,11 @@ export function createSession({ title, mode, purpose, groupLabel, bankRowId, pap
           firstAnswerLimitMs: limits.firstAnswerMs,
           totalLimitMs: limits.totalMs
         });
+        if (timeLimitReason && !snapshot.timeLimits?.time_limit_reason) {
+          snapshot.timeLimits = { ...(snapshot.timeLimits || {}), time_limit_reason: timeLimitReason };
+          db.prepare("UPDATE training_sheets SET card_snapshot_json = ? WHERE sheet_code = ?")
+            .run(JSON.stringify(snapshot), `S${String(nextId).padStart(9, "0")}`);
+        }
       }
     }
   });
@@ -454,11 +488,16 @@ export function listTraineeSheets(traineeId, filters = {}) {
     .prepare(
       `SELECT sh.id, sh.sheet_code AS sheetCode, sh.session_id AS sessionId, sh.slot,
          sh.card_code AS cardCode, sh.state, sh.bank_version AS bankVersion,
+         json_extract(sh.card_snapshot_json, '$.title') AS cardTitle,
+         json_extract(sh.card_snapshot_json, '$.scenarioCode') AS scenarioCode,
+         json_extract(sh.card_snapshot_json, '$.timeLimits.time_limit_reason') AS timeLimitReason,
          sh.first_answer_limit_ms AS firstAnswerLimitMs, sh.total_limit_ms AS totalLimitMs,
-         sh.submitted_at AS submittedAt,
+         sh.submitted_at AS submittedAt, sh.over_time AS overTime,
+         f.total AS finalTotal, f.sheet_pass AS finalSheetPass,
          s.title AS sessionTitle, s.mode AS sessionMode, s.purpose AS sessionPurpose
        FROM training_sheets sh
        JOIN training_sessions s ON s.id = sh.session_id
+       LEFT JOIN training_scores f ON f.sheet_id = sh.id AND f.layer = 'final'
        ${where}
        ORDER BY sh.session_id DESC, sh.slot ASC
        LIMIT @limit OFFSET @offset`

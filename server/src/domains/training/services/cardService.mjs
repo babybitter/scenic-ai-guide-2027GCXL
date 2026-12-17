@@ -14,12 +14,19 @@ import { ensureDefaultMaterialSources, resolveEvidenceChunk } from "./materialSe
 import { searchWithinMaterials } from "./materialSearchService.mjs";
 import { compareMaterialFacts } from "../../../services/factCompare.mjs";
 import { assertBankMutable } from "./bankService.mjs";
+import {
+  DEFAULT_FIRST_ANSWER_LIMIT_S,
+  DEFAULT_TOTAL_LIMIT_S,
+  validateAndNormalizeTimeLimits
+} from "./timeLimits.mjs";
 
 /**
  * @description 合法的场景类型编码。
  * @type {string[]}
  */
 const SCENARIO_CODES = ["fact_clarify", "source_conflict", "info_gap", "route_constraint"];
+
+export { DEFAULT_FIRST_ANSWER_LIMIT_S, DEFAULT_TOTAL_LIMIT_S };
 
 /**
  * @description 合法的卷别。
@@ -71,13 +78,14 @@ function normalizeAndValidateCard(db, card) {
   if (!String(card?.targetObject ?? card?.target_object ?? "").trim()) errors.push("targetObject 缺失或为空");
   const expected = card?.expected && typeof card.expected === "object" ? card.expected : null;
   if (!expected) errors.push("expected 缺失");
-  const timeLimitsInput = card?.timeLimits && typeof card.timeLimits === "object"
+  const timeLimitsInput = card?.timeLimits !== undefined
     ? card.timeLimits
-    : (card?.time_limits && typeof card.time_limits === "object" ? card.time_limits : null);
-  if (!timeLimitsInput
-    || !Number.isFinite(Number(timeLimitsInput.first_answer_s ?? timeLimitsInput.firstAnswerMs))
-    || !Number.isFinite(Number(timeLimitsInput.total_s ?? timeLimitsInput.totalMs))) {
-    errors.push("timeLimits 需含 first_answer_s/total_s（或 firstAnswerMs/totalMs）");
+    : (card?.time_limits !== undefined ? card.time_limits : undefined);
+  const normalizedLimits = validateAndNormalizeTimeLimits(timeLimitsInput, {
+    allowDefault: true
+  });
+  if (normalizedLimits.errors.length > 0) {
+    errors.push(...normalizedLimits.errors);
   }
   const evidenceInput = Array.isArray(card?.evidence) ? card.evidence : [];
   if (card?.evidence !== undefined && !Array.isArray(card.evidence)) errors.push("evidence 必须为数组");
@@ -123,7 +131,10 @@ function normalizeAndValidateCard(db, card) {
     targetObject: String(card.targetObject ?? card.target_object),
     expectedJson: JSON.stringify({ ...(expected || {}), text: card.text ?? null }),
     criticalErrorCodesJson: JSON.stringify(Array.isArray(card?.criticalErrorCodes ?? card?.critical_errors) ? card.criticalErrorCodes ?? card.critical_errors : []),
-    timeLimitsJson: JSON.stringify(timeLimitsInput),
+    timeLimitsJson: JSON.stringify({
+      first_answer_s: normalizedLimits.first_answer_s,
+      total_s: normalizedLimits.total_s
+    }),
     instructorNote: card.instructorNote ?? card.instructor_note ?? null,
     evidence
   };
