@@ -108,11 +108,19 @@ export function verifyPackagedTree(root, { readAsar }) {
   const environment = existsSync(bundledEnvironment)
     ? readFileSync(bundledEnvironment, "utf8")
     : asar.read("runtime/default-server.env");
-  for (const key of ["LLM_API_KEY", "XFYUN_APP_ID", "XFYUN_API_KEY", "XFYUN_API_SECRET"]) {
-    assert.match(
+  // T-508：安装包不得明文携带任何长期凭证（LLM Key、讯飞 API Key/Secret）。
+  const forbiddenLongTermSecrets = [
+    /^LLM_API_KEY=\S+/m,
+    /^XFYUN_API_KEY=\S+/m,
+    /^XFYUN_API_SECRET=\S+/m,
+    /^XFYUN_AVATAR_API_KEY=\S+/m,
+    /^XFYUN_AVATAR_API_SECRET=\S+/m
+  ];
+  for (const pattern of forbiddenLongTermSecrets) {
+    assert.doesNotMatch(
       environment,
-      new RegExp(`^${key}=\\S+`, "m"),
-      `${key} is missing from the packaged service configuration.`
+      pattern,
+      `Packaged desktop configuration must not embed long-term secret matching ${pattern}.`
     );
   }
 
@@ -121,10 +129,12 @@ export function verifyPackagedTree(root, { readAsar }) {
   assert.match(database, /node:sqlite/);
   assert.doesNotMatch(database, /^import Database from ["']better-sqlite3["']/m);
 
+  // T-508：主进程与预加载桥不得暴露长期凭证读取通道；改为服务端短期签名。
   const main = asar.read("main.mjs");
-  assert.match(main, /desktop:get-avatar-credentials/);
+  assert.doesNotMatch(main, /desktop:get-avatar-credentials/);
   const preload = asar.read("preload.cjs");
-  assert.match(preload, /getAvatarCredentials/);
+  assert.doesNotMatch(preload, /getAvatarCredentials|get-avatar-credentials/);
+  assert.match(preload, /getAppInfo/);
 
   const requiredLive2dAssets = [
     "web/dist/live2d/core/live2dcubismcore.min.js",

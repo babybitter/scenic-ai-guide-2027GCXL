@@ -101,6 +101,7 @@
     const ok = await avatar.start({
       avatarId: config.value?.avatarId,
       vcn: config.value?.vcn,
+      configId: config.value?.id || '',
       wrapper: wrapperRef.value
     })
     if (ok) {

@@ -1,6 +1,6 @@
 /**
- * @fileoverview 桌面打包验证工具单元测试。
- * @description 构造临时 ASAR 与资源目录，覆盖缺失文件、原生模块和运行配置等校验分支。
+ * @fileoverview 桌面打包验证工具单元测试（T-508 凭证隔离版）。
+ * @description 构造临时 ASAR 与资源目录，覆盖原生模块拦截、长期凭证泄露拦截与桥接隔离验证。
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -31,11 +31,11 @@ for (const asset of [
 mkdirSync(resources, { recursive: true });
 mkdirSync(join(resources, "runtime"), { recursive: true });
 
-writeFileSync(join(source, "main.mjs"), 'ipcMain.handle("desktop:get-avatar-credentials", () => ({}));');
-writeFileSync(join(source, "preload.cjs"), "const getAvatarCredentials = true;");
+writeFileSync(join(source, "main.mjs"), 'ipcMain.handle("desktop:get-app-info", () => ({}));');
+writeFileSync(join(source, "preload.cjs"), 'contextBridge.exposeInMainWorld("shuzhiyouzongDesktop", { getAppInfo: true });');
 writeFileSync(
   join(resources, "runtime", "default-server.env"),
-  "LLM_API_KEY=llm\nXFYUN_APP_ID=app\nXFYUN_API_KEY=key\nXFYUN_API_SECRET=secret\n"
+  "DEMO_MODE=true\nLLM_PROVIDER=mock\nXFYUN_AVATAR_SESSION_TTL_SECONDS=180\n"
 );
 writeFileSync(
   join(source, "runtime", "server", "src", "db", "database.mjs"),
@@ -51,6 +51,17 @@ try {
   assert.throws(
     () => verifyPackagedTree(root, { readAsar: createAsarReader }),
     /Unexpected native SQLite files/
+  );
+  rmSync(join(resources, "app.asar.unpacked"), { recursive: true, force: true });
+
+  // 反例：若 default-server.env 意外混入长期密钥，校验必须拒绝。
+  writeFileSync(
+    join(resources, "runtime", "default-server.env"),
+    "DEMO_MODE=true\nXFYUN_API_SECRET=leaked-secret\n"
+  );
+  assert.throws(
+    () => verifyPackagedTree(root, { readAsar: createAsarReader }),
+    /must not embed long-term secret/
   );
 } finally {
   rmSync(temp, { recursive: true, force: true });

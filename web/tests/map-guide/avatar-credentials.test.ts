@@ -1,44 +1,60 @@
 /**
- * @fileoverview 数字人凭证解析与降级规则测试。
- * @description 验证数字人凭证在 Web 构建配置与桌面桥接通道之间的解析和降级规则。
+ * @fileoverview 数字人短期会话凭证隔离与降级规则测试（T-508）。
+ * @description 验证前端仅接受服务端下发的短期签名 URL，拒绝长期密钥字段或无效签名地址。
  */
 
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  hasAvatarCredentials,
-  resolveAvatarCredentials
+  containsForbiddenLongTermSecret,
+  extractServerUrlFromSignedUrl,
+  hasShortLivedAvatarBootstrap
 } from '../../src/utils/digital-human/avatar-credentials'
 
-const bundled = { appId: 'app-id', apiKey: 'api-key', apiSecret: 'api-secret' }
+const validApiInfo = {
+  appId: 'app-id-demo',
+  signedUrl:
+    'wss://avatar.cn-huadong-1.xf-yun.com/v1/interact?authorization=YXBpX2tleT0idGVzdCIsIGFsZ29yaXRobT0iaG1hYy1zaGEyNTYiLCBzaWduYXR1cmU9ImFiYyJ9&date=Fri&host=avatar.cn-huadong-1.xf-yun.com'
+}
 
-test('keeps complete credentials compiled into the web bundle', async () => {
-  let desktopCalls = 0
-  const resolved = await resolveAvatarCredentials(bundled, async () => {
-    desktopCalls += 1
-    return null
-  })
-
-  assert.deepEqual(resolved, bundled)
-  assert.equal(desktopCalls, 0)
-})
-
-test('loads credentials from the Electron bridge when the web bundle is empty', async () => {
-  const resolved = await resolveAvatarCredentials({}, async () => bundled)
-  assert.deepEqual(resolved, bundled)
-})
-
-test('rejects partial or unavailable desktop credentials', async () => {
-  assert.equal(hasAvatarCredentials({ appId: 'app-id', apiKey: '', apiSecret: 'secret' }), false)
+test('accepts valid short-lived signedUrl bootstrap without long-term secrets', () => {
+  assert.equal(hasShortLivedAvatarBootstrap(validApiInfo), true)
   assert.equal(
-    await resolveAvatarCredentials({}, async () => ({ appId: 'app-id', apiKey: 'api-key' })),
-    null
+    extractServerUrlFromSignedUrl(validApiInfo.signedUrl),
+    'wss://avatar.cn-huadong-1.xf-yun.com/v1/interact'
+  )
+})
+
+test('rejects payload containing forbidden long-term apiKey or apiSecret', () => {
+  assert.equal(
+    containsForbiddenLongTermSecret({ appId: 'a', apiSecret: 'secret-should-never-be-here' }),
+    true
   )
   assert.equal(
-    await resolveAvatarCredentials({}, async () => {
-      throw new Error('bridge unavailable')
+    hasShortLivedAvatarBootstrap({
+      ...validApiInfo,
+      apiSecret: 'secret-should-never-be-here'
     }),
-    null
+    false
   )
+  assert.equal(
+    hasShortLivedAvatarBootstrap({
+      ...validApiInfo,
+      apiKey: 'key-should-never-be-here'
+    }),
+    false
+  )
+})
+
+test('rejects missing or unsigned URLs', () => {
+  assert.equal(hasShortLivedAvatarBootstrap({ appId: '', signedUrl: validApiInfo.signedUrl }), false)
+  assert.equal(
+    hasShortLivedAvatarBootstrap({
+      appId: 'app-id-demo',
+      signedUrl: 'wss://avatar.cn-huadong-1.xf-yun.com/v1/interact'
+    }),
+    false
+  )
+  assert.equal(hasShortLivedAvatarBootstrap(null), false)
 })

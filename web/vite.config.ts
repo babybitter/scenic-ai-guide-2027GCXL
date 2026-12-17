@@ -40,7 +40,8 @@ export default ({ mode }: { mode: string }) => {
   console.log(`🚀 VERSION = ${VITE_VERSION}`)
 
   return defineConfig({
-    envPrefix: ['VITE_', 'XFYUN_', 'DEFAULT_AVATAR_'],
+    // T-508：仅暴露 VITE_ 前缀；XFYUN_ / DEFAULT_AVATAR_ 长期凭证严禁进入前端构建产物。
+    envPrefix: 'VITE_',
     define: {
       __APP_VERSION__: JSON.stringify(VITE_VERSION)
     },

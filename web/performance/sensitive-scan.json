@@ -11,10 +11,7 @@
     ".env.production.local"
   ],
   "allowedClientEnvironmentNames": [
-    "VITE_TENCENT_MAP_KEY",
-    "VITE_XF_AVATAR_APPID",
-    "VITE_XF_AVATAR_APIKEY",
-    "VITE_XF_AVATAR_APISECRET"
+    "VITE_TENCENT_MAP_KEY"
   ],
   "sensitiveEnvironmentNamePattern": "(?:API_?KEY|API_?SECRET|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL)",
   "minimumEnvironmentValueLength": 8,

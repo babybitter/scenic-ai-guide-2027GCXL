@@ -11,6 +11,30 @@
         "summary": "Health check"
       }
     },
+    "/api/digital-human/web/session": {
+      "post": {
+        "summary": "Issue a short-lived HMAC session token for the active online iFlytek Web digital human (T-508)",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "configId": { "type": "string" },
+                  "visitorSessionId": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/digital-human/web/bootstrap": {
+      "get": {
+        "summary": "Exchange a short-lived Web digital-human session token (via Bearer header or session query) for a signed WebSocket URL and public parameters without exposing long-term API secrets (T-508)"
+      }
+    },
     "/api/auth/login": {
       "post": {
         "summary": "Login for an administrator, operator or registered visitor",

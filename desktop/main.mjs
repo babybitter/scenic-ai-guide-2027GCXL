@@ -189,22 +189,6 @@ function readRuntimeEnvironment(paths) {
 }
 
 /**
- * @description 从本机服务环境中读取渲染进程所需的讯飞数字人凭据。
- * @returns {{appId: string, apiKey: string, apiSecret: string}} 数字人凭据；未配置字段为空字符串。
- * @throws {Error} 运行路径或环境文件读取失败时抛出。
- */
-function getAvatarCredentials() {
-  const paths = runtimePaths();
-  provisionServerEnvironment(paths);
-  const values = readRuntimeEnvironment(paths);
-  return {
-    appId: values.XFYUN_APP_ID || "",
-    apiKey: values.XFYUN_API_KEY || "",
-    apiSecret: values.XFYUN_API_SECRET || ""
-  };
-}
-
-/**
  * @description 检查桌面运行所需的 Web 构建、服务入口和子进程启动器。
  * @param {{webDist: string, serverEntryPath: string, serverLauncherPath: string}} paths 运行文件路径。
  * @returns {void}
@@ -527,7 +511,7 @@ async function createMainWindow(port) {
     await prepareSmokeSession(window, port);
     const runtimeStatus = await window.webContents.executeJavaScript(`(async () => {
       const bridge = window.shuzhiyouzongDesktop;
-      if (!bridge?.getAvatarCredentials) {
+      if (!bridge?.getAppInfo) {
         return {
           bridgeAvailable: false,
           credentialsAvailable: false,
@@ -536,7 +520,6 @@ async function createMainWindow(port) {
           llmAvailable: false
         };
       }
-      const credentials = await bridge.getAvatarCredentials();
       const healthResponse = await fetch('/api/health');
       const health = await healthResponse.json();
       const avatarResponse = await fetch('/api/digital-human/config');
@@ -565,9 +548,8 @@ async function createMainWindow(port) {
       }
       return {
         bridgeAvailable: true,
-        credentialsAvailable: Boolean(
-          credentials?.appId && credentials?.apiKey && credentials?.apiSecret
-        ),
+        // T-508：渲染进程不再读取长期凭证，改为验证本机服务端是否已就绪短期签名能力（不泄露密钥）。
+        credentialsAvailable: Boolean(health?.data?.digitalHumanWebReady === true),
         providersAvailable: Boolean(
           healthResponse.ok &&
           health?.data?.providers?.llm === 'openai' &&
@@ -618,7 +600,7 @@ async function createMainWindow(port) {
 }
 
 /**
- * @description 注册应用信息、数字人凭据和外部链接三个主进程 IPC 处理器。
+ * @description 注册应用信息和外部链接两个主进程 IPC 处理器（T-508：不再向渲染进程暴露长期凭证）。
  * @returns {void}
  */
 function registerIpc() {
@@ -628,7 +610,6 @@ function registerIpc() {
     platform: process.platform,
     arch: process.arch
   }));
-  ipcMain.handle("desktop:get-avatar-credentials", () => getAvatarCredentials());
   ipcMain.handle("desktop:open-external", (_event, url) => openExternal(url));
 }
 

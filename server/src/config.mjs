@@ -162,6 +162,19 @@ function parseJsonObject(value) {
 
 loadDotEnv(resolve(process.env.CONFIG_ENV_FILE || resolve(process.cwd(), ".env")));
 
+function resolveAvatarCredentials() {
+  const hasExplicit = Boolean(
+    process.env.XFYUN_AVATAR_APP_ID || process.env.XFYUN_AVATAR_API_KEY || process.env.XFYUN_AVATAR_API_SECRET
+  );
+  return {
+    appId: hasExplicit ? (process.env.XFYUN_AVATAR_APP_ID || "") : (process.env.XFYUN_APP_ID || ""),
+    apiKey: hasExplicit ? (process.env.XFYUN_AVATAR_API_KEY || "") : (process.env.XFYUN_API_KEY || ""),
+    apiSecret: hasExplicit ? (process.env.XFYUN_AVATAR_API_SECRET || "") : (process.env.XFYUN_API_SECRET || "")
+  };
+}
+
+const avatarCredentials = resolveAvatarCredentials();
+
 /**
  * @description 服务端统一运行配置。
  *
@@ -231,12 +244,14 @@ export const config = {
     ttsTimeoutMs: Number(process.env.XFYUN_TTS_TIMEOUT_MS || 20000)
   },
   digitalHumanWeb: {
-    appId: process.env.XFYUN_AVATAR_APP_ID || process.env.XFYUN_APP_ID || "",
-    apiKey: process.env.XFYUN_AVATAR_API_KEY || process.env.XFYUN_API_KEY || "",
-    apiSecret: process.env.XFYUN_AVATAR_API_SECRET || process.env.XFYUN_API_SECRET || "",
+    appId: avatarCredentials.appId,
+    apiKey: avatarCredentials.apiKey,
+    apiSecret: avatarCredentials.apiSecret,
     serverUrl: process.env.XFYUN_AVATAR_SERVER_URL || "wss://avatar.cn-huadong-1.xf-yun.com/v1/interact",
     sceneId: process.env.XFYUN_AVATAR_SCENE_ID || "",
     sceneVersion: process.env.XFYUN_AVATAR_SCENE_VERSION || "",
+    defaultAvatarId: process.env.DEFAULT_AVATAR_ID || "",
+    defaultAvatarVcn: process.env.DEFAULT_AVATAR_VCN || "",
     sessionSecret: process.env.XFYUN_AVATAR_SESSION_SECRET || process.env.JWT_SECRET || "dev-secret",
     sessionTtlSeconds: Math.max(
       30,

@@ -100,14 +100,16 @@ function validateAgainstSchema(schema, value, root = schema, path = "$") {
 
 const spec = JSON.parse(readFileSync("src/contracts/openapi.json", "utf8"));
 
-check("openapi.json 合法且原 64 条非实训路径原样保留", () => {
+check("openapi.json 合法且原 64 条非实训路径原样保留，并补录 Web 数字人短期会话路径（T-508）", () => {
   const paths = Object.keys(spec.paths);
-  const nonTraining = paths.filter((p) => !p.startsWith("/api/training") && !p.startsWith("/api/admin/training"));
+  const dhWebPaths = paths.filter((p) => p === "/api/digital-human/web/session" || p === "/api/digital-human/web/bootstrap");
+  const nonTraining = paths.filter((p) => !p.startsWith("/api/training") && !p.startsWith("/api/admin/training") && !dhWebPaths.includes(p));
   const training = paths.filter((p) => p.startsWith("/api/training") || p.startsWith("/api/admin/training"));
   assert.equal(nonTraining.length, 64, "既有 64 条路径数量不变");
+  assert.equal(dhWebPaths.length, 2, "T-508 应补录 2 条数字人短期会话与启动路径");
   assert.ok(training.length >= 30, `实训路径应不少于 30 条，实际 ${training.length}`);
-  assert.ok(paths.length >= 64 + 30);
-  for (const path of training) {
+  assert.ok(paths.length >= 64 + 2 + 30);
+  for (const path of [...training, ...dhWebPaths]) {
     const ops = spec.paths[path];
     assert.ok(Object.keys(ops).length >= 1, `${path} 至少定义一个方法`);
   }

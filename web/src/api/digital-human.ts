@@ -148,3 +148,78 @@ export interface TtsResult {
 export function synthesizeSpeech(data: { text: string; voice?: string; speed?: number }) {
   return request.post<TtsResult>({ url: '/api/voice/tts', data })
 }
+
+export interface DigitalHumanWebSessionResult {
+  token: string
+  configId: string
+  expiresAt: string
+  sessionUrl: string
+  pageUrl: string
+  bootstrapUrl: string
+}
+
+export interface DigitalHumanWebBootstrapResult {
+  session: {
+    id: string
+    visitorSessionId: string
+    expiresAt: string
+  }
+  digitalHuman: {
+    id: string
+    name: string
+    engine: 'xfyun'
+    avatarId: string
+    vcn: string
+    speechRate: number
+    welcomeText: string
+    emotionStyle: string
+    serviceStatus: string
+  }
+  apiInfo: {
+    appId: string
+    signedUrl: string
+    sceneId?: string
+    sceneVersion?: string
+    serverUrl?: string
+  }
+  globalParams: Record<string, unknown>
+  endpoints: { ask: string }
+}
+
+/**
+ * @description 向服务端申请短期讯飞云端数字人会话票据（绝不暴露长期 API Secret）。
+ */
+export async function createDigitalHumanWebSession(payload: {
+  configId?: string
+  visitorSessionId?: string
+} = {}): Promise<DigitalHumanWebSessionResult> {
+  const response = await fetch('/api/digital-human/web/session', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store'
+  })
+  const json = await response.json().catch(() => null)
+  if (!response.ok || !json?.success || !json?.data?.token) {
+    throw new Error(json?.error?.message || '云端数字人服务暂不可用')
+  }
+  return json.data as DigitalHumanWebSessionResult
+}
+
+/**
+ * @description 使用短期会话票据（Bearer 请求头，避免进入 URL 与访问日志）换取短期签名启动参数。
+ */
+export async function fetchDigitalHumanWebBootstrap(
+  sessionToken: string
+): Promise<DigitalHumanWebBootstrapResult> {
+  const response = await fetch('/api/digital-human/web/bootstrap', {
+    method: 'GET',
+    headers: { authorization: `Bearer ${sessionToken}` },
+    cache: 'no-store'
+  })
+  const json = await response.json().catch(() => null)
+  if (!response.ok || !json?.success || !json?.data?.apiInfo?.signedUrl) {
+    throw new Error(json?.error?.message || '云端数字人短期签名获取失败')
+  }
+  return json.data as DigitalHumanWebBootstrapResult
+}

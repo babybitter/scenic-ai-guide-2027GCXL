@@ -303,12 +303,21 @@ export const server = createServer(async (req, res) => {
  */
 async function route(req, res, url) {
   if (url.pathname === "/api/health" && req.method === "GET") {
-    ok(res, {
-      appName: config.appName,
-      environment: config.nodeEnv,
-      providers: config.providers,
-      time: new Date().toISOString()
-    });
+      const healthResponse = {
+        appName: config.appName,
+        environment: config.nodeEnv,
+        providers: config.providers,
+        llmModel: config.llm.model,
+        digitalHumanWebReady: Boolean(
+          config.digitalHumanWeb.appId
+          && config.digitalHumanWeb.apiKey
+          && config.digitalHumanWeb.apiSecret
+          && config.digitalHumanWeb.sessionSecret
+          && config.digitalHumanWeb.sessionSecret.length >= 32
+        ),
+        time: new Date().toISOString()
+      };
+      ok(res, healthResponse);
     return;
   }
 
@@ -554,6 +563,15 @@ async function route(req, res, url) {
         emotion: "平静",
         scenario: "grounded",
         cached: true,
+        provider: "admin-faq",
+        model: "fixed-faq",
+        serviceSource: {
+          llmProvider: "admin-faq",
+          llmModel: "fixed-faq",
+          llmDisplayName: "景区官方固定问答",
+          fallbackUsed: false,
+          fallbackReason: null
+        },
         sources: [{ documentName: "后台固定问答", sectionTitle: fixedFaq.question }],
         retrieval: { results: [], intents: [], spotMatches: [] },
         digitalHuman: { expression: "calm", action: "nod", state: "speaking" },
